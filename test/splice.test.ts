@@ -68,6 +68,16 @@ describe('applyChanges', () => {
     expect(applyChanges('abcdef', [ch(1, 0, 'P'), ch(1, 3, 'X'), ch(4, 0, 'Q')])).toBe('aPXQef');
   });
 
+  it('applies a zero-length insertion at a real span start identically for either input order', () => {
+    const P = ch(1, 0, 'P');
+    const X = ch(1, 3, 'X');
+    const Q = ch(4, 0, 'Q');
+    expect(applyChanges('abcdef', [X, P, Q])).toBe('aPXQef');
+    expect(applyChanges('abcdef', [P, X, Q])).toBe('aPXQef');
+    expect(applyChanges('abcdef', [Q, X, P])).toBe('aPXQef');
+    expect(applyChanges('abcdef', [X, P])).toBe('aPXef');
+  });
+
   it('rejects a negative span length', () => {
     expect(() => applyChanges('0123456789', [ch(5, -2, 'X')])).toThrowError(/out of range/);
   });

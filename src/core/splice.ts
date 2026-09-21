@@ -21,22 +21,22 @@ export function applyChanges(source: string, changes: TextChange[]): string {
     }
   }
 
-  // Index carried so equal spans keep a deterministic order.
-  const ordered = changes
+  // Ascending by start; zero-length sorts before a real span at the same start
+  // so an insertion at that start is not seen as inside it. Index carried so
+  // equal keys keep a deterministic order.
+  const ascending = changes
     .map((c, i) => ({ c, i }))
-    .sort((x, y) => y.c.span.start - x.c.span.start || y.i - x.i);
+    .sort(
+      (x, y) =>
+        x.c.span.start - y.c.span.start ||
+        Number(x.c.span.length > 0) - Number(y.c.span.length > 0) ||
+        x.i - y.i,
+    );
 
-  // Overlap sweep, ascending by start. Running max end is tracked over real
-  // (length > 0) spans only, so a zero-length insertion between two real spans
-  // cannot hide their overlap. Insertions exactly at a real span's start or end
-  // boundary stay legal (strict comparison). Zero-length sorts before a real span
-  // at the same start so an insertion at that start is not seen as inside it.
-  const ascending = [...ordered].sort(
-    (x, y) =>
-      x.c.span.start - y.c.span.start ||
-      Number(x.c.span.length > 0) - Number(y.c.span.length > 0) ||
-      x.i - y.i,
-  );
+  // Overlap sweep. Running max end is tracked over real (length > 0) spans only,
+  // so a zero-length insertion between two real spans cannot hide their overlap.
+  // Insertions exactly at a real span's start or end boundary stay legal
+  // (strict comparison).
   let maxEnd = -Infinity;
   let maxEndChange: TextChange | undefined;
   for (const { c } of ascending) {
@@ -49,9 +49,11 @@ export function applyChanges(source: string, changes: TextChange[]): string {
     }
   }
 
-  // Splice back-to-front so earlier offsets stay valid.
+  // Splice back-to-front, the exact reverse of the sweep order, so a real span
+  // at a shared start is applied before the zero-length insertion at that start.
   let out = source;
-  for (const { c } of ordered) {
+  for (let k = ascending.length - 1; k >= 0; k--) {
+    const c = ascending[k]!.c;
     out = out.slice(0, c.span.start) + c.newText + out.slice(c.span.start + c.span.length);
   }
   return out;
