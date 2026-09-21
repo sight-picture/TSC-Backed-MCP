@@ -82,7 +82,7 @@ export class Supervisor {
     });
 
     try {
-      return (await this.#send(workspaceId, { kind: 'init', tsconfigPath })) as { version: string };
+      return (await this.#send(workspaceId, { kind: 'init', tsconfigPath, workspaceId })) as { version: string };
     } catch (e) {
       this.kill(workspaceId); // never leave a half-initialised worker registered
       throw e;

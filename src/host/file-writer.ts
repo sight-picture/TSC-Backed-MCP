@@ -1,13 +1,10 @@
 import { closeSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
 import { assertWithinRoot } from '../core/paths.js';
+import { ReadOnlyViolationError } from '../core/read-only.js';
 import { BOM, stripBom } from '../core/source-text.js';
 
-export class ReadOnlyViolationError extends Error {
-  constructor(fileName: string) {
-    super(`TS_MCP_READONLY is set; refusing to write ${fileName}`);
-    this.name = 'ReadOnlyViolationError';
-  }
-}
+// Defined in core so the apply orchestration can use it without importing this module.
+export { ReadOnlyViolationError };
 
 /** True iff the file currently on disk starts with the UTF-8 BOM bytes; missing/unreadable => false. */
 function diskHasBom(path: string): boolean {

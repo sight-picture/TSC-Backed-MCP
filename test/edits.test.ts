@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { buildRenamePreview, NotRenameableError } from '../src/compiler/edits.js';
+
+// A stub LanguageService: buildRenamePreview's own logic (grouping, de-dup, prefix/suffix,
+// preconditions) is what is under test here, independent of a real compiler.
+const SRC = 'let a = 1; a = a + 1;';
+const ts = { flattenDiagnosticMessageText: (m: unknown) => String(m) };
+const stub = (locations: unknown[] | undefined, canRename = true) => ({
+  getRenameInfo: () => ({ canRename, localizedErrorMessage: 'nope' }),
+  findRenameLocations: () => locations,
+  getSemanticDiagnostics: () => [],
+});
+const preview = (ls: unknown, name = 'b') => buildRenamePreview(ls, ts, 'ws_1', 'C:/r/a.ts', 4, name, () => SRC);
+const loc = (start: number, extra: object = {}) => ({ fileName: 'C:\\r\\a.ts', textSpan: { start, length: 1 }, ...extra });
+
+describe('buildRenamePreview', () => {
+  it('de-duplicates identical spans (equal spans would trip the splice overlap guard at apply time)', () => {
+    const p = preview(stub([loc(4), loc(4), loc(11), loc(11), loc(15)]));
+    expect(p.fileChanges).toHaveLength(1);
+    expect(p.fileChanges[0]!.textChanges.map((c) => c.span.start).sort((x, y) => x - y)).toEqual([4, 11, 15]);
+  });
+
+  it('normalizes file names so two spellings of one file are ONE fileChange', () => {
+    const p = preview(stub([{ ...loc(4), fileName: 'C:\\r\\a.ts' }, { ...loc(11), fileName: 'C:/r/a.ts' }]));
+    expect(p.fileChanges).toHaveLength(1);
+    expect(p.affectedFiles).toEqual(['C:/r/a.ts']);
+  });
+
+  it('wraps the new name in the location prefix/suffix text', () => {
+    const p = preview(stub([loc(4, { prefixText: 'a: ' }), loc(11, { suffixText: ' as a' })]));
+    expect(p.fileChanges[0]!.textChanges.map((c) => c.newText).sort()).toEqual(['a: b', 'b as a']);
+  });
+
+  it('guards exactly the affected files with a hash of the text the spans refer to', () => {
+    const p = preview(stub([loc(4)]));
+    expect(Object.keys(p.preconditions)).toEqual(p.affectedFiles);
+  });
+
+  it('no rename locations is a clean error, not an empty (silently no-op) edit', () => {
+    expect(() => preview(stub([]))).toThrowError(NotRenameableError);
+    expect(() => preview(stub(undefined))).toThrowError(NotRenameableError);
+  });
+
+  it('canRename=false surfaces the compiler reason', () => {
+    expect(() => preview(stub([loc(4)], false))).toThrowError(/nope/);
+  });
+});

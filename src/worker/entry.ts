@@ -8,7 +8,7 @@ process.on('message', (msg: Msg) => {
   const reply = (payload: Record<string, unknown>) => process.send?.({ id: msg.id, ...payload });
   try {
     if (msg.kind === 'init') {
-      state = initState(String(msg.tsconfigPath));
+      state = initState(String(msg.tsconfigPath), String(msg.workspaceId));
       reply({ result: { version: state.version } });
       return;
     }

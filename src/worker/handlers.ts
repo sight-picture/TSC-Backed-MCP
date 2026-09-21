@@ -2,19 +2,21 @@ import { dirname } from 'node:path';
 import { buildProjects, type ProjectHost } from '../compiler/project.js';
 import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { resolveOwner } from '../core/ownership.js';
+import { buildRenamePreview } from '../compiler/edits.js';
 import { capList } from '../core/caps.js';
 import { normalizePath } from '../core/paths.js';
 
 export type WorkerState = {
+  workspaceId: string;
   tsconfigPath: string;
   version: string;
   ts: unknown;
   projects?: ProjectHost[];
 };
 
-export function initState(tsconfigPath: string): WorkerState {
+export function initState(tsconfigPath: string, workspaceId: string): WorkerState {
   const r = resolveTypeScript(dirname(tsconfigPath));
-  return { tsconfigPath, version: r.version, ts: r.ts };
+  return { workspaceId, tsconfigPath, version: r.version, ts: r.ts };
 }
 
 export type WorkerRequest = { kind: string; [k: string]: unknown };
@@ -94,6 +96,20 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
         }),
       );
       return { items, project: owner.node.path };
+    }
+    case 'renamePreview': {
+      const file = normalizePath(String(req.file));
+      const position = checkedPosition(state, file, req.position);
+      const ts = state.ts as { sys: { readFile(f: string): string | undefined } };
+      return buildRenamePreview(
+        ownerOf(state, file).getLanguageService(),
+        state.ts,
+        state.workspaceId,
+        file,
+        position,
+        req.newName as string,
+        (p) => ts.sys.readFile(p) ?? '',
+      );
     }
     case 'boom':
       throw new Error('Debug Failure. Simulated compiler assertion.');

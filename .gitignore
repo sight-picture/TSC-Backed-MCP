@@ -4,3 +4,6 @@ dist/
 
 # Version-matrix fixtures install their own TypeScript per tree (test/matrix/install.mjs)
 test/matrix/ts-*/
+
+# Per-test fixture copies (created under test/fixtures so they resolve its typescript)
+test/fixtures/.tmp-*/
