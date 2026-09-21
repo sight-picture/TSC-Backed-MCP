@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
+import { mkdtempSync, rmSync } from 'node:fs';
+
+import { join, parse, resolve } from 'node:path';
 import {
   MAX_TS_VERSION,
   MIN_TS_VERSION,
@@ -8,23 +11,32 @@ import {
   resolveTypeScript,
 } from '../src/compiler/resolve-typescript.js';
 
-const realProject = 'C:/Code-Repo/IT-Chat-Bot/src/web';
+// Real compilers come from the version-matrix trees (test/matrix/install.mjs, run by the vitest
+// global setup) instead of a sibling repo on this machine.
+const MATRIX_VERSION = '5.6.3';
+const realProject = resolve('test/matrix', `ts-${MATRIX_VERSION}`);
 
 describe('resolveTypeScript', () => {
   it('resolves the workspace copy and reports where it came from', () => {
     const r = resolveTypeScript(realProject);
-    expect(r.version).toBe('5.6.3');
-    expect(r.resolvedFrom).toContain('IT-Chat-Bot');
+    expect(r.version).toBe(MATRIX_VERSION);
+    expect(r.resolvedFrom.replace(/\\/g, '/')).toContain(`/ts-${MATRIX_VERSION}/node_modules/typescript/`);
   });
 
   it('throws with the attempted chain when typescript is unresolvable', () => {
+    // A scratch dir directly under the filesystem root: no node_modules anywhere above it.
+    const dir = mkdtempSync(join(parse(process.cwd()).root, 'tsc-mcp-noresolve-'));
     try {
-      resolveTypeScript('C:/Windows/Temp');
-      throw new Error('should have thrown');
-    } catch (e) {
-      expect(e).toBeInstanceOf(TsResolutionError);
-      expect((e as TsResolutionError).chain.length).toBeGreaterThan(0);
-      expect((e as TsResolutionError).message).toMatch(/npm install/);
+      expect(() => resolveTypeScript(dir)).toThrowError(TsResolutionError);
+      try {
+        resolveTypeScript(dir);
+      } catch (e) {
+        expect((e as TsResolutionError).chain.length).toBeGreaterThan(0);
+        expect((e as TsResolutionError).message).toMatch(/npm install/);
+        expect((e as TsResolutionError).message).toContain(dir);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
