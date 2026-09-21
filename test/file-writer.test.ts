@@ -142,7 +142,7 @@ describe('FileWriter BOM handling (single text source, matches ts.sys.readFile)'
     writeFileSync(f, bomFile());
     const w = new FileWriter(root);
     const before = w.read(f);
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage({
       editId: 'e1',
       workspaceId: 'ws_1',

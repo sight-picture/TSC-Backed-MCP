@@ -65,7 +65,7 @@ function caught(fn: () => unknown): unknown {
 describe('EditStore commit + drift', () => {
   it('commits when every precondition still matches', () => {
     const files = { 'a.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     const r = store.commit('e1', memIo(files));
     expect(r.files).toEqual(['a.ts']);
@@ -74,7 +74,7 @@ describe('EditStore commit + drift', () => {
 
   it('records strictly increasing sequence numbers', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview({ 'a.ts': 'abc' }, 'e1'));
     const s1 = store.commit('e1', memIo(files)).sequence;
     store.stage(preview({ 'b.ts': 'abc' }, 'e2'));
@@ -85,7 +85,7 @@ describe('EditStore commit + drift', () => {
 
   it('refuses and names drifted files when content changed after preview', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     files['b.ts'] = 'CHANGED BY A PEER';
     const e = caught(() => store.commit('e1', memIo(files)));
@@ -97,7 +97,7 @@ describe('EditStore commit + drift', () => {
 
   it('discards the editId after drift so it cannot be retried blindly', () => {
     const files = { 'a.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     files['a.ts'] = 'other';
     expect(() => store.commit('e1', memIo(files))).toThrowError(PreconditionDriftError);
@@ -106,7 +106,7 @@ describe('EditStore commit + drift', () => {
 
   it('treats an unreadable precondition file as drifted and discards the editId', () => {
     const files: Record<string, string> = { 'a.ts': 'abc', 'b.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     delete files['b.ts']; // peer deleted it
     const e = caught(() => store.commit('e1', memIo(files)));
@@ -118,7 +118,36 @@ describe('EditStore commit + drift', () => {
   });
 
   it('rejects an unknown editId', () => {
-    expect(() => new EditStore().commit('nope', memIo({}))).toThrowError(/unknown editId/);
+    expect(() => new EditStore('ws_1').commit('nope', memIo({}))).toThrowError(/unknown editId/);
+  });
+});
+
+describe('EditStore workspace binding', () => {
+  it('refuses to stage a preview minted for another workspace; nothing is committable', () => {
+    const files = { 'a.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    const p = { ...preview(files), workspaceId: 'ws_2' };
+    expect(() => store.stage(p)).toThrowError(/ws_2.*ws_1|ws_1.*ws_2/);
+    expect(() => store.commit('e1', memIo(files))).toThrowError(/unknown editId/);
+    expect(files['a.ts']).toBe('abc');
+  });
+
+  it('two stores with different workspaceIds keep independent undo stacks', () => {
+    const filesA = { 'a.ts': 'abc' };
+    const filesB = { 'b.ts': 'abc' };
+    const storeA = new EditStore('ws_1');
+    const storeB = new EditStore('ws_2');
+    storeA.stage(preview(filesA, 'e1'));
+    storeB.stage({ ...preview(filesB, 'e2'), workspaceId: 'ws_2' });
+    storeA.commit('e1', memIo(filesA));
+    const seqB = storeB.commit('e2', memIo(filesB)).sequence;
+    // B's undo must not see A's apply, and reverting B must not touch A's files
+    expect(storeB.revertLast(memIo(filesB))).toBe(seqB);
+    expect(filesB['b.ts']).toBe('abc');
+    expect(() => storeB.revertLast(memIo(filesB))).toThrowError(/nothing to revert/i);
+    expect(filesA['a.ts']).toBe('Zbc');
+    storeA.revertLast(memIo(filesA));
+    expect(filesA['a.ts']).toBe('abc');
   });
 });
 
@@ -126,7 +155,7 @@ describe('EditStore stage path bound', () => {
   it('rejects a fileChange outside affectedFiles', () => {
     const files = { 'a.ts': 'abc', 'evil.ts': 'abc' };
     const p = { ...preview(files), affectedFiles: ['a.ts'] };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     expect(() => store.stage(p)).toThrowError(/evil\.ts.*affectedFiles/);
     expect(() => store.commit('e1', memIo(files))).toThrowError(/unknown editId/);
     expect(files['evil.ts']).toBe('abc');
@@ -136,7 +165,7 @@ describe('EditStore stage path bound', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
     const p = preview(files);
     delete p.preconditions['b.ts'];
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     expect(() => store.stage(p)).toThrowError(/b\.ts.*precondition/);
     expect(() => store.commit('e1', memIo(files))).toThrowError(/unknown editId/);
   });
@@ -145,14 +174,14 @@ describe('EditStore stage path bound', () => {
     const files = { 'a.ts': 'abc' };
     const p = preview(files);
     p.fileChanges.push({ fileName: 'a.ts', textChanges: [{ span: { start: 1, length: 1 }, newText: 'Q' }] });
-    expect(() => new EditStore().stage(p)).toThrowError(/duplicate.*a\.ts/i);
+    expect(() => new EditStore('ws_1').stage(p)).toThrowError(/duplicate.*a\.ts/i);
   });
 
   it('still allows preconditions/affectedFiles naming files with no change', () => {
     const files = { 'a.ts': 'abc', 'guard.ts': 'xyz' };
     const p = preview(files);
     p.fileChanges = p.fileChanges.filter((c) => c.fileName === 'a.ts');
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(p);
     store.commit('e1', memIo(files));
     expect(files['a.ts']).toBe('Zbc');
@@ -163,7 +192,7 @@ describe('EditStore stage path bound', () => {
     const files = { 'a.ts': 'abc', 'guard.ts': 'xyz' };
     const p = preview(files);
     p.fileChanges = p.fileChanges.filter((c) => c.fileName === 'a.ts');
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(p);
     files['guard.ts'] = 'changed';
     expect(() => store.commit('e1', memIo(files))).toThrowError(PreconditionDriftError);
@@ -174,7 +203,7 @@ describe('EditStore stage path bound', () => {
 describe('EditStore partial-write revert', () => {
   it('reverts a partial write fully and reports failure, not partial success', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc', 'c.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     const e = caught(() => store.commit('e1', memIo(files, 'c.ts')));
     expect(e).toBeInstanceOf(PartialWriteError);
@@ -190,7 +219,7 @@ describe('EditStore partial-write revert', () => {
 
   it('failedAt is the file whose write threw', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc', 'c.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     const e = caught(() => store.commit('e1', memIo(files, 'b.ts'))) as PartialWriteError;
     expect(e.failedAt).toBe('b.ts');
@@ -200,7 +229,7 @@ describe('EditStore partial-write revert', () => {
 
   it('restores the file whose own write threw (it may have been truncated)', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     // fail only the forward write of b.ts (starts with Z); the revert write ('abc') succeeds
     const io = memIo(files, (f, c) => f === 'b.ts' && c.startsWith('Z'));
@@ -210,7 +239,7 @@ describe('EditStore partial-write revert', () => {
 
   it('keeps reverting when one revert write fails, and reports it plainly', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc', 'c.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     // c.ts forward write fails; the a.ts revert write (content 'abc') also fails
     const io = memIo(files, (f, c) => (f === 'c.ts' && c.startsWith('Z')) || (f === 'a.ts' && c === 'abc'));
@@ -227,7 +256,7 @@ describe('EditStore partial-write revert', () => {
 
   it('discards the editId after a partial write', () => {
     const files = { 'a.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     caught(() => store.commit('e1', memIo(files, 'a.ts')));
     expect(() => store.commit('e1', memIo(files))).toThrowError(/unknown editId/);
@@ -237,7 +266,7 @@ describe('EditStore partial-write revert', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
     const p = preview(files);
     p.fileChanges[1]!.textChanges = [{ span: { start: 99, length: 1 }, newText: 'Z' }];
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(p);
     expect(() => store.commit('e1', memIo(files))).toThrowError(/out of range/);
     expect(files).toEqual({ 'a.ts': 'abc', 'b.ts': 'abc' });
@@ -248,7 +277,7 @@ describe('EditStore partial-write revert', () => {
   it('stage clones the preview: mutating the caller object afterwards changes nothing', () => {
     const files = { 'a.ts': 'abc' };
     const p = preview(files);
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(p);
     p.fileChanges[0]!.textChanges[0]!.newText = 'EVIL';
     p.fileChanges.push({ fileName: 'other.ts', textChanges: [] });
@@ -261,7 +290,7 @@ describe('EditStore partial-write revert', () => {
 describe('EditStore undo', () => {
   it('revertLast restores pre-edit content and returns the sequence', () => {
     const files = { 'a.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     const { sequence } = store.commit('e1', memIo(files));
     expect(files['a.ts']).toBe('Zbc');
@@ -271,7 +300,7 @@ describe('EditStore undo', () => {
 
   it('the same record cannot be reverted twice', () => {
     const files = { 'a.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     store.commit('e1', memIo(files));
     store.revertLast(memIo(files));
@@ -280,7 +309,7 @@ describe('EditStore undo', () => {
 
   it('revertBySequence targets a specific apply (different files)', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview({ 'a.ts': 'abc' }, 'e1'));
     const first = store.commit('e1', memIo(files));
     store.stage(preview({ 'b.ts': 'abc' }, 'e2'));
@@ -291,7 +320,7 @@ describe('EditStore undo', () => {
 
   it('revertBySequence with an unknown sequence errors and touches nothing', () => {
     const files = { 'a.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     store.commit('e1', memIo(files));
     expect(() => store.revertBySequence(999, memIo(files))).toThrowError(/No applied edit with sequence 999/);
@@ -299,12 +328,12 @@ describe('EditStore undo', () => {
   });
 
   it('revertLast with nothing applied is an error, not a silent no-op', () => {
-    expect(() => new EditStore().revertLast(memIo({}))).toThrowError(/nothing to revert/i);
+    expect(() => new EditStore('ws_1').revertLast(memIo({}))).toThrowError(/nothing to revert/i);
   });
 
   it('out-of-order same-file reversal is refused, touches nothing, and stays revertible in order', () => {
     const files = { 'a.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files, 'e1', 0, 'Z'));
     const first = store.commit('e1', memIo(files)); // abc -> Zbc
     store.stage(preview(files, 'e2', 1, 'Y'));
@@ -325,7 +354,7 @@ describe('EditStore undo', () => {
 
   it('a peer edit between commit and revertLast is refused, file untouched, record kept', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     store.commit('e1', memIo(files));
     files['b.ts'] = 'PEER WORK';
@@ -341,7 +370,7 @@ describe('EditStore undo', () => {
 
   it('a deleted file counts as conflicted', () => {
     const files: Record<string, string> = { 'a.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     store.commit('e1', memIo(files));
     delete files['a.ts'];
@@ -352,7 +381,7 @@ describe('EditStore undo', () => {
 
   it('a failing revert write rolls reverted files forward, keeps the record, and reports structurally', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     store.commit('e1', memIo(files));
     const bad = memIo(files, (f, c) => f === 'b.ts' && c === 'abc');
@@ -370,7 +399,7 @@ describe('EditStore undo', () => {
 
   it('double failure stays recoverable: file already at before is satisfied on retry', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     store.commit('e1', memIo(files));
     let locked = true;
@@ -390,7 +419,7 @@ describe('EditStore undo', () => {
 
   it('a file at neither after nor before content is still a conflict', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
-    const store = new EditStore();
+    const store = new EditStore('ws_1');
     store.stage(preview(files));
     store.commit('e1', memIo(files));
     files['a.ts'] = 'THIRD CONTENT';

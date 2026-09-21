@@ -83,7 +83,15 @@ export class EditStore {
   #afterText = new Map<number, Map<string, string>>();
   #seq = 0;
 
+  /** One store per workspace: staged previews and the undo stack never cross workspaces. */
+  constructor(readonly workspaceId: string) {}
+
   stage(p: EditPreview): void {
+    if (p.workspaceId !== this.workspaceId) {
+      throw new Error(
+        `Refusing to stage: preview ${p.editId} belongs to workspace ${p.workspaceId}, this store is bound to ${this.workspaceId}`,
+      );
+    }
     const affected = new Set(p.affectedFiles);
     const seen = new Set<string>();
     for (const fc of p.fileChanges) {
