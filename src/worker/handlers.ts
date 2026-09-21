@@ -2,6 +2,7 @@ import { dirname } from 'node:path';
 import { buildProjects, type ProjectHost } from '../compiler/project.js';
 import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { resolveOwner } from '../core/ownership.js';
+import { capList } from '../core/caps.js';
 import { normalizePath } from '../core/paths.js';
 
 export type WorkerState = {
@@ -31,6 +32,18 @@ function ownerOf(state: WorkerState, file: string): ProjectHost {
   return ps.find((p) => p.node.path === node.path)!;
 }
 
+// The compiler asserts (or answers nonsense) on out-of-range offsets; reject them here with an
+// attributable error instead. Text comes from ts.sys.readFile: the same BOM-stripped source the
+// LanguageService snapshot uses (amendment A1), so the offset space is identical.
+function checkedPosition(state: WorkerState, file: string, raw: unknown): number {
+  const ts = state.ts as { sys: { readFile(f: string): string | undefined } };
+  const len = ts.sys.readFile(file)?.length ?? 0;
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0 || raw > len) {
+    throw new Error(`position must be an integer offset in [0, ${len}] for ${file}; got ${String(raw)}`);
+  }
+  return raw;
+}
+
 export function handle(state: WorkerState, req: WorkerRequest): unknown {
   switch (req.kind) {
     case 'ping':
@@ -54,6 +67,33 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
       const symbols: { name: string; kind: string }[] = [];
       for (const child of tree?.childItems ?? []) symbols.push({ name: child.text, kind: child.kind });
       return { symbols };
+    }
+    case 'findReferences': {
+      const file = normalizePath(String(req.file));
+      const position = checkedPosition(state, file, req.position);
+      const owner = ownerOf(state, file);
+      const hits = (owner.getLanguageService().getReferencesAtPosition(file, position) ?? []).map(
+        (r: { fileName: string; textSpan: { start: number; length: number } }) => ({
+          file: normalizePath(r.fileName),
+          start: r.textSpan.start,
+          length: r.textSpan.length,
+        }),
+      );
+      // References are answered by the ONE project that owns `file`; `project` names it so a
+      // caller can see when a symbol may also be used from a sibling project.
+      return { ...capList(hits, req.cap as number | undefined), project: owner.node.path };
+    }
+    case 'gotoDefinition': {
+      const file = normalizePath(String(req.file));
+      const position = checkedPosition(state, file, req.position);
+      const owner = ownerOf(state, file);
+      const items = (owner.getLanguageService().getDefinitionAtPosition(file, position) ?? []).map(
+        (d: { fileName: string; textSpan: { start: number } }) => ({
+          file: normalizePath(d.fileName),
+          start: d.textSpan.start,
+        }),
+      );
+      return { items, project: owner.node.path };
     }
     case 'boom':
       throw new Error('Debug Failure. Simulated compiler assertion.');
