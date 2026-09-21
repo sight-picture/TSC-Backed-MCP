@@ -8,7 +8,7 @@ import {
   type EditIo,
 } from '../src/host/edit-store.js';
 import { hashContent } from '../src/core/hash.js';
-import type { EditPreview } from '../src/core/types.js';
+import type { EditPreview, UndoRecord } from '../src/core/types.js';
 import { FileWriter } from '../src/host/file-writer.js';
 import { PathEscapeError } from '../src/core/paths.js';
 
@@ -304,6 +304,46 @@ describe('EditStore partial-write revert', () => {
     p.preconditions['a.ts'] = 'forged';
     store.commit('e1', memIo(files));
     expect(files).toEqual({ 'a.ts': 'Zbc' });
+  });
+});
+
+describe('EditStore undo record persistence shape', () => {
+  it('a JSON round-tripped record carries post-edit text and still reverts', () => {
+    const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files));
+    const { sequence } = store.commit('e1', memIo(files));
+    const persisted = JSON.parse(JSON.stringify(store.snapshotUndo())) as UndoRecord[];
+    expect(persisted[0]!.files.map((f) => f.after)).toEqual(['Zbc', 'Zbc']); // text, not a hash
+
+    const revived = new EditStore('ws_1', persisted);
+    expect(revived.revertLast(memIo(files))).toBe(sequence);
+    expect(files).toEqual({ 'a.ts': 'abc', 'b.ts': 'abc' });
+  });
+
+  it('a JSON round-tripped record still rolls forward after a failing revert write', () => {
+    const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files));
+    store.commit('e1', memIo(files));
+    const revived = new EditStore('ws_1', JSON.parse(JSON.stringify(store.snapshotUndo())) as UndoRecord[]);
+    const bad = memIo(files, (f, c) => f === 'b.ts' && c === 'abc');
+    const e = caught(() => revived.revertLast(bad)) as RevertFailedError;
+    expect(e).toBeInstanceOf(RevertFailedError);
+    expect(e.rolledForward).toEqual(['a.ts', 'b.ts']);
+    expect(files).toEqual({ 'a.ts': 'Zbc', 'b.ts': 'Zbc' }); // rolled forward from persisted text
+    revived.revertLast(memIo(files));
+    expect(files).toEqual({ 'a.ts': 'abc', 'b.ts': 'abc' });
+  });
+
+  it('sequences continue past restored records', () => {
+    const files = { 'a.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files));
+    const first = store.commit('e1', memIo(files)).sequence;
+    const revived = new EditStore('ws_1', store.snapshotUndo());
+    revived.stage(preview(files, 'e2', 1, 'Y'));
+    expect(revived.commit('e2', memIo(files)).sequence).toBeGreaterThan(first);
   });
 });
 

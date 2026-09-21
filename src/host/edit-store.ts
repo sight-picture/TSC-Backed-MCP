@@ -78,14 +78,25 @@ export class RevertFailedError extends Error {
 
 export class EditStore {
   #staged = new Map<string, EditPreview>();
-  #undo: UndoRecord[] = [];
-  // Post-edit text per sequence, kept only to roll forward after a failed revert
-  // (UndoRecord stores just its hash).
-  #afterText = new Map<number, Map<string, string>>();
-  #seq = 0;
+  #undo: UndoRecord[];
+  #seq: number;
 
-  /** One store per workspace: staged previews and the undo stack never cross workspaces. */
-  constructor(readonly workspaceId: string) {}
+  /**
+   * One store per workspace: staged previews and the undo stack never cross workspaces.
+   * `initialUndo` restores JSON-persisted records (see snapshotUndo).
+   */
+  constructor(
+    readonly workspaceId: string,
+    initialUndo: readonly UndoRecord[] = [],
+  ) {
+    this.#undo = structuredClone([...initialUndo]);
+    this.#seq = this.#undo.reduce((m, r) => Math.max(m, r.sequence), 0);
+  }
+
+  /** Deep copy of the undo stack; plain JSON data (before/after are file text). */
+  snapshotUndo(): UndoRecord[] {
+    return structuredClone(this.#undo);
+  }
 
   stage(p: EditPreview): void {
     if (p.workspaceId !== this.workspaceId) {
@@ -166,9 +177,8 @@ export class EditStore {
     const sequence = ++this.#seq;
     this.#undo.push({
       sequence,
-      files: plan.map((s) => ({ fileName: s.fileName, before: s.before, after: hashContent(s.next) })),
+      files: plan.map((s) => ({ fileName: s.fileName, before: s.before, after: s.next })),
     });
-    this.#afterText.set(sequence, new Map(plan.map((s) => [s.fileName, s.next])));
     return { sequence, files: wrote };
   }
 
@@ -197,7 +207,7 @@ export class EditStore {
     for (const f of rec.files) {
       try {
         const h = hashContent(io.read(f.fileName));
-        if (h === f.after) toWrite.push(f);
+        if (h === hashContent(f.after)) toWrite.push(f);
         else if (h !== hashContent(f.before)) conflicted.push(f.fileName);
       } catch {
         conflicted.push(f.fileName);
@@ -205,30 +215,28 @@ export class EditStore {
     }
     if (conflicted.length > 0) throw new RevertConflictError(conflicted);
 
-    const after = this.#afterText.get(rec.sequence)!;
-    const done: string[] = [];
+    const done: UndoRecord['files'] = [];
     for (const f of toWrite) {
       try {
         io.write(f.fileName, f.before);
-        done.push(f.fileName);
+        done.push(f);
       } catch (cause) {
         // Roll forward to the post-edit state (incl. the file that just failed; it may be truncated).
         const causes: Record<string, unknown> = { [f.fileName]: cause };
         const rolledForward: string[] = [];
         const stuck: string[] = [];
-        for (const g of [...done, f.fileName]) {
+        for (const g of [...done, f]) {
           try {
-            io.write(g, after.get(g)!);
-            rolledForward.push(g);
+            io.write(g.fileName, g.after);
+            rolledForward.push(g.fileName);
           } catch (rollCause) {
-            stuck.push(g);
-            if (!(g in causes)) causes[g] = rollCause;
+            stuck.push(g.fileName);
+            if (!(g.fileName in causes)) causes[g.fileName] = rollCause;
           }
         }
         throw new RevertFailedError(f.fileName, rolledForward, stuck, causes);
       }
     }
     this.#undo.splice(this.#undo.indexOf(rec), 1);
-    this.#afterText.delete(rec.sequence);
   }
 }
