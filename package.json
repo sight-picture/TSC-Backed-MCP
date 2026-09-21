@@ -1,0 +1,31 @@
+{
+  "name": "tsc-backed-mcp",
+  "version": "0.1.0",
+  "description": "TypeScript semantic-analysis and refactoring MCP server, built on each workspace's own TypeScript compiler.",
+  "type": "module",
+  "main": "dist/host/cli.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "matrix:install": "node test/matrix/install.mjs"
+  },
+  "keywords": [
+    "mcp",
+    "typescript",
+    "refactoring"
+  ],
+  "author": "",
+  "license": "ISC",
+  "private": true,
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "diff": "^9.0.0"
+  },
+  "devDependencies": {
+    "@types/diff": "^7.0.2",
+    "@types/node": "^26.6.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.1"
+  }
+}

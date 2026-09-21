@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.log
+
+# Version-matrix fixtures install their own TypeScript per tree (test/matrix/install.mjs)
+test/matrix/ts-*/
