@@ -30,9 +30,8 @@ describe('applyChanges', () => {
   });
 
   it('handles two insertions at the same offset deterministically', () => {
-    // Both are zero-length at 1; changes are applied in descending span order
-    // with a descending index tie-break, so the first-listed insertion ends up
-    // leftmost (appears first) in the output.
+    // Both are zero-length at 1. Changes sort ascending by (start, index) and are spliced
+    // back-to-front (last-listed first), so the first-listed insertion ends up leftmost.
     expect(applyChanges('ab', [ch(1, 0, 'X'), ch(1, 0, 'Y')])).toBe('aXYb');
   });
 

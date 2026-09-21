@@ -56,31 +56,18 @@ function resolveRealPath(candidate: string): string {
 
   // Walk up from candidate to find deepest existing ancestor
   while (current) {
-    let stat: fs.Stats | null = null;
-
     try {
-      stat = fs.lstatSync(current);
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (code === 'ENOENT') {
-        // Path doesn't exist, continue walking up
-        const parent = path.dirname(current);
-        if (parent === current) break; // Hit filesystem root
-        segments.unshift(path.basename(current));
-        current = parent;
-        continue;
-      }
-      // Non-ENOENT lstat error (e.g. ENOTDIR, EACCES): continue walking up
+      // lstat does not follow links, so a dangling symlink/junction "exists" here and is
+      // caught by the realpath step below.
+      fs.lstatSync(current);
+      break;
+    } catch {
+      // Missing (ENOENT) or unstattable (ENOTDIR, EACCES, ...): treat as not-yet-existing and walk up.
       const parent = path.dirname(current);
-      if (parent === current) break;
+      if (parent === current) break; // Hit filesystem root
       segments.unshift(path.basename(current));
       current = parent;
-      continue;
     }
-
-    // Path exists (either regular file/dir or a symlink/junction).
-    // Break here and realpath it to detect dangling links and cycles.
-    break;
   }
 
   // If we've walked all the way to empty or nothing exists, just return normalized

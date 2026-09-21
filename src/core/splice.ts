@@ -35,14 +35,14 @@ export function applyChanges(source: string, changes: TextChange[]): string {
 
   // Overlap sweep. Running max end is tracked over real (length > 0) spans only,
   // so a zero-length insertion between two real spans cannot hide their overlap.
-  // Insertions exactly at a real span's start or end boundary stay legal
-  // (strict comparison).
+  // Any change (real or insertion) overlaps iff it starts strictly before the furthest
+  // end of an earlier real span; touching a boundary (start === maxEnd, or an insertion
+  // at a real span's start, which sorts first) stays legal.
   let maxEnd = -Infinity;
   let maxEndChange: TextChange | undefined;
   for (const { c } of ascending) {
     const { start, length } = c.span;
-    const overlaps = length > 0 ? start < maxEnd : maxEnd > start;
-    if (overlaps) throw new OverlappingChangeError(maxEndChange!, c);
+    if (start < maxEnd) throw new OverlappingChangeError(maxEndChange!, c);
     if (length > 0 && start + length > maxEnd) {
       maxEnd = start + length;
       maxEndChange = c;
