@@ -10,6 +10,7 @@ import {
 import { hashContent } from '../src/core/hash.js';
 import type { EditPreview } from '../src/core/types.js';
 import { FileWriter } from '../src/host/file-writer.js';
+import { PathEscapeError } from '../src/core/paths.js';
 
 // Type-level binding only: FileWriter must stay assignable to EditIo (no runtime writes).
 export const _io: EditIo = new FileWriter('/nonexistent-root');
@@ -114,6 +115,25 @@ describe('EditStore commit + drift', () => {
     expect((e as PreconditionDriftError).drifted).toEqual(['b.ts']);
     expect((e as PreconditionDriftError).unreadable).toEqual(['b.ts']);
     expect(files['a.ts']).toBe('abc');
+    expect(() => store.commit('e1', memIo(files))).toThrowError(/unknown editId/);
+  });
+
+  it('propagates PathEscapeError from a precondition read instead of folding it into drift', () => {
+    const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files));
+    const writes: string[] = [];
+    const io: EditIo = {
+      read: (f) => {
+        if (f === 'b.ts') throw new PathEscapeError(f, '/root');
+        return files[f as 'a.ts']!;
+      },
+      write: (f) => void writes.push(f),
+    };
+    const e = caught(() => store.commit('e1', io));
+    expect(e).toBeInstanceOf(PathEscapeError);
+    expect(e).not.toBeInstanceOf(PreconditionDriftError);
+    expect(writes).toEqual([]);
     expect(() => store.commit('e1', memIo(files))).toThrowError(/unknown editId/);
   });
 

@@ -1,5 +1,6 @@
 import { applyChanges } from '../core/splice.js';
 import { hashContent } from '../core/hash.js';
+import { PathEscapeError } from '../core/paths.js';
 import type { EditPreview, UndoRecord } from '../core/types.js';
 
 export type EditIo = { read(f: string): string; write(f: string, c: string): void };
@@ -123,7 +124,9 @@ export class EditStore {
         const text = io.read(f);
         current.set(f, text);
         if (hashContent(text) !== h) drifted.push(f);
-      } catch {
+      } catch (err) {
+        // A path escape is a security refusal, not drift: never launder it into a retryable-looking drift error.
+        if (err instanceof PathEscapeError) throw err;
         drifted.push(f); // unreadable (e.g. deleted by a peer) == drifted
         unreadable.push(f);
       }
