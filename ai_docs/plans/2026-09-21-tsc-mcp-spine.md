@@ -12,7 +12,8 @@
 
 ## Global Constraints
 
-- TypeScript version floor: **5.6**. Refuse below it, naming floor and found version.
+- Supported TypeScript range: **`>=5.6.0 <7.0.0`**. Refuse outside it, naming the range and the found version. The ceiling is load-bearing, not cosmetic: `typescript@7.0.2` is the native Go port and exports two keys total, with `createLanguageService`/`createProgram`/`sys`/`readConfigFile` all `undefined` (verified 2026-09-21).
+- Port validation probes a **constructed `LanguageService` instance**, never the mere presence of `createLanguageService` — the classic API exposes these members on instances, so a factory-presence check validates nothing. Check order: range → factory exists → instance members.
 - Tested TS matrix: **5.6.3, 5.9.3, 6.0.3**.
 - `compiler/` may never contain a static `import ts from 'typescript'` — dynamic resolution only.
 - `analysis/` may never contain a numeric `SyntaxKind` literal — named kinds only.
