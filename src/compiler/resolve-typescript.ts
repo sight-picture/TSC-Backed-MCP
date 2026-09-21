@@ -3,6 +3,13 @@ import { TS_API_MEMBERS } from './ts-api.js';
 
 export { TS_API_MEMBERS };
 export const MIN_TS_VERSION = '5.6.0';
+// Exclusive. Verified against the installed typescript@7.0.2: it exports two
+// keys total plus `./unstable/*` subpaths — createLanguageService,
+// createProgram, sys, readConfigFile and ScriptSnapshot are all undefined.
+// TS 7 is the native Go port with a wholly different API, not an incremental
+// revision, so a target workspace on 7.x must be refused at load rather than
+// pass range/floor checks and fail deep inside an unrelated tool.
+export const MAX_TS_VERSION = '7.0.0';
 
 export class TsResolutionError extends Error {
   constructor(
@@ -14,14 +21,56 @@ export class TsResolutionError extends Error {
   }
 }
 
+interface ParsedVersion {
+  parts: number[];
+  prerelease: boolean;
+}
+
+function parseVersion(v: string): ParsedVersion {
+  const [core, ...rest] = v.split('-');
+  const parts = (core ?? '').split('.').map((seg) => {
+    const n = parseInt(seg, 10);
+    return Number.isNaN(n) ? 0 : n;
+  });
+  return { parts, prerelease: rest.length > 0 };
+}
+
+// Compares release cores numerically (leading-digit parse per segment, so a
+// dotted prerelease tag like the patch of "5.6.0-beta" never feeds a bare
+// `Number()` — that yields NaN, and `NaN < 0` is false, so a below-floor
+// prerelease would otherwise slip through). Equal cores then fall back to
+// semver precedence: a prerelease sorts below a release of the same core
+// (1.0.0-beta < 1.0.0).
 function cmpSemver(a: string, b: string): number {
-  const pa = a.split('.').map(Number);
-  const pb = b.split('.').map(Number);
+  const pa = parseVersion(a);
+  const pb = parseVersion(b);
   for (let i = 0; i < 3; i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    const d = (pa.parts[i] ?? 0) - (pb.parts[i] ?? 0);
     if (d !== 0) return d;
   }
+  if (pa.prerelease && !pb.prerelease) return -1;
+  if (!pa.prerelease && pb.prerelease) return 1;
   return 0;
+}
+
+// A minimal ts.LanguageServiceHost reporting zero files — enough for
+// ts.createLanguageService to return a usable instance for member probing,
+// without touching any real project state. Covers every non-optional member
+// of LanguageServiceHost (incl. its ModuleResolutionHost/MinimalResolutionCacheHost
+// parents): getCompilationSettings, getScriptFileNames, getScriptVersion,
+// getScriptSnapshot, getCurrentDirectory, getDefaultLibFileName, readFile,
+// fileExists.
+function createStubHost() {
+  return {
+    getCompilationSettings: () => ({}),
+    getScriptFileNames: () => [] as string[],
+    getScriptVersion: () => '0',
+    getScriptSnapshot: () => undefined,
+    getCurrentDirectory: () => process.cwd(),
+    getDefaultLibFileName: () => 'lib.d.ts',
+    readFile: () => undefined,
+    fileExists: () => false,
+  };
 }
 
 export function resolveTypeScript(
@@ -49,22 +98,62 @@ export function resolveTypeScript(
     }
   }
 
-  const mod = require(resolvedFrom) as { version?: string; __ls?: Record<string, unknown> };
+  const mod = require(resolvedFrom) as {
+    version?: string;
+    __ls?: Record<string, unknown>;
+    createLanguageService?: (host: ReturnType<typeof createStubHost>) => unknown;
+  };
   const version = mod.version ?? '0.0.0';
 
-  if (cmpSemver(version, MIN_TS_VERSION) < 0) {
+  // 1. Range, checked first so a version change is attributable immediately —
+  // before the API surface is touched at all, which matters because a 7.x
+  // package doesn't just lack a member here or there, it lacks the shape
+  // entirely.
+  if (cmpSemver(version, MIN_TS_VERSION) < 0 || cmpSemver(version, MAX_TS_VERSION) >= 0) {
     throw new TsResolutionError(
-      `typescript version floor is ${MIN_TS_VERSION}; found ${version} (resolved from ${resolvedFrom}).`,
+      `typescript supported range is >=${MIN_TS_VERSION} <${MAX_TS_VERSION}; found ${version} (resolved from ${resolvedFrom}).`,
       chain,
     );
   }
 
-  // Validate the port EAGERLY. Checked lazily, a removed member surfaces as an
-  // obscure failure inside an unrelated tool several calls later.
-  const probe = (mod.__ls ?? mod) as Record<string, unknown>;
-  const missing = TS_API_MEMBERS.filter(
-    (m) => typeof probe[m] !== 'function' && !hasLanguageServiceMember(mod, m),
-  );
+  // Test-harness shape only (see fakeTsPath in test/resolve-typescript.test.ts):
+  // a `__ls` object stands in for a constructed LanguageService instance, so
+  // the manifest check is exercisable without a full createLanguageService
+  // round-trip. Never present on a real `typescript` package.
+  const ls = mod.__ls;
+  if (ls) {
+    const missing = TS_API_MEMBERS.filter((m) => typeof ls[m] !== 'function');
+    if (missing.length > 0) {
+      throw new TsResolutionError(
+        `typescript ${version} is missing required members: ${missing.join(', ')}`,
+        chain,
+      );
+    }
+    return { ts: mod, version, resolvedFrom };
+  }
+
+  // 2. Factory presence. The classic API exposes LanguageService members on
+  // *instances*, not on the module, but the factory producing one must exist
+  // first — this is the check that actually catches a TS-7-shaped module
+  // that happens to carry an in-range version string.
+  const createLanguageService = mod.createLanguageService;
+  if (typeof createLanguageService !== 'function') {
+    throw new TsResolutionError(
+      `typescript ${version} does not export createLanguageService (resolved from ${resolvedFrom}); supported range is >=${MIN_TS_VERSION} <${MAX_TS_VERSION}.`,
+      chain,
+    );
+  }
+
+  // 3. Validate the port EAGERLY, against a constructed LanguageService
+  // INSTANCE (a minimal stub host reporting zero files is sufficient) — not
+  // merely the factory's presence. Real TypeScript always exposes
+  // createLanguageService, so a factory-presence check validates nothing:
+  // it would report a clean `missing: []` for every genuine package
+  // regardless of which LanguageService members that release actually
+  // carries. Checked lazily instead of eagerly, a removed member surfaces as
+  // an obscure failure inside an unrelated tool several calls later.
+  const service = createLanguageService(createStubHost()) as Record<string, unknown>;
+  const missing = TS_API_MEMBERS.filter((m) => typeof service[m] !== 'function');
   if (missing.length > 0) {
     throw new TsResolutionError(
       `typescript ${version} is missing required members: ${missing.join(', ')}`,
@@ -73,12 +162,4 @@ export function resolveTypeScript(
   }
 
   return { ts: mod, version, resolvedFrom };
-}
-
-// Real `typescript` exposes LanguageService members on instances, not on the
-// module. Treat presence of the factory as satisfying those names.
-function hasLanguageServiceMember(mod: unknown, member: string): boolean {
-  const m = mod as { createLanguageService?: unknown; __ls?: Record<string, unknown> };
-  if (m.__ls) return typeof m.__ls[member] === 'function';
-  return typeof m.createLanguageService === 'function';
 }

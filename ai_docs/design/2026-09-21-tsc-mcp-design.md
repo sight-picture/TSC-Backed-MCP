@@ -268,12 +268,15 @@ The undo record stores pre-edit content for changed files **and the inverse of e
 | Failure | Response |
 |---|---|
 | `typescript` unresolvable from the tsconfig dir | Refuse; print the Node resolution chain attempted and `npm install` as remediation |
-| Version below floor (**5.6**) | Refuse; name the floor and the found version |
-| `TsApi` member missing on the loaded instance | Refuse **at `workspace_load`**, listing the missing members |
+| Version outside the supported range (**`>=5.6.0 <7.0.0`**) | Refuse; name the range and the found version |
+| `createLanguageService` absent from the loaded module | Refuse **at `workspace_load`** — the classic API is missing entirely |
+| `TsApi` member missing on a constructed `LanguageService` | Refuse **at `workspace_load`**, listing the missing members |
 
-The third row is the important one. Checked lazily, a TS 6 API change surfaces as an obscure failure inside an unrelated tool several calls later. Validating the port at load makes version drift immediately attributable.
+The last two rows are the important ones. Checked lazily, an API change surfaces as an obscure failure inside an unrelated tool several calls later. Validating the port at load makes version drift immediately attributable. Validation must probe a **constructed `LanguageService` instance** (a minimal stub host is sufficient), not merely the presence of the factory — the classic API exposes these members on instances, so a factory-presence check validates nothing.
 
-**Floor is 5.6, not 5.0.** The tested matrix is 5.6.3 / 5.9.3 / 6.0.3, and 5.6.3 is the lowest version any target repo installs. A 5.0 floor would have claimed 5.0–5.5 support that nothing verifies — exactly the "claimed, not proven" gap decision 3 exists to close.
+**Supported range is `>=5.6.0 <7.0.0`.** The tested matrix is 5.6.3 / 5.9.3 / 6.0.3, and 5.6.3 is the lowest version any target repo installs. A lower floor would claim 5.0–5.5 support that nothing verifies — exactly the "claimed, not proven" gap decision 3 exists to close.
+
+**The ceiling is not arbitrary.** Verified 2026-09-21 against the installed package: `typescript@7.0.2` exports **two keys total**, with `./unstable/{sync,async,fs,proto,ast,...}` export subpaths. `createLanguageService`, `createProgram`, `sys`, `readConfigFile` and `ScriptSnapshot` are all `undefined` — TS 7 is the native Go port with a wholly different API, not an incremental revision. Under decision 3, a target repo upgrading to 7.x would load a module carrying none of the `TsApi` surface. All four current targets are 5.6–6.0, so the substrate choice holds for v1's stated scope; the ceiling exists so that changing turns into an attributable refusal at load rather than a confusing failure several calls in. Supporting TS 7 would be a separate substrate decision, not a version bump.
 
 ### Worker isolation and compiler crashes
 

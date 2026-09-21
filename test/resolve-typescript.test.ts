@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
 import {
+  MAX_TS_VERSION,
   MIN_TS_VERSION,
   TS_API_MEMBERS,
   TsResolutionError,
@@ -43,23 +44,86 @@ describe('resolveTypeScript', () => {
     expect(TS_API_MEMBERS).toContain('getRenameInfo');
     expect(TS_API_MEMBERS).not.toContain('prepareRename');
   });
+
+  // --- Fix round 1 regression coverage -----------------------------------
+
+  it('refuses when the factory exists but a constructed LanguageService instance is missing a member', () => {
+    // This is the case a factory-presence check cannot catch: the module
+    // exports a real `createLanguageService`, so any validation that merely
+    // asks "does the factory exist?" reports a clean pass here. Only probing
+    // the constructed INSTANCE finds the gap.
+    expect(() =>
+      resolveTypeScript(realProject, {
+        typescriptPath: fakeTsPathWithFactory('5.9.3', 'getRenameInfo'),
+      }),
+    ).toThrowError(/getRenameInfo/);
+  });
+
+  it('refuses a module with an in-range version but no createLanguageService (TS-7-shaped), naming the missing factory', () => {
+    expect(() =>
+      resolveTypeScript(realProject, { typescriptPath: fakeTsPathNoFactory('6.5.0') }),
+    ).toThrowError(/createLanguageService/);
+  });
+
+  it('refuses typescript 7.0.2 via the version ceiling', () => {
+    // Uses this repo's OWN devDependency TypeScript (7.0.2) as the fixture —
+    // the real package the ceiling exists to reject, not a stand-in.
+    const require = createRequire(import.meta.url);
+    const realSeven = require.resolve('typescript');
+    expect(() =>
+      resolveTypeScript(realProject, { typescriptPath: realSeven }),
+    ).toThrowError(new RegExp(`${MAX_TS_VERSION}[\\s\\S]*7\\.0\\.2`));
+  });
+
+  it('refuses a prerelease below the floor (regression: Number() on a dotted prerelease segment is NaN)', () => {
+    expect(() =>
+      resolveTypeScript(realProject, { typescriptPath: fakeTsPathNoFactory('5.6.0-beta') }),
+    ).toThrowError(new RegExp(`${MIN_TS_VERSION}[\\s\\S]*5\\.6\\.0-beta`));
+  });
 });
 
 // Writes a throwaway module that mimics `typescript` with a chosen version
 // and optionally omits LanguageService members, so floor and manifest
-// enforcement are testable without installing old compilers.
+// enforcement are testable without installing old compilers. Shaped with a
+// top-level `__ls` object — the TEST-HARNESS-ONLY stand-in for a constructed
+// LanguageService instance (see resolve-typescript.ts). Never how a real
+// `typescript` package is shaped.
 function fakeTsPath(version: string, omit: string[] = []): string {
+  const members = TS_API_MEMBERS.filter((m) => !omit.includes(m));
+  const body = members.map((m) => `  ${m}: () => undefined,`).join('\n');
+  return writeFakeModule(
+    `module.exports = {\n  version: '${version}',\n  __ls: {\n${body}\n  },\n};\n`,
+  );
+}
+
+// Writes a throwaway module shaped like the REAL production path: a
+// `createLanguageService(host)` factory that returns an instance carrying
+// every TS_API_MEMBERS member except `omitMember`. No `__ls` — this exercises
+// resolveTypeScript's factory-exists + constructed-instance validation, not
+// the test-harness `__ls` shortcut.
+function fakeTsPathWithFactory(version: string, omitMember: string): string {
+  const members = TS_API_MEMBERS.filter((m) => m !== omitMember);
+  const body = members.map((m) => `      ${m}: () => undefined,`).join('\n');
+  return writeFakeModule(
+    `module.exports = {\n  version: '${version}',\n  createLanguageService: function (host) {\n    return {\n${body}\n    };\n  },\n};\n`,
+  );
+}
+
+// Writes a throwaway module with only a `version` field — no `createLanguageService`
+// at all, the shape a target workspace on TypeScript 7's native-Go-port API
+// actually has (createLanguageService, createProgram, sys, readConfigFile and
+// ScriptSnapshot are all undefined there).
+function fakeTsPathNoFactory(version: string): string {
+  return writeFakeModule(`module.exports = {\n  version: '${version}',\n};\n`);
+}
+
+function writeFakeModule(source: string): string {
   const require = createRequire(import.meta.url);
   const fs = require('node:fs') as typeof import('node:fs');
   const os = require('node:os') as typeof import('node:os');
   const path = require('node:path') as typeof import('node:path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'faketsc-'));
-  const members = TS_API_MEMBERS.filter((m) => !omit.includes(m));
-  const body = members.map((m) => `  ${m}: () => undefined,`).join('\n');
   const file = path.join(dir, 'index.cjs');
-  fs.writeFileSync(
-    file,
-    `module.exports = {\n  version: '${version}',\n  __ls: {\n${body}\n  },\n};\n`,
-  );
+  fs.writeFileSync(file, source);
   return file;
 }
