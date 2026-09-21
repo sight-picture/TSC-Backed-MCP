@@ -1,6 +1,7 @@
 import { pathKey } from './paths.js';
 
-export type ConfigNode = { path: string; references: string[]; fileNames: string[] };
+// `options` is the parsed compilerOptions (opaque here: this module stays compiler-free).
+export type ConfigNode = { path: string; references: string[]; fileNames: string[]; options?: unknown };
 
 export class TsconfigCycleError extends Error {
   constructor(readonly cycle: string[]) {

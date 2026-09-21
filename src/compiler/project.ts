@@ -1,0 +1,74 @@
+import { dirname, resolve } from 'node:path';
+import { ScriptVersions, createHostConfig } from './snapshot-host.js';
+import { resolveGraph, type ConfigNode } from '../core/tsconfig-graph.js';
+import { normalizePath } from '../core/paths.js';
+
+type Ts = any; // the dynamically loaded instance; shape is guarded by TsApi
+
+export class ProjectHost {
+  #ls: unknown;
+  readonly versions = new ScriptVersions();
+
+  constructor(
+    private readonly ts: Ts,
+    readonly node: ConfigNode,
+  ) {}
+
+  // Materialize the LanguageService ONLY. Program/TypeChecker come from
+  // getProgram(): a separate createProgram would double type-check cost and go
+  // stale the moment the LanguageService rebuilt.
+  materialize(): void {
+    if (this.#ls) return;
+    const ts = this.ts;
+    const host = {
+      ...createHostConfig(this.node.fileNames, dirname(this.node.path), this.versions),
+      getCompilationSettings: () => this.node.options ?? {},
+      // ts.sys.readFile strips a leading BOM: the ONE text source shared with FileWriter.read
+      // (amendment A1), so spans computed here are valid offsets into what apply splices.
+      getScriptSnapshot: (f: string) => {
+        const text = ts.sys.readFile(f);
+        return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
+      },
+      getDefaultLibFileName: (o: unknown) => ts.getDefaultLibFilePath(o),
+      fileExists: ts.sys.fileExists,
+      readFile: ts.sys.readFile,
+      readDirectory: ts.sys.readDirectory,
+      directoryExists: ts.sys.directoryExists,
+      getDirectories: ts.sys.getDirectories,
+    };
+    this.#ls = ts.createLanguageService(host, ts.createDocumentRegistry());
+  }
+
+  getLanguageService(): any {
+    this.materialize();
+    return this.#ls;
+  }
+
+  getProgram(): any {
+    return this.getLanguageService().getProgram();
+  }
+}
+
+// `fileNames` MUST come from parseJsonConfigFileContent (config-derived roots), never
+// from program.getSourceFiles(): ownership routing counts roots, and files pulled in
+// only through imports must not become owned.
+export function readConfigWith(ts: Ts) {
+  return (p: string): ConfigNode => {
+    const read = ts.readConfigFile(p, ts.sys.readFile);
+    if (read.error) throw new Error(ts.flattenDiagnosticMessageText(read.error.messageText, '\n'));
+    const base = dirname(p);
+    const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, base);
+    return {
+      path: normalizePath(p),
+      references: (read.config.references ?? []).map((r: { path: string }) =>
+        normalizePath(ts.resolveProjectReferencePath({ path: resolve(base, r.path) })),
+      ),
+      fileNames: parsed.fileNames.map(normalizePath),
+      options: parsed.options,
+    };
+  };
+}
+
+export function buildProjects(ts: Ts, rootTsconfig: string): ProjectHost[] {
+  return resolveGraph(normalizePath(rootTsconfig), readConfigWith(ts)).map((n) => new ProjectHost(ts, n));
+}

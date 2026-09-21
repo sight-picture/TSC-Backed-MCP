@@ -1,4 +1,4 @@
 {
-  "compilerOptions": { "strict": true, "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "noEmit": true, "composite": true },
+  "compilerOptions": { "strict": true, "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "noEmit": true, "composite": true, "paths": { "@/*": ["./src/*"] } },
   "include": ["src"]
 }
