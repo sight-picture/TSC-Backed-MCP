@@ -8,12 +8,17 @@ describe('applyChanges', () => {
     expect(applyChanges('abcdef', [ch(2, 2, 'XY')])).toBe('abXYef');
   });
 
-  it('applies multiple changes given in ascending order', () => {
-    expect(applyChanges('abcdef', [ch(0, 1, 'A'), ch(4, 2, 'EF')])).toBe('Abcd' + 'EF');
+  it('applies multiple length-changing changes given in ascending order', () => {
+    // Both replacements change length (1->3 and 2->1), so a naive front-to-back
+    // application without sorting would apply the second change at a
+    // shifted offset and produce a different, wrong result. Asserting the
+    // same expected value as the descending-order case below proves the
+    // function sorts by span rather than trusting caller order.
+    expect(applyChanges('abcdef', [ch(0, 1, 'AAA'), ch(4, 2, 'E')])).toBe('AAAbcdE');
   });
 
-  it('applies multiple changes given in descending order', () => {
-    expect(applyChanges('abcdef', [ch(4, 2, 'EF'), ch(0, 1, 'A')])).toBe('AbcdEF');
+  it('applies multiple length-changing changes given in descending order', () => {
+    expect(applyChanges('abcdef', [ch(4, 2, 'E'), ch(0, 1, 'AAA')])).toBe('AAAbcdE');
   });
 
   it('handles a zero-length insertion', () => {
