@@ -257,6 +257,32 @@ describe('EditStore partial-write revert', () => {
     expect(files['b.ts']).toBe('abc'); // not '' (truncated)
   });
 
+  it('a failed restore of a file whose forward write never touched it is NOT reported as unrestored (content verified equal to before)', () => {
+    const files = { 'a.ts': 'abc', 'b.ts': 'abc', 'c.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files));
+    // c.ts is read-only: its forward write throws WITHOUT modifying it, and its restore write throws too.
+    const io = memIo(files, (f) => f === 'c.ts', /* truncate */ false);
+    const e = caught(() => store.commit('e1', io)) as PartialWriteError;
+    expect(e).toBeInstanceOf(PartialWriteError);
+    expect(files).toEqual({ 'a.ts': 'abc', 'b.ts': 'abc', 'c.ts': 'abc' });
+    expect(e.revertFailed).toEqual([]);
+    expect(e.revertCauses).toEqual({});
+    expect(e.message).not.toMatch(/could not be restored/i);
+  });
+
+  it('a failed restore that DID leave the file modified is still reported (verification is by content, not by hope)', () => {
+    const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files));
+    // b.ts forward write truncates then throws; its restore also throws => file left at ''.
+    const io = memIo(files, (f) => f === 'b.ts');
+    const e = caught(() => store.commit('e1', io)) as PartialWriteError;
+    expect(files['b.ts']).toBe('');
+    expect(e.revertFailed).toEqual(['b.ts']);
+    expect(e.message).toMatch(/could not be restored/i);
+  });
+
   it('keeps reverting when one revert write fails, and reports it plainly', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc', 'c.ts': 'abc' };
     const store = new EditStore('ws_1');

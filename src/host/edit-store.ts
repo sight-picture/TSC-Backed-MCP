@@ -164,11 +164,23 @@ export class EditStore {
       const revertFailed: string[] = [];
       const revertCauses: Record<string, unknown> = {};
       for (const f of [...wrote, failing!]) {
+        const before = plan.find((s) => s.fileName === f)!.before;
         try {
-          io.write(f, plan.find((s) => s.fileName === f)!.before);
+          io.write(f, before);
         } catch (restoreCause) {
-          revertFailed.push(f);
-          revertCauses[f] = restoreCause;
+          // A restore that throws is only a problem if the file is not already at its pre-edit
+          // content (e.g. a read-only file whose forward write was refused before touching it).
+          // Verify by content: never report "could not be restored" for an intact file.
+          let intact = false;
+          try {
+            intact = io.read(f) === before;
+          } catch {
+            /* unreadable: treat as unrestored */
+          }
+          if (!intact) {
+            revertFailed.push(f);
+            revertCauses[f] = restoreCause;
+          }
         }
       }
       throw new PartialWriteError(wrote, failing!, cause, revertFailed, revertCauses);
