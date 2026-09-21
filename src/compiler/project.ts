@@ -7,12 +7,28 @@ type Ts = any; // the dynamically loaded instance; shape is guarded by TsApi
 
 export class ProjectHost {
   #ls: unknown;
+  #node: ConfigNode;
   readonly versions = new ScriptVersions();
 
   constructor(
     private readonly ts: Ts,
-    readonly node: ConfigNode,
-  ) {}
+    node: ConfigNode,
+  ) {
+    this.#node = node;
+  }
+
+  /** The CURRENT config-derived node (swapped by refresh); never cache its fileNames. */
+  get node(): ConfigNode {
+    return this.#node;
+  }
+
+  /**
+   * Swap in a freshly read config (same tsconfig path): the LanguageService host reads
+   * `node` on every call, so the new fileNames/options are seen on its next program sync.
+   */
+  refresh(next: ConfigNode): void {
+    this.#node = next;
+  }
 
   // Materialize the LanguageService ONLY. Program/TypeChecker come from
   // getProgram(): a separate createProgram would double type-check cost and go
@@ -21,8 +37,8 @@ export class ProjectHost {
     if (this.#ls) return;
     const ts = this.ts;
     const host = {
-      ...createHostConfig(this.node.fileNames, dirname(this.node.path), this.versions),
-      getCompilationSettings: () => this.node.options ?? {},
+      ...createHostConfig(() => this.#node.fileNames, dirname(this.#node.path), this.versions),
+      getCompilationSettings: () => this.#node.options ?? {},
       // ts.sys.readFile strips a leading BOM: the ONE text source shared with FileWriter.read
       // (amendment A1), so spans computed here are valid offsets into what apply splices.
       getScriptSnapshot: (f: string) => {

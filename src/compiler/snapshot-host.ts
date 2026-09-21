@@ -35,13 +35,15 @@ export type HostConfig = {
   getCurrentDirectory: () => string;
 };
 
+// `getFileNames` is called on EVERY getScriptFileNames: the project's file set moves when files
+// are created or deleted, so the host must never close over a captured array (C1).
 export function createHostConfig(
-  fileNames: string[],
+  getFileNames: () => string[],
   currentDirectory: string,
   versions: ScriptVersions,
 ): HostConfig {
   return {
-    getScriptFileNames: () => fileNames,
+    getScriptFileNames: getFileNames,
     getScriptVersion: (f) => versions.version(f),
     getCurrentDirectory: () => currentDirectory,
   };

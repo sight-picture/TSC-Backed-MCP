@@ -45,9 +45,15 @@ export class Runtime {
     let version: string;
     try {
       // A registered workspace whose worker died is respawned by a repeat load with the same path.
-      version = this.supervisor.has(id)
-        ? ((await this.supervisor.request(id, { kind: 'info' })) as { version: string }).version
-        : (await this.supervisor.spawn(id, entry.configPath)).version;
+      if (this.supervisor.has(id)) {
+        // A repeat load is the caller saying "the graph may have changed" (new references, new
+        // projects): drop the worker's project table so it is rebuilt from disk. Staged edits and
+        // undo history live host-side and are untouched.
+        version = ((await this.supervisor.request(id, { kind: 'info' })) as { version: string }).version;
+        await this.supervisor.request(id, { kind: 'reload' });
+      } else {
+        version = (await this.supervisor.spawn(id, entry.configPath)).version;
+      }
     } catch (e) {
       if (isNew) this.registry.remove(id); // never leave a workspace that cannot answer registered
       throw e;

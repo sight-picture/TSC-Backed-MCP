@@ -97,15 +97,23 @@ describe('createHostConfig', () => {
     const v = new ScriptVersions();
     const fileNames = [f, join(dir, 'b.ts')];
     const cwd = dir;
-    const config = createHostConfig(fileNames, cwd, v);
+    const config = createHostConfig(() => fileNames, cwd, v);
 
     expect(config.getScriptFileNames()).toEqual(fileNames);
     expect(config.getCurrentDirectory()).toBe(cwd);
   });
 
+  it('re-reads the file list on every call (never a captured array)', () => {
+    let names = [f];
+    const config = createHostConfig(() => names, dir, new ScriptVersions());
+    expect(config.getScriptFileNames()).toEqual([f]);
+    names = [f, join(dir, 'b.ts')];
+    expect(config.getScriptFileNames()).toEqual(names);
+  });
+
   it('getScriptVersion delegates to the ScriptVersions instance, including bump', () => {
     const v = new ScriptVersions();
-    const config = createHostConfig([f], dir, v);
+    const config = createHostConfig(() => [f], dir, v);
     const first = config.getScriptVersion(f);
     v.bump(f);
     const second = config.getScriptVersion(f);

@@ -1,7 +1,7 @@
 import { dirname } from 'node:path';
-import { buildProjects, type ProjectHost } from '../compiler/project.js';
+import { buildProjects, readConfigWith, type ProjectHost } from '../compiler/project.js';
 import { resolveTypeScript } from '../compiler/resolve-typescript.js';
-import { resolveOwner } from '../core/ownership.js';
+import { NoOwnerError, resolveOwner } from '../core/ownership.js';
 import { buildRenamePreview } from '../compiler/edits.js';
 import { capList } from '../core/caps.js';
 import { normalizePath } from '../core/paths.js';
@@ -29,10 +29,36 @@ function projects(state: WorkerState): ProjectHost[] {
   return state.projects;
 }
 
-function ownerOf(state: WorkerState, file: string): ProjectHost {
-  const ps = projects(state);
+// The file set is NOT frozen at load: files created or deleted since then must be seen. Re-read
+// every project's tsconfig (same paths) and swap the new fileNames/options into the live
+// ProjectHosts; their LanguageServices read those on each program sync. A changed reference
+// graph is a different shape: that is what the `reload` request is for.
+export function refreshProjects(state: WorkerState): ProjectHost[] {
+  if (!state.projects) return projects(state); // not built yet: the build itself reads current disk state
+  const read = readConfigWith(state.ts);
+  for (const p of state.projects) p.refresh(read(p.node.path));
+  return state.projects;
+}
+
+function resolveIn(ps: ProjectHost[], file: string): ProjectHost {
   const node = resolveOwner(normalizePath(file), ps.map((p) => p.node));
   return ps.find((p) => p.node.path === node.path)!;
+}
+
+// Project-wide requests refresh FIRST (a stale file set answers incompletely without saying so).
+function ownerOfFresh(state: WorkerState, file: string): ProjectHost {
+  return resolveIn(refreshProjects(state), file);
+}
+
+// Cheap per-file requests: try the current set; only when NO project owns the file (it may have
+// been created since load) refresh once and retry.
+function ownerOf(state: WorkerState, file: string): ProjectHost {
+  try {
+    return resolveIn(projects(state), file);
+  } catch (e) {
+    if (!(e instanceof NoOwnerError)) throw e;
+    return resolveIn(refreshProjects(state), file);
+  }
 }
 
 // The compiler asserts (or answers nonsense) on out-of-range offsets; reject them here with an
@@ -64,6 +90,10 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
       for (const p of projects(state)) for (const f of files) p.versions.bump(normalizePath(String(f)));
       return { invalidated: files.length };
     }
+    case 'reload':
+      // Graph-shape change (e.g. a newly referenced project): discard everything; rebuilt lazily.
+      state.projects = undefined;
+      return { reloaded: true };
     case 'projects':
       // What the workspace resolved to: one entry per file-bearing project (solution roots contribute none).
       return {
@@ -84,7 +114,7 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
     case 'findReferences': {
       const file = normalizePath(String(req.file));
       const position = checkedPosition(state, file, req.position);
-      const owner = ownerOf(state, file);
+      const owner = ownerOfFresh(state, file);
       const hits = (owner.getLanguageService().getReferencesAtPosition(file, position) ?? []).map(
         (r: { fileName: string; textSpan: { start: number; length: number } }) => ({
           file: normalizePath(r.fileName),
@@ -113,7 +143,7 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
       const position = checkedPosition(state, file, req.position);
       const ts = state.ts as { sys: { readFile(f: string): string | undefined } };
       return buildRenamePreview(
-        ownerOf(state, file).getLanguageService(),
+        ownerOfFresh(state, file).getLanguageService(),
         state.ts,
         state.workspaceId,
         file,
