@@ -70,6 +70,7 @@ describe('MCP server over stdio', () => {
       expect(t.description, t.name).toBeTruthy();
     }
     expect((byName.rename_apply!.inputSchema.required ?? []) as string[]).toEqual(expect.arrayContaining(['workspaceId', 'editId']));
+    expect(Object.keys(byName.rename_preview!.inputSchema.properties ?? {})).toEqual(expect.arrayContaining(['cap', 'diffLimit']));
   });
 
   it('answers server_info', async () => {
@@ -109,6 +110,10 @@ describe('MCP server over stdio', () => {
     const preview = await call(client, 'rename_preview', { file, position: text.indexOf('greet'), newName: 'salute' });
     expect(preview.isError, preview.text).toBe(false);
     expect(readFileSync(file).equals(original)).toBe(true); // a preview writes nothing
+    // the tool result is a bounded SUMMARY of the staged edit, not the edit itself
+    expect(preview.json).toMatchObject({ workspaceId: 'ws_1', totalFiles: 1, truncated: false, diffTruncated: false, diagnosticsBeforeCount: 0 });
+    expect(preview.json.files).toEqual([{ fileName: expect.stringContaining('index.ts'), changes: 2 }]);
+    expect(preview.json).not.toHaveProperty('fileChanges');
     const editId = preview.json.editId as string;
 
     // mutating tools never guess the workspace: omitting it is rejected before anything runs

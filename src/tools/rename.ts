@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { capList } from '../core/caps.js';
 import type { EditPreview } from '../core/types.js';
 import { commitEdit, stagePreview, type ApplyDeps, type ApplyResult } from '../host/apply.js';
 import type { ToolDescriptor } from './types.js';
@@ -14,19 +15,67 @@ export function renameApply(deps: ApplyDeps, editId: string): Promise<ApplyResul
   return commitEdit(deps, editId);
 }
 
+const DEFAULT_FILE_CAP = 50;
+const DEFAULT_DIFF_LIMIT = 20_000;
+
+export type RenamePreviewSummary = {
+  editId: string;
+  workspaceId: string;
+  totalFiles: number;
+  totalLocations: number;
+  files: { fileName: string; changes: number }[];
+  truncated: boolean;
+  diff: string;
+  diffTruncated: boolean;
+  diffBytes: number;
+  diagnosticsBeforeCount: number;
+};
+
+/**
+ * The bounded view of a staged preview that the TOOL returns. The full edit (every span, every
+ * precondition) stays staged server-side under `editId`: capping this summary never changes what
+ * rename_apply writes.
+ */
+export function summarizePreview(
+  p: EditPreview,
+  opts: { cap?: number; diffLimit?: number } = {},
+): RenamePreviewSummary {
+  const limit = opts.diffLimit ?? DEFAULT_DIFF_LIMIT;
+  if (!Number.isInteger(limit) || limit < 0) throw new Error('diffLimit must be a non-negative integer');
+  const perFile = p.fileChanges.map((fc) => ({ fileName: fc.fileName, changes: fc.textChanges.length }));
+  const capped = capList(perFile, opts.cap ?? DEFAULT_FILE_CAP);
+  return {
+    editId: p.editId,
+    workspaceId: p.workspaceId,
+    totalFiles: capped.total,
+    totalLocations: perFile.reduce((n, f) => n + f.changes, 0),
+    files: capped.items,
+    truncated: capped.truncated,
+    diff: p.diff.length > limit ? p.diff.slice(0, limit) : p.diff,
+    diffTruncated: p.diff.length > limit,
+    diffBytes: Buffer.byteLength(p.diff),
+    diagnosticsBeforeCount: p.diagnosticsBefore.length,
+  };
+}
+
 export const renamePreviewTool = {
   name: 'rename_preview',
   readOnly: true,
   description:
-    'Compute a rename without writing. Returns an editId, the per-file changes, a unified diff and the files that will be guarded. Apply it with rename_apply.',
+    'Compute a rename without writing. Returns an editId plus a SUMMARY: true file/location totals, the first files (cap, default 50), the start of the unified diff (diffLimit chars, default 20000) and the count of pre-existing diagnostics. The complete edit stays staged server-side: rename_apply applies every file regardless of the caps.',
   workerKind: 'renamePreview',
   inputSchema: {
     workspaceId: z.string().optional().describe('Omit only when exactly one workspace is loaded.'),
     file: z.string().describe('Absolute path of a source file owned by a loaded project.'),
     position: z.number().int().min(0).describe('Character offset of the identifier to rename.'),
     newName: z.string().describe('The new identifier.'),
+    cap: z.number().int().min(1).optional().describe('Maximum files listed in the summary (default 50). Does not limit what apply writes.'),
+    diffLimit: z.number().int().min(0).optional().describe('Maximum diff characters returned (default 20000). Does not limit what apply writes.'),
   },
-  run: (rt, args: { workspaceId?: string } & RenameArgs) => rt.renamePreview(args),
+  run: async (rt, args: { workspaceId?: string; cap?: number; diffLimit?: number } & RenameArgs) => {
+    const { cap, diffLimit, ...rename } = args;
+    return summarizePreview(await rt.renamePreview(rename), { cap, diffLimit });
+  },
 } satisfies ToolDescriptor & { workerKind: string };
 
 // `_apply` and `revert_*` are the only tools allowed to declare readOnly: false.

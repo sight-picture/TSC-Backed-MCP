@@ -1,0 +1,89 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { Runtime } from '../src/host/runtime.js';
+import { createApplyIo } from '../src/tools/apply-io.js';
+import { renamePreviewTool } from '../src/tools/rename.js';
+import { normalizePath } from '../src/core/paths.js';
+
+// I2: the rename_preview TOOL result is a summary (bounded); the full edit stays staged server-side.
+let root: string;
+let rt: Runtime;
+let ws: string;
+const idx = () => join(root, 'src/index.ts');
+const N = 12;
+const user = (i: number) => join(root, `src/u${i}.ts`);
+const pos = () => readFileSync(idx(), 'utf8').indexOf('greet');
+
+async function preview(extra: { cap?: number; diffLimit?: number } = {}): Promise<any> {
+  return renamePreviewTool.run(rt, { workspaceId: ws, file: idx(), position: pos(), newName: 'salute', ...extra });
+}
+
+beforeEach(async () => {
+  root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-sm-'));
+  cpSync(resolve('test/fixtures/flat'), root, { recursive: true });
+  for (let i = 0; i < N; i++) {
+    writeFileSync(user(i), `import { greet } from './index';\nexport const v${i}: string = greet('x${i}');\n`);
+  }
+  delete process.env.TS_MCP_READONLY;
+  rt = new Runtime(createApplyIo);
+  ws = (await rt.load(join(root, 'tsconfig.json'))).workspaceId;
+});
+afterEach(() => {
+  rt.dispose();
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('rename_preview tool result is a summary (I2)', () => {
+  it('reports true totals and truncated=true beyond the cap, yet rename_apply on that editId applies EVERY file', async () => {
+    const s = await preview({ cap: 3 });
+    expect(s.totalFiles).toBe(N + 1); // index.ts + the users
+    expect(s.files).toHaveLength(3);
+    expect(s.truncated).toBe(true);
+    expect(s.totalLocations).toBeGreaterThanOrEqual(2 * N + 2);
+    expect(s.workspaceId).toBe(ws);
+    expect(s.files[0]).toEqual({ fileName: expect.any(String), changes: expect.any(Number) });
+    // the summary carries no per-edit payload
+    expect(s).not.toHaveProperty('fileChanges');
+    expect(s).not.toHaveProperty('preconditions');
+
+    const applied = await rt.renameApply({ workspaceId: ws, editId: s.editId });
+    expect(applied.files).toHaveLength(N + 1);
+    for (let i = 0; i < N; i++) {
+      const text = readFileSync(user(i), 'utf8');
+      expect(text, `u${i}.ts`).toContain('salute');
+    }
+    expect(readFileSync(idx(), 'utf8')).toContain('export function salute(');
+    expect(applied.files).toContain(normalizePath(user(N - 1)));
+  });
+
+  it('a small preview is not truncated and lists every file with its change count', async () => {
+    const s = await preview();
+    expect(s.truncated).toBe(false);
+    expect(s.files).toHaveLength(N + 1);
+    const full = await rt.renamePreview({ workspaceId: ws, file: idx(), position: pos(), newName: 'salute' });
+    expect(s.files.map((f: { fileName: string }) => f.fileName).sort()).toEqual([...full.affectedFiles].sort());
+    expect(s.totalLocations).toBe(full.fileChanges.reduce((n, fc) => n + fc.textChanges.length, 0));
+    expect(s.diagnosticsBeforeCount).toBe(full.diagnosticsBefore.length);
+    // small diff: returned whole and identical to the staged one
+    expect(s.diffTruncated).toBe(false);
+    expect(s.diff).toBe(full.diff);
+    expect(s.diffBytes).toBe(Buffer.byteLength(full.diff));
+  });
+
+  it('flags a truncated diff and reports its true size', async () => {
+    const s = await preview({ diffLimit: 200 });
+    expect(s.diffTruncated).toBe(true);
+    expect(s.diff).toHaveLength(200);
+    expect(s.diffBytes).toBeGreaterThan(200);
+    // truncating the diff never truncates what apply does
+    const applied = await rt.renameApply({ workspaceId: ws, editId: s.editId });
+    expect(applied.files).toHaveLength(N + 1);
+  });
+
+  it('the descriptor declares the optional cap and diffLimit inputs', () => {
+    expect(Object.keys(renamePreviewTool.inputSchema)).toEqual(
+      expect.arrayContaining(['workspaceId', 'file', 'position', 'newName', 'cap', 'diffLimit']),
+    );
+  });
+});
