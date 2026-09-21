@@ -1,17 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { FileWriter, ReadOnlyViolationError } from '../src/host/file-writer.js';
 import { PathEscapeError } from '../src/core/paths.js';
 
 let root: string;
+let outsideDir: string;
+let tmpParent: string;
+
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'fw-'));
+  tmpParent = mkdtempSync(join(tmpdir(), 'fw-test-'));
+  root = join(tmpParent, 'root');
+  outsideDir = join(tmpParent, 'outside');
+  mkdirSync(root, { recursive: true });
+  mkdirSync(outsideDir, { recursive: true });
   writeFileSync(join(root, 'a.ts'), 'export const a = 1;\n');
+  delete process.env.TS_MCP_READONLY;
 });
+
 afterEach(() => {
-  rmSync(root, { recursive: true, force: true });
+  try {
+    rmSync(tmpParent, { recursive: true, force: true });
+  } catch {
+    // ignore cleanup errors
+  }
   delete process.env.TS_MCP_READONLY;
 });
 
@@ -49,8 +62,38 @@ describe('FileWriter', () => {
     expect(readFileSync(join(root, 'a.ts'), 'utf8')).toBe('export const a = 1;\n');
   });
 
-  it('refuses a write outside root even in read-only mode', () => {
+  it('refuses a write outside root even in read-only mode (PathEscapeError before readonly check)', () => {
     process.env.TS_MCP_READONLY = '1';
-    expect(() => new FileWriter(root).write(join(root, '..', 'evil.ts'), 'x')).toThrow();
+    const evilPath = join(outsideDir, 'evil.ts');
+    expect(() => new FileWriter(root).write(join(root, '..', 'evil.ts'), 'x')).toThrowError(
+      PathEscapeError,
+    );
+    // Verify the outside file was NOT created
+    expect(existsSync(evilPath)).toBe(false);
+  });
+
+  it('checks TS_MCP_READONLY at call time, not construction time', () => {
+    // Construct FileWriter before setting TS_MCP_READONLY
+    const w = new FileWriter(root);
+    expect(w.isReadOnly()).toBe(false);
+
+    // Write should succeed initially
+    w.write(join(root, 'b.ts'), 'content');
+    expect(readFileSync(join(root, 'b.ts'), 'utf8')).toBe('content');
+
+    // Now set the readonly flag
+    process.env.TS_MCP_READONLY = '1';
+    expect(w.isReadOnly()).toBe(true);
+
+    // Same instance should now refuse writes
+    expect(() => w.write(join(root, 'c.ts'), 'content')).toThrowError(ReadOnlyViolationError);
+
+    // Delete the flag
+    delete process.env.TS_MCP_READONLY;
+    expect(w.isReadOnly()).toBe(false);
+
+    // Should be writable again
+    w.write(join(root, 'd.ts'), 'content');
+    expect(readFileSync(join(root, 'd.ts'), 'utf8')).toBe('content');
   });
 });

@@ -252,4 +252,70 @@ describe('assertWithinRoot', () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('rejects a dangling symlink inside root pointing outside', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-dangling-'));
+    try {
+      const root = path.join(tmpDir, 'root');
+      const outside = path.join(tmpDir, 'outside');
+      const linkPath = path.join(root, 'link-to-outside');
+
+      fs.mkdirSync(root);
+      fs.mkdirSync(outside);
+
+      // Create a symlink inside root that points to /outside/new.ts (which doesn't exist)
+      let symlinkCreated = false;
+      try {
+        fs.symlinkSync(path.join(outside, 'new.ts'), linkPath, 'file');
+        symlinkCreated = true;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'EPERM') {
+          // Symlink creation requires admin/privilege on Windows; skip this test
+          return;
+        }
+        throw err;
+      }
+
+      // Only test if symlink was created
+      if (symlinkCreated) {
+        // Attempting to write through this dangling symlink should be rejected
+        const candidatePath = linkPath;
+        expect(() => assertWithinRoot(candidatePath, root)).toThrowError(PathEscapeError);
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('accepts a dangling symlink inside root pointing to a not-yet-existing path inside root', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-dangling-inside-'));
+    try {
+      const root = path.join(tmpDir, 'root');
+      const linkPath = path.join(root, 'link-inside');
+
+      fs.mkdirSync(root);
+
+      // Create a symlink inside root that points to a not-yet-existing path also inside root
+      let symlinkCreated = false;
+      try {
+        fs.symlinkSync(path.join(root, 'not-yet-created.ts'), linkPath, 'file');
+        symlinkCreated = true;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'EPERM') {
+          // Symlink creation requires admin/privilege on Windows; skip this test
+          return;
+        }
+        throw err;
+      }
+
+      // Only test if symlink was created
+      if (symlinkCreated) {
+        // This should be allowed because the target is inside root
+        const result = assertWithinRoot(linkPath, root);
+        expect(result).toContain('root');
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
