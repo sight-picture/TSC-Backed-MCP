@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { diagnosticsDelta } from '../src/core/diagnostics-delta.js';
+
+const d = (file: string, code: number, message: string, start?: number) => ({ file, code, message, start });
+
+describe('diagnosticsDelta', () => {
+  it('treats a shifted-position identical diagnostic as unchanged', () => {
+    const before = [d('a.ts', 2322, "Type 'x' is not assignable", 100)];
+    const after = [d('a.ts', 2322, "Type 'x' is not assignable", 250)];
+    const r = diagnosticsDelta(before, after);
+    expect(r.added).toHaveLength(0);
+    expect(r.removed).toHaveLength(0);
+  });
+
+  it('reports a genuinely new diagnostic', () => {
+    const r = diagnosticsDelta([], [d('a.ts', 2304, 'Cannot find name', 5)]);
+    expect(r.added).toHaveLength(1);
+  });
+
+  it('reports a removed diagnostic', () => {
+    const r = diagnosticsDelta([d('a.ts', 2304, 'Cannot find name', 5)], []);
+    expect(r.removed).toHaveLength(1);
+  });
+
+  it('distinguishes same code with a different message', () => {
+    const r = diagnosticsDelta([d('a.ts', 2304, 'Cannot find name X')], [d('a.ts', 2304, 'Cannot find name Y')]);
+    expect(r.added).toHaveLength(1);
+    expect(r.removed).toHaveLength(1);
+  });
+
+  it('distinguishes the same diagnostic in a different file', () => {
+    const r = diagnosticsDelta([d('a.ts', 2304, 'Cannot find name')], [d('b.ts', 2304, 'Cannot find name')]);
+    expect(r.added).toHaveLength(1);
+    expect(r.removed).toHaveLength(1);
+  });
+
+  it('counts duplicates: two identical before, one after, is one removal', () => {
+    const before = [d('a.ts', 2304, 'X', 1), d('a.ts', 2304, 'X', 40)];
+    const after = [d('a.ts', 2304, 'X', 1)];
+    const r = diagnosticsDelta(before, after);
+    expect(r.removed).toHaveLength(1);
+    expect(r.added).toHaveLength(0);
+  });
+});
