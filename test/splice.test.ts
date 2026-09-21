@@ -50,6 +50,32 @@ describe('applyChanges', () => {
     );
   });
 
+  it('rejects a real span that overlaps an earlier real span hidden behind a zero-length insertion', () => {
+    // A=[0,10), Z=insert@5, B=[6,9). Adjacent-pair checks miss A/B because Z sits between them.
+    const src = 'abcdefghijklmnopqrst';
+    expect(() =>
+      applyChanges(src, [ch(0, 10, 'AAAA'), ch(5, 0, 'ZZZZ'), ch(6, 3, 'BBBB')]),
+    ).toThrowError(OverlappingChangeError);
+  });
+
+  it('rejects a zero-length insertion strictly inside a real span', () => {
+    expect(() => applyChanges('abcdefghij', [ch(0, 10, 'A'), ch(5, 0, 'Z')])).toThrowError(
+      OverlappingChangeError,
+    );
+  });
+
+  it('allows zero-length insertions exactly at both boundaries of a real span', () => {
+    expect(applyChanges('abcdef', [ch(1, 0, 'P'), ch(1, 3, 'X'), ch(4, 0, 'Q')])).toBe('aPXQef');
+  });
+
+  it('rejects a negative span length', () => {
+    expect(() => applyChanges('0123456789', [ch(5, -2, 'X')])).toThrowError(/out of range/);
+  });
+
+  it('rejects a negative span start', () => {
+    expect(() => applyChanges('abc', [ch(-1, 1, 'X')])).toThrowError(/out of range/);
+  });
+
   it('rejects a span beyond the source length', () => {
     expect(() => applyChanges('abc', [ch(2, 5, 'X')])).toThrowError(/out of range/);
   });
