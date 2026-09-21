@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ScriptVersions, createHostConfig } from '../src/compiler/snapshot-host.js';
+
+let dir: string;
+let f: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'snap-'));
+  f = join(dir, 'a.ts');
+  writeFileSync(f, 'export const a = 1;');
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+describe('ScriptVersions', () => {
+  it('is stable across repeated reads of an unchanged file', () => {
+    const v = new ScriptVersions();
+    expect(v.version(f)).toBe(v.version(f));
+  });
+
+  it('changes when content length changes', () => {
+    const v = new ScriptVersions();
+    const first = v.version(f);
+    writeFileSync(f, 'export const a = 1; // longer');
+    expect(v.version(f)).not.toBe(first);
+  });
+
+  it('changes when size is identical but mtime moved', () => {
+    const v = new ScriptVersions();
+    const first = v.version(f);
+    writeFileSync(f, 'export const b = 1;'); // same byte length
+    const later = new Date(Date.now() + 5_000);
+    utimesSync(f, later, later);
+    expect(v.version(f)).not.toBe(first);
+  });
+
+  it('changes when mtime is identical but size differs', () => {
+    const v = new ScriptVersions();
+    const stamp = new Date(1_700_000_000_000);
+    writeFileSync(f, 'aa');
+    utimesSync(f, stamp, stamp);
+    const first = v.version(f);
+    writeFileSync(f, 'aaa');
+    utimesSync(f, stamp, stamp);
+    expect(v.version(f)).not.toBe(first);
+  });
+
+  it('reports a stable sentinel for a missing file', () => {
+    const v = new ScriptVersions();
+    expect(v.version(join(dir, 'gone.ts'))).toBe(v.version(join(dir, 'gone.ts')));
+  });
+
+  it('bump() forces a new version without touching disk', () => {
+    const v = new ScriptVersions();
+    const first = v.version(f);
+    v.bump(f);
+    expect(v.version(f)).not.toBe(first);
+  });
+
+  it('documents the mtime+size blind spot: identical mtime+size yields unchanged version', () => {
+    const v = new ScriptVersions();
+    const stamp = new Date(1_600_000_000_000);
+    writeFileSync(f, 'aa');
+    utimesSync(f, stamp, stamp);
+    const first = v.version(f);
+    // Write same-size content at the exact same mtime
+    writeFileSync(f, 'bb');
+    utimesSync(f, stamp, stamp);
+    // Version is unchanged because mtime and size are identical
+    expect(v.version(f)).toBe(first);
+    // But bump() forces a change without touching disk
+    v.bump(f);
+    expect(v.version(f)).not.toBe(first);
+  });
+
+  it('changes version when file transitions from missing to present', () => {
+    const v = new ScriptVersions();
+    const goneFile = join(dir, 'new.ts');
+    const missingVersion = v.version(goneFile);
+    writeFileSync(goneFile, 'export const x = 1;');
+    const presentVersion = v.version(goneFile);
+    expect(presentVersion).not.toBe(missingVersion);
+  });
+
+  it('changes version when file transitions from present to missing', () => {
+    const v = new ScriptVersions();
+    const beforeDelete = v.version(f);
+    rmSync(f);
+    const afterDelete = v.version(f);
+    expect(afterDelete).not.toBe(beforeDelete);
+  });
+});
+
+describe('createHostConfig', () => {
+  it('returns an object with getScriptFileNames, getScriptVersion, and getCurrentDirectory', () => {
+    const v = new ScriptVersions();
+    const fileNames = [f, join(dir, 'b.ts')];
+    const cwd = dir;
+    const config = createHostConfig(fileNames, cwd, v);
+
+    expect(config.getScriptFileNames()).toEqual(fileNames);
+    expect(config.getCurrentDirectory()).toBe(cwd);
+  });
+
+  it('getScriptVersion delegates to the ScriptVersions instance, including bump', () => {
+    const v = new ScriptVersions();
+    const config = createHostConfig([f], dir, v);
+    const first = config.getScriptVersion(f);
+    v.bump(f);
+    const second = config.getScriptVersion(f);
+    expect(first).not.toBe(second);
+  });
+});
