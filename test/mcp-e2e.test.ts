@@ -1,0 +1,211 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
+
+// The REAL server, over the REAL stdio protocol: `node dist/host/cli.js` driven by the MCP SDK
+// client. Everything else in the suite calls modules directly; this is the only test that proves
+// the process a client would actually launch works end to end.
+const CLI = resolve('dist/host/cli.js');
+
+let client: Client | undefined;
+let root: string;
+const clients: Client[] = [];
+const serverPids = new WeakMap<Client, number>();
+
+async function connect(env: Record<string, string> = {}): Promise<Client> {
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [CLI],
+    env: { ...getDefaultEnvironment(), ...env },
+    stderr: 'pipe',
+  });
+  const c = new Client({ name: 'e2e', version: '0.0.0' });
+  await c.connect(transport);
+  serverPids.set(c, transport.pid!);
+  clients.push(c);
+  return c;
+}
+
+type Result = { isError?: boolean; content: { type: string; text: string }[] };
+async function call(c: Client, name: string, args: Record<string, unknown> = {}): Promise<{ isError: boolean; text: string; json: any }> {
+  const r = (await c.callTool({ name, arguments: args })) as Result;
+  const text = r.content.map((x) => x.text).join('');
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = undefined;
+  }
+  return { isError: r.isError === true, text, json };
+}
+
+beforeEach(() => {
+  root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-e2e-'));
+  cpSync(resolve('test/fixtures/flat'), root, { recursive: true });
+});
+afterEach(async () => {
+  for (const c of clients.splice(0)) await c.close().catch(() => undefined);
+  client = undefined;
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('MCP server over stdio', () => {
+  it('lists the spine surface with correct read-only/destructive annotations', async () => {
+    client = await connect();
+    const { tools } = await client.listTools();
+    const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
+    expect(Object.keys(byName).sort()).toEqual(
+      [
+        'document_symbols', 'find_references', 'goto_definition', 'rename_apply', 'rename_preview',
+        'revert_apply_by_sequence', 'revert_last_apply', 'server_info', 'workspace_close', 'workspace_list',
+        'workspace_load', 'workspace_status',
+      ],
+    );
+    for (const t of tools) {
+      const writer = ['rename_apply', 'revert_last_apply', 'revert_apply_by_sequence'].includes(t.name);
+      expect(t.annotations?.readOnlyHint, t.name).toBe(!writer);
+      expect(t.annotations?.destructiveHint, t.name).toBe(writer);
+      expect(t.description, t.name).toBeTruthy();
+    }
+    expect((byName.rename_apply!.inputSchema.required ?? []) as string[]).toEqual(expect.arrayContaining(['workspaceId', 'editId']));
+  });
+
+  it('answers server_info', async () => {
+    client = await connect();
+    const r = await call(client, 'server_info');
+    expect(r.isError).toBe(false);
+    expect(r.json).toMatchObject({ name: 'tsc-backed-mcp', protocol: 'stdio' });
+  });
+
+  it('full workflow: load -> read tools -> preview -> apply -> revert, on real files', async () => {
+    client = await connect();
+    const tsconfig = join(root, 'tsconfig.json');
+    const file = join(root, 'src/index.ts');
+    const original = readFileSync(file);
+    const text = original.toString('utf8');
+
+    const load = await call(client, 'workspace_load', { path: tsconfig });
+    expect(load.isError, load.text).toBe(false);
+    expect(load.json.workspaceId).toBe('ws_1');
+    expect(load.json.version).toMatch(/^5\.9\./);
+
+    expect((await call(client, 'workspace_list')).json.workspaces).toHaveLength(1);
+    const status = await call(client, 'workspace_status', {});
+    expect(status.json.projects).toHaveLength(1);
+    expect(status.json.resolvedFrom.replace(/\\/g, '/')).toContain('/typescript/');
+
+    const syms = await call(client, 'document_symbols', { file });
+    expect(syms.json.symbols.map((s: { name: string }) => s.name)).toContain('greet');
+
+    const refs = await call(client, 'find_references', { file, position: text.indexOf('greet') });
+    expect(refs.json.total).toBe(2);
+    const capped = await call(client, 'find_references', { file, position: text.indexOf('greet'), cap: 1 });
+    expect(capped.json).toMatchObject({ truncated: true, total: 2 });
+    const def = await call(client, 'goto_definition', { file, position: text.indexOf("greet('world')") });
+    expect(def.json.items).toHaveLength(1);
+
+    const preview = await call(client, 'rename_preview', { file, position: text.indexOf('greet'), newName: 'salute' });
+    expect(preview.isError, preview.text).toBe(false);
+    expect(readFileSync(file).equals(original)).toBe(true); // a preview writes nothing
+    const editId = preview.json.editId as string;
+
+    // mutating tools never guess the workspace: omitting it is rejected before anything runs
+    const noWs = await call(client, 'rename_apply', { editId });
+    expect(noWs.isError).toBe(true);
+    expect(readFileSync(file).equals(original)).toBe(true);
+
+    const applied = await call(client, 'rename_apply', { workspaceId: 'ws_1', editId });
+    expect(applied.isError, applied.text).toBe(false);
+    expect(applied.json).toMatchObject({ sequence: 1, warnings: [] });
+    expect(readFileSync(file, 'utf8')).toContain('export function salute(');
+
+    // the compiler behind the server sees the applied text (invalidate seam, end to end)
+    const after = await call(client, 'document_symbols', { file });
+    expect(after.json.symbols.map((s: { name: string }) => s.name)).toContain('salute');
+
+    const reverted = await call(client, 'revert_last_apply', { workspaceId: 'ws_1' });
+    expect(reverted.isError, reverted.text).toBe(false);
+    expect(readFileSync(file).equals(original)).toBe(true);
+    const back = await call(client, 'document_symbols', { file });
+    expect(back.json.symbols.map((s: { name: string }) => s.name)).toContain('greet');
+
+    expect((await call(client, 'workspace_close', { workspaceId: 'ws_1' })).json).toEqual({ closed: 'ws_1' });
+    expect((await call(client, 'workspace_list')).json.workspaces).toEqual([]);
+  });
+
+  it('reports tool failures as readable results, not protocol errors, and keeps serving', async () => {
+    client = await connect();
+    const rel = await call(client, 'workspace_load', { path: 'tsconfig.json' });
+    expect(rel.isError).toBe(true);
+    expect(rel.text).toMatch(/ABSOLUTE/);
+    expect(rel.text).toMatch(/^WorkspaceLoadError: /); // the error class survives to the client
+    const none = await call(client, 'document_symbols', { file: join(root, 'src/index.ts') });
+    expect(none.isError).toBe(true);
+    expect(none.text).toMatch(/workspace_load/);
+    const seven = await call(client, 'workspace_load', { path: resolve('tsconfig.json') });
+    expect(seven.isError).toBe(true);
+    expect(seven.text).toMatch(/supported range/); // worker-side errors cross IPC as attributable messages ([ws_1] ...)
+    expect((await call(client, 'server_info')).isError).toBe(false); // still alive
+  });
+
+  it('a hard worker crash is contained: the server keeps answering and the workspace can be reloaded', async () => {
+    client = await connect();
+    const tsconfig = join(root, 'tsconfig.json');
+    const file = join(root, 'src/index.ts');
+    await call(client, 'workspace_load', { path: tsconfig });
+    // No tool exposes the crash hook; killing the worker from outside is what an OOM looks like.
+    const pids = await workerPids(serverPids.get(client)!);
+    expect(pids.length).toBeGreaterThan(0);
+    for (const pid of pids) process.kill(pid);
+    await new Promise((r) => setTimeout(r, 800));
+    const dead = await call(client, 'document_symbols', { file });
+    expect(dead.isError).toBe(true);
+    expect(dead.text).toMatch(/workspace_load/);
+    expect((await call(client, 'server_info')).isError).toBe(false);
+    const reload = await call(client, 'workspace_load', { path: tsconfig });
+    expect(reload.json.workspaceId).toBe('ws_1');
+    expect((await call(client, 'document_symbols', { file })).isError).toBe(false);
+  });
+
+  it('TS_MCP_READONLY=1 hides every mutating tool from the client and refuses to call one', async () => {
+    client = await connect({ TS_MCP_READONLY: '1' });
+    const { tools } = await client.listTools();
+    const names = tools.map((t) => t.name);
+    expect(names).not.toContain('rename_apply');
+    expect(names).not.toContain('revert_last_apply');
+    expect(names).not.toContain('revert_apply_by_sequence');
+    expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+    expect(names).toContain('rename_preview');
+
+    const file = join(root, 'src/index.ts');
+    await call(client, 'workspace_load', { path: join(root, 'tsconfig.json') });
+    const p = await call(client, 'rename_preview', {
+      file,
+      position: readFileSync(file, 'utf8').indexOf('greet'),
+      newName: 'salute',
+    });
+    expect(p.isError, p.text).toBe(false); // previewing is allowed in read-only mode
+    const apply = await call(client, 'rename_apply', { workspaceId: 'ws_1', editId: p.json.editId }).catch((e: unknown) => ({
+      isError: true,
+      text: String(e),
+      json: undefined,
+    }));
+    expect(apply.isError).toBe(true);
+    expect(readFileSync(file, 'utf8')).toContain('greet(');
+    expect(readFileSync(file, 'utf8')).not.toContain('salute');
+  });
+});
+
+// Worker processes are children of THIS test's server process (other test files run their own
+// workers concurrently, so never match by command line alone).
+async function workerPids(serverPid: number): Promise<number[]> {
+  const { execFileSync } = await import('node:child_process');
+  const out = execFileSync(
+    'powershell',
+    ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "ParentProcessId=${serverPid}" | Where-Object { $_.CommandLine -like '*worker*entry.js*' } | ForEach-Object { $_.ProcessId }`],
+    { encoding: 'utf8' },
+  );
+  return out.split(/\s+/).filter(Boolean).map(Number);
+}

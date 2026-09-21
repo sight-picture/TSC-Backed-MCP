@@ -1,0 +1,143 @@
+import { existsSync, statSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
+import { WorkspaceRegistry, type WorkspaceEntry } from '../core/workspace-registry.js';
+import type { EditPreview } from '../core/types.js';
+import { commitEdit, revertEditBySequence, revertLastEdit, stagePreview, type ApplyDeps, type ApplyResult } from './apply.js';
+import { EditStore, type EditIo } from './edit-store.js';
+import { Supervisor } from './supervisor.js';
+
+export type ApplyIo = EditIo & { isReadOnly(): boolean };
+
+export class WorkspaceLoadError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'WorkspaceLoadError';
+  }
+}
+
+export type ProjectInfo = { path: string; fileCount: number };
+export type WorkspaceSummary = { workspaceId: string; configPath: string; rootDir: string; running: boolean };
+
+// Everything the tool layer needs, in one place: the workspace table, the worker supervisor and
+// one EditStore + write-io per workspace (amendments A3/A4). Tool handlers are thin calls into
+// this class, so the whole surface is testable without an MCP transport.
+export class Runtime {
+  readonly registry = new WorkspaceRegistry();
+  readonly supervisor: Supervisor;
+  #stores = new Map<string, EditStore>();
+  #ios = new Map<string, ApplyIo>();
+
+  constructor(private readonly ioFactory: (rootDir: string) => ApplyIo, supervisor: Supervisor = new Supervisor()) {
+    this.supervisor = supervisor;
+  }
+
+  async load(path: string): Promise<WorkspaceSummary & { version: string; projects: ProjectInfo[] }> {
+    if (typeof path !== 'string' || !isAbsolute(path)) {
+      throw new WorkspaceLoadError(`workspace_load needs an ABSOLUTE path to a tsconfig.json; got ${JSON.stringify(path)}`);
+    }
+    if (!existsSync(path) || !statSync(path).isFile()) {
+      throw new WorkspaceLoadError(`No tsconfig file at ${path}`);
+    }
+    const existed = this.registry.list().length;
+    const id = this.registry.add(path);
+    const entry = this.registry.resolve(id, { mutating: false });
+    const isNew = this.registry.list().length > existed;
+    let version: string;
+    try {
+      // A registered workspace whose worker died is respawned by a repeat load with the same path.
+      version = this.supervisor.has(id)
+        ? ((await this.supervisor.request(id, { kind: 'info' })) as { version: string }).version
+        : (await this.supervisor.spawn(id, entry.configPath)).version;
+    } catch (e) {
+      if (isNew) this.registry.remove(id); // never leave a workspace that cannot answer registered
+      throw e;
+    }
+    if (!this.#stores.has(id)) this.#stores.set(id, new EditStore(id));
+    if (!this.#ios.has(id)) this.#ios.set(id, this.ioFactory(entry.rootDir));
+    const projects = (await this.supervisor.request<{ projects: ProjectInfo[] }>(id, { kind: 'projects' })).projects;
+    return { ...this.#summary(entry), version, projects };
+  }
+
+  list(): WorkspaceSummary[] {
+    return this.registry.list().map((e) => this.#summary(e));
+  }
+
+  async status(workspaceId?: string): Promise<WorkspaceSummary & { version?: string; resolvedFrom?: string; projects?: ProjectInfo[] }> {
+    const entry = this.registry.resolve(workspaceId, { mutating: false });
+    const base = this.#summary(entry);
+    if (!base.running) return base;
+    const info = await this.supervisor.request<{ version: string; resolvedFrom: string }>(entry.id, { kind: 'info' });
+    const projects = (await this.supervisor.request<{ projects: ProjectInfo[] }>(entry.id, { kind: 'projects' })).projects;
+    return { ...base, version: info.version, resolvedFrom: info.resolvedFrom, projects };
+  }
+
+  close(workspaceId: string): { closed: string } {
+    const entry = this.registry.resolve(workspaceId, { mutating: true });
+    this.supervisor.kill(entry.id);
+    this.registry.remove(entry.id);
+    this.#stores.delete(entry.id);
+    this.#ios.delete(entry.id);
+    return { closed: entry.id };
+  }
+
+  /** A read-only compiler question. workspaceId may be omitted when exactly one workspace is loaded. */
+  async read<T>(kind: string, args: { workspaceId?: string } & Record<string, unknown>): Promise<T> {
+    const { workspaceId, ...rest } = args;
+    const entry = this.registry.resolve(workspaceId, { mutating: false });
+    this.#requireRunning(entry);
+    return this.supervisor.request<T>(entry.id, { kind, ...rest });
+  }
+
+  async renamePreview(args: { workspaceId?: string; file: string; position: number; newName: string }): Promise<EditPreview> {
+    const { workspaceId, ...rest } = args;
+    const entry = this.registry.resolve(workspaceId, { mutating: false });
+    this.#requireRunning(entry);
+    const preview = await this.supervisor.request<EditPreview>(entry.id, { kind: 'renamePreview', ...rest });
+    return stagePreview(this.#deps(entry), preview);
+  }
+
+  async renameApply(args: { workspaceId?: string; editId: string }): Promise<ApplyResult> {
+    return commitEdit(this.#mutating(args.workspaceId), args.editId);
+  }
+
+  async revertLast(args: { workspaceId?: string }): Promise<ApplyResult> {
+    return revertLastEdit(this.#mutating(args.workspaceId));
+  }
+
+  async revertBySequence(args: { workspaceId?: string; sequence: number }): Promise<ApplyResult> {
+    return revertEditBySequence(this.#mutating(args.workspaceId), args.sequence);
+  }
+
+  dispose(): void {
+    this.supervisor.killAll();
+  }
+
+  // Mutating tools require an EXPLICIT workspaceId (registry rule): an apply must never land in
+  // "whichever workspace happens to be the only one loaded".
+  #mutating(workspaceId: string | undefined): ApplyDeps {
+    const entry = this.registry.resolve(workspaceId, { mutating: true });
+    this.#requireRunning(entry);
+    return this.#deps(entry);
+  }
+
+  #deps(entry: WorkspaceEntry): ApplyDeps {
+    return {
+      workspaceId: entry.id,
+      supervisor: this.supervisor,
+      store: this.#stores.get(entry.id)!,
+      io: this.#ios.get(entry.id)!,
+    };
+  }
+
+  #requireRunning(entry: WorkspaceEntry): void {
+    if (!this.supervisor.has(entry.id)) {
+      throw new Error(
+        `The worker for ${entry.id} is not running (it may have crashed). Call workspace_load again with ${entry.configPath}.`,
+      );
+    }
+  }
+
+  #summary(e: WorkspaceEntry): WorkspaceSummary {
+    return { workspaceId: e.id, configPath: e.configPath, rootDir: e.rootDir, running: this.supervisor.has(e.id) };
+  }
+}

@@ -89,6 +89,11 @@ export class Supervisor {
     }
   }
 
+  /** True while a live worker is registered for this workspace (false after a crash or kill). */
+  has(workspaceId: string): boolean {
+    return this.#workers.has(workspaceId);
+  }
+
   request<T>(workspaceId: string, req: Record<string, unknown>): Promise<T> {
     return this.#send(workspaceId, req) as Promise<T>;
   }

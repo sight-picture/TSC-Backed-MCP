@@ -1,0 +1,21 @@
+import { z } from 'zod';
+import type { ToolDescriptor } from './types.js';
+
+// Undo lives in process memory for the session (see backlog: persistence to the scratchpad).
+export const revertLastApplyTool = {
+  name: 'revert_last_apply',
+  readOnly: false,
+  description:
+    'Undo the most recent apply in a workspace. Refuses (touching nothing) if any affected file changed since that apply.',
+  inputSchema: { workspaceId: z.string().describe('Required: mutating tools never guess the workspace.') },
+  run: (rt, args: { workspaceId: string }) => rt.revertLast(args),
+} satisfies ToolDescriptor;
+
+export const revertApplyBySequenceTool = {
+  name: 'revert_apply_by_sequence',
+  readOnly: false,
+  description:
+    'Undo a specific apply by its sequence number. Refuses (touching nothing) if any affected file changed since that apply, including by a later apply.',
+  inputSchema: { workspaceId: z.string(), sequence: z.number().int().min(1) },
+  run: (rt, args: { workspaceId: string; sequence: number }) => rt.revertBySequence(args),
+} satisfies ToolDescriptor;

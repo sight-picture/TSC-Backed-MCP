@@ -1,0 +1,168 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { Runtime, WorkspaceLoadError } from '../src/host/runtime.js';
+import { createApplyIo } from '../src/tools/apply-io.js';
+import { WorkspaceIdRequiredError } from '../src/core/workspace-registry.js';
+import { PreconditionDriftError } from '../src/host/edit-store.js';
+
+let root: string;
+let rt: Runtime;
+let tsconfig: string;
+const idx = () => join(root, 'src/index.ts');
+const pos = (needle: string) => readFileSync(idx(), 'utf8').indexOf(needle);
+
+beforeEach(() => {
+  root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-rt-'));
+  cpSync(resolve('test/fixtures/flat'), root, { recursive: true });
+  tsconfig = join(root, 'tsconfig.json');
+  rt = new Runtime(createApplyIo);
+  delete process.env.TS_MCP_READONLY;
+});
+afterEach(() => {
+  rt.dispose();
+  rmSync(root, { recursive: true, force: true });
+  delete process.env.TS_MCP_READONLY;
+});
+
+describe('Runtime workspace lifecycle', () => {
+  it('loads a workspace and reports its compiler and projects', async () => {
+    const r = await rt.load(tsconfig);
+    expect(r.workspaceId).toBe('ws_1');
+    expect(r.version).toMatch(/^5\.9\./);
+    expect(r.running).toBe(true);
+    expect(r.projects).toHaveLength(1);
+    expect(r.projects[0]!.fileCount).toBeGreaterThan(0);
+    expect(r.rootDir.replace(/\\/g, '/')).toBe(root.replace(/\\/g, '/'));
+  });
+
+  it('loading the same path again reuses the workspace (no second worker)', async () => {
+    const a = await rt.load(tsconfig);
+    const b = await rt.load(tsconfig);
+    expect(b.workspaceId).toBe(a.workspaceId);
+    expect(rt.list()).toHaveLength(1);
+    if (process.platform === 'win32') {
+      // another spelling of the same file (drive-letter case, backslashes) is the same workspace
+      const c = await rt.load(tsconfig.replace(/^([A-Za-z]):/, (_m, d: string) => d.toLowerCase() + ':').replace(/\//g, '\\'));
+      expect(c.workspaceId).toBe(a.workspaceId);
+      expect(rt.list()).toHaveLength(1);
+    }
+  });
+
+  it.each(['relative/tsconfig.json', 'tsconfig.json', ''])('rejects a non-absolute path %j', async (p) => {
+    await expect(rt.load(p)).rejects.toThrowError(WorkspaceLoadError);
+    await expect(rt.load(p)).rejects.toThrowError(/ABSOLUTE/);
+    expect(rt.list()).toEqual([]);
+  });
+
+  it('rejects a missing file and a directory', async () => {
+    await expect(rt.load(join(root, 'nope.json'))).rejects.toThrowError(/No tsconfig file/);
+    await expect(rt.load(root)).rejects.toThrowError(/No tsconfig file/);
+    expect(rt.list()).toEqual([]);
+  });
+
+  it('a workspace whose TypeScript is refused (7.x) is NOT left registered', async () => {
+    await expect(rt.load(resolve('tsconfig.json'))).rejects.toThrowError(/supported range/);
+    expect(rt.list()).toEqual([]);
+  });
+
+  it('a crashed worker is visible in the listing and a repeat load respawns it under the SAME id', async () => {
+    const { workspaceId } = await rt.load(tsconfig);
+    await rt.supervisor.request(workspaceId, { kind: 'crash' }).catch(() => undefined);
+    expect(rt.list()).toEqual([expect.objectContaining({ workspaceId, running: false })]);
+    await expect(rt.read('documentSymbols', { workspaceId, file: idx() })).rejects.toThrowError(/not running.*workspace_load/s);
+    const again = await rt.load(tsconfig);
+    expect(again.workspaceId).toBe(workspaceId);
+    expect(again.running).toBe(true);
+    const syms = await rt.read<{ symbols: { name: string }[] }>('documentSymbols', { workspaceId, file: idx() });
+    expect(syms.symbols.map((s) => s.name)).toContain('greet');
+  });
+
+  it('status reports the resolved compiler location and projects; close unloads and discards', async () => {
+    const { workspaceId } = await rt.load(tsconfig);
+    const st = await rt.status(workspaceId);
+    expect(st.resolvedFrom?.replace(/\\/g, '/')).toContain('/test/fixtures/node_modules/typescript/');
+    expect(st.projects).toHaveLength(1);
+    expect(rt.close(workspaceId)).toEqual({ closed: workspaceId });
+    expect(rt.list()).toEqual([]);
+    expect(() => rt.registry.resolve(workspaceId, { mutating: false })).toThrowError(/Unknown workspaceId/);
+  });
+});
+
+describe('Runtime routing rules', () => {
+  it('a read may omit workspaceId when exactly one workspace is loaded', async () => {
+    await rt.load(tsconfig);
+    const r = await rt.read<{ symbols: unknown[] }>('documentSymbols', { file: idx() });
+    expect(r.symbols.length).toBeGreaterThan(0);
+  });
+
+  it('reads with no workspace loaded say so', async () => {
+    await expect(rt.read('documentSymbols', { file: idx() })).rejects.toThrowError(/workspace_load/);
+  });
+
+  it('two workspaces make an omitted workspaceId ambiguous for reads', async () => {
+    const other = mkdtempSync(join(resolve('test/fixtures'), '.tmp-rt-'));
+    try {
+      cpSync(resolve('test/fixtures/flat'), other, { recursive: true });
+      await rt.load(tsconfig);
+      await rt.load(join(other, 'tsconfig.json'));
+      await expect(rt.read('documentSymbols', { file: idx() })).rejects.toThrowError(/pass workspaceId/);
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  it('mutating tools require an explicit workspaceId even with one workspace loaded', async () => {
+    await rt.load(tsconfig);
+    await expect(rt.renameApply({ editId: 'x' })).rejects.toThrowError(WorkspaceIdRequiredError);
+    await expect(rt.revertLast({})).rejects.toThrowError(WorkspaceIdRequiredError);
+    await expect(rt.revertBySequence({ sequence: 1 })).rejects.toThrowError(WorkspaceIdRequiredError);
+  });
+
+  it('an editId from one workspace cannot be applied through another', async () => {
+    const other = mkdtempSync(join(resolve('test/fixtures'), '.tmp-rt-'));
+    try {
+      cpSync(resolve('test/fixtures/flat'), other, { recursive: true });
+      const a = await rt.load(tsconfig);
+      const b = await rt.load(join(other, 'tsconfig.json'));
+      const p = await rt.renamePreview({ workspaceId: a.workspaceId, file: idx(), position: pos('greet'), newName: 'salute' });
+      await expect(rt.renameApply({ workspaceId: b.workspaceId, editId: p.editId })).rejects.toThrowError(/unknown editId/);
+      // and it is still applicable where it belongs
+      await expect(rt.renameApply({ workspaceId: a.workspaceId, editId: p.editId })).resolves.toMatchObject({ sequence: 1 });
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('Runtime apply lifecycle', () => {
+  it('preview -> apply -> revert round trip, with drift refusal and closed-workspace safety', async () => {
+    const { workspaceId } = await rt.load(tsconfig);
+    const original = readFileSync(idx());
+    const p = await rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'salute' });
+    const applied = await rt.renameApply({ workspaceId, editId: p.editId });
+    expect(applied.sequence).toBe(1);
+    expect(readFileSync(idx(), 'utf8')).toContain('salute');
+    const reverted = await rt.revertLast({ workspaceId });
+    expect(reverted.sequence).toBe(1);
+    expect(readFileSync(idx()).equals(original)).toBe(true);
+
+    const p2 = await rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'hello' });
+    writeFileSync(idx(), '// changed by a peer\n');
+    await expect(rt.renameApply({ workspaceId, editId: p2.editId })).rejects.toThrowError(PreconditionDriftError);
+    expect(readFileSync(idx(), 'utf8')).toBe('// changed by a peer\n');
+
+    rt.close(workspaceId);
+    await expect(rt.renameApply({ workspaceId, editId: p2.editId })).rejects.toThrowError(/Unknown workspaceId/);
+  });
+
+  it('read-only mode refuses apply and revert but still previews', async () => {
+    const { workspaceId } = await rt.load(tsconfig);
+    const p = await rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'salute' });
+    process.env.TS_MCP_READONLY = '1';
+    await expect(rt.renameApply({ workspaceId, editId: p.editId })).rejects.toThrowError(/TS_MCP_READONLY/);
+    await expect(rt.revertLast({ workspaceId })).rejects.toThrowError(/TS_MCP_READONLY/);
+    const again = await rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'x1' });
+    expect(again.editId).not.toBe(p.editId);
+  });
+});

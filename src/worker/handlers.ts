@@ -10,13 +10,14 @@ export type WorkerState = {
   workspaceId: string;
   tsconfigPath: string;
   version: string;
+  resolvedFrom: string;
   ts: unknown;
   projects?: ProjectHost[];
 };
 
 export function initState(tsconfigPath: string, workspaceId: string): WorkerState {
   const r = resolveTypeScript(dirname(tsconfigPath));
-  return { workspaceId, tsconfigPath, version: r.version, ts: r.ts };
+  return { workspaceId, tsconfigPath, version: r.version, resolvedFrom: r.resolvedFrom, ts: r.ts };
 }
 
 export type WorkerRequest = { kind: string; [k: string]: unknown };
@@ -51,7 +52,7 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
     case 'ping':
       return { ok: true };
     case 'info':
-      return { version: state.version, tsconfigPath: state.tsconfigPath };
+      return { version: state.version, resolvedFrom: state.resolvedFrom, tsconfigPath: state.tsconfigPath };
     case 'scriptVersion':
       return { version: ownerOf(state, String(req.file)).versions.version(normalizePath(String(req.file))) };
     case 'invalidate': {
