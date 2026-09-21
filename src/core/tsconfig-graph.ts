@@ -1,3 +1,5 @@
+import { pathKey } from './paths.js';
+
 export type ConfigNode = { path: string; references: string[]; fileNames: string[] };
 
 export class TsconfigCycleError extends Error {
@@ -18,20 +20,23 @@ export function resolveGraph(
   rootPath: string,
   readConfig: (p: string) => ConfigNode,
 ): ConfigNode[] {
+  // Identity is pathKey(p), never the raw string: two spellings of one tsconfig are one project.
   const out = new Map<string, ConfigNode>();
   const onPath: string[] = [];
   const done = new Set<string>();
 
   const visit = (p: string): void => {
-    if (onPath.includes(p)) throw new TsconfigCycleError([...onPath.slice(onPath.indexOf(p)), p]);
-    if (done.has(p)) return;
+    const k = pathKey(p);
+    const at = onPath.findIndex((q) => pathKey(q) === k);
+    if (at !== -1) throw new TsconfigCycleError([...onPath.slice(at), p]);
+    if (done.has(k)) return;
     onPath.push(p);
     const node = readConfig(p);
     // A solution-style root contributes no files of its own; only leaves do.
-    if (node.fileNames.length > 0) out.set(p, node);
+    if (node.fileNames.length > 0) out.set(k, node);
     for (const r of node.references) visit(r);
     onPath.pop();
-    done.add(p);
+    done.add(k);
   };
 
   visit(rootPath);

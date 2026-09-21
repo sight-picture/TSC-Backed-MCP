@@ -1,5 +1,5 @@
 import { describe, expect, it, afterEach } from 'vitest';
-import { PathEscapeError, assertWithinRoot, normalizePath } from '../src/core/paths.js';
+import { PathEscapeError, assertWithinRoot, normalizePath, pathKey } from '../src/core/paths.js';
 import * as pathsModule from '../src/core/paths.js';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -8,6 +8,20 @@ import * as path from 'node:path';
 describe('normalizePath', () => {
   it('converts separators and collapses traversal', () => {
     expect(normalizePath('C:\\r\\src\\..\\src\\a.ts')).toBe('C:/r/src/a.ts');
+  });
+});
+
+describe('pathKey', () => {
+  it('collapses .. and unifies separators', () => {
+    expect(pathKey('/r/src/../src/a.ts')).toBe(pathKey('\\r\\src\\a.ts'));
+  });
+
+  it.skipIf(process.platform !== 'win32')('folds case (incl. drive letter) on win32', () => {
+    expect(pathKey('c:\\R\\Src\\A.ts')).toBe(pathKey('C:/r/src/a.ts'));
+  });
+
+  it.skipIf(process.platform === 'win32')('is case-sensitive on POSIX', () => {
+    expect(pathKey('/r/SRC/a.ts')).not.toBe(pathKey('/r/src/a.ts'));
   });
 });
 

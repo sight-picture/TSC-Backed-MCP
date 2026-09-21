@@ -14,6 +14,22 @@ function reader(table: Record<string, ConfigNode>) {
   };
 }
 
+describe('resolveGraph path identity', () => {
+  it('treats two spellings of the same project path as one node', () => {
+    const app = { path: '/r/app.json', references: [], fileNames: ['/r/src/a.ts'] };
+    const t = {
+      '/r/tsconfig.json': {
+        path: '/r/tsconfig.json',
+        references: ['/r/app.json', '/r/sub/../app.json'],
+        fileNames: [],
+      },
+      '/r/app.json': app,
+      '/r/sub/../app.json': app,
+    };
+    expect(resolveGraph('/r/tsconfig.json', reader(t))).toHaveLength(1);
+  });
+});
+
 describe('resolveGraph', () => {
   it('returns a single node for a flat config', () => {
     const t = { '/r/tsconfig.json': { path: '/r/tsconfig.json', references: [], fileNames: ['/r/src/a.ts'] } };

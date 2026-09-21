@@ -39,7 +39,24 @@ describe('resolveOwner', () => {
     expect(resolveOwner('/r/src/shared.ts', [app, importer]).path).toBe('/r/app.json');
   });
 
-  it('compares paths case-insensitively and separator-insensitively on win32', () => {
+  it('is separator-insensitive on every platform', () => {
+    expect(resolveOwner('\\r\\src\\a.ts', [app, node]).path).toBe('/r/app.json');
+  });
+
+  it('collapses .. segments in the candidate before comparing', () => {
+    expect(resolveOwner('/r/src/../src/a.ts', [app, node]).path).toBe('/r/app.json');
+  });
+
+  it('collapses .. segments in the project fileNames too', () => {
+    const odd: ConfigNode = { path: '/r/odd.json', references: [], fileNames: ['/r/x/../lib/z.ts'] };
+    expect(resolveOwner('/r/lib/z.ts', [odd]).path).toBe('/r/odd.json');
+  });
+
+  it.skipIf(process.platform !== 'win32')('folds case on win32', () => {
     expect(resolveOwner('\\r\\SRC\\A.ts', [app, node]).path).toBe('/r/app.json');
+  });
+
+  it.skipIf(process.platform === 'win32')('is case-sensitive on POSIX', () => {
+    expect(() => resolveOwner('/r/SRC/A.ts', [app, node])).toThrowError(NoOwnerError);
   });
 });

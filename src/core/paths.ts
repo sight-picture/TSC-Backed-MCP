@@ -15,7 +15,11 @@ export function normalizePath(p: string): string {
   return norm.replace(/^([a-zA-Z]):/, (_m, d: string) => `${d.toUpperCase()}:`);
 }
 
-function cmpKey(p: string): string {
+/**
+ * THE path identity key: normalized (separators, `..`, drive-letter case) and, on win32, case-folded.
+ * Compare or key any path by this; never by raw string.
+ */
+export function pathKey(p: string): string {
   const n = normalizePath(p);
   return process.platform === 'win32' ? n.toLowerCase() : n;
 }
@@ -128,11 +132,11 @@ export function assertWithinRoot(candidate: string, root: string): string {
   const r = normalizePath(resolvedRoot);
   const c = normalizePath(resolvedCandidate);
 
-  const ck = cmpKey(c);
-  const rk = cmpKey(r).replace(/\/+$/, '') + '/';
+  const ck = pathKey(c);
+  const rk = pathKey(r).replace(/\/+$/, '') + '/';
 
   // Use the existing containment check: separator-append prefix guard
-  if (ck !== cmpKey(r) && !ck.startsWith(rk)) throw new PathEscapeError(candidate, root);
+  if (ck !== pathKey(r) && !ck.startsWith(rk)) throw new PathEscapeError(candidate, root);
 
   return c;
 }
