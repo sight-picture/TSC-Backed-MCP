@@ -164,18 +164,16 @@ describe('assertWithinRoot', () => {
       const realSubdir = fs.realpathSync.native(subdir);
 
       // Inject a realpath that fails on the subdir
-      if ((pathsModule as any)._setRealpathForTest) {
-        (pathsModule as any)._setRealpathForTest((p: string) => {
-          // Fail if trying to realpath the subdir (could be in native or normalized form)
-          const realP = fs.realpathSync.native(p);
-          if (realP === realSubdir) {
-            const err = new Error('EPERM: permission denied');
-            (err as NodeJS.ErrnoException).code = 'EPERM';
-            throw err;
-          }
-          return realP;
-        });
-      }
+      (pathsModule as any)._setRealpathForTest((p: string) => {
+        // Fail if trying to realpath the subdir (could be in native or normalized form)
+        const realP = fs.realpathSync.native(p);
+        if (realP === realSubdir) {
+          const err = new Error('EPERM: permission denied');
+          (err as NodeJS.ErrnoException).code = 'EPERM';
+          throw err;
+        }
+        return realP;
+      });
 
       try {
         // Path through the subdir should be refused, not passed with unresolved ancestor
@@ -183,17 +181,39 @@ describe('assertWithinRoot', () => {
         expect(() => assertWithinRoot(candidatePath, root)).toThrowError();
       } finally {
         // Restore original
-        if ((pathsModule as any)._resetRealpathForTest) {
-          (pathsModule as any)._resetRealpathForTest();
-        }
+        (pathsModule as any)._resetRealpathForTest();
       }
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 
-  it('rejects traversal with existing intermediate directory (root/existing/../../outside)', function() {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-traversal-'));
+  it('guards test seam against non-test environments', function() {
+    // Save current env
+    const oldNodeEnv = process.env.NODE_ENV;
+    const oldVitest = process.env.VITEST;
+
+    try {
+      // Clear both to simulate non-test environment
+      delete process.env.NODE_ENV;
+      delete process.env.VITEST;
+
+      // Should throw when neither is set
+      expect(() => (pathsModule as any)._setRealpathForTest(() => 'dummy')).toThrowError(/test-only/);
+      expect(() => (pathsModule as any)._resetRealpathForTest()).toThrowError(/test-only/);
+    } finally {
+      // Restore env vars
+      if (oldNodeEnv !== undefined) process.env.NODE_ENV = oldNodeEnv;
+      if (oldVitest !== undefined) process.env.VITEST = oldVitest;
+      // Reset realpath to default (we're in vitest so this should work)
+      if (process.env.VITEST) {
+        (pathsModule as any)._resetRealpathForTest();
+      }
+    }
+  });
+
+  it('rejects un-normalized candidate with traversal outside root', function() {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-unnorm-reject-'));
     try {
       const root = path.join(tmpDir, 'root');
       const outside = path.join(tmpDir, 'outside');
@@ -203,10 +223,31 @@ describe('assertWithinRoot', () => {
       fs.mkdirSync(outside);
       fs.mkdirSync(existing);
 
-      // Craft a path: root/existing/../../outside/file.ts
-      // This should be rejected even though 'existing' is real
-      const candidatePath = path.join(existing, '..', '..', 'outside', 'file.ts');
-      expect(() => assertWithinRoot(candidatePath, root)).toThrowError(PathEscapeError);
+      // Use raw string concatenation so .. is NOT normalized by path.join
+      // This tests that assertWithinRoot normalizes the input first
+      const candidate = `${existing}/../../outside/file.ts`;
+      expect(() => assertWithinRoot(candidate, root)).toThrowError(PathEscapeError);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('accepts un-normalized candidate with traversal inside root', function() {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-unnorm-accept-'));
+    try {
+      const root = path.join(tmpDir, 'root');
+      const sub = path.join(root, 'sub');
+
+      fs.mkdirSync(root);
+      fs.mkdirSync(sub);
+
+      // Use raw string concatenation: ${root}/sub/../allowed.ts
+      // Should be accepted and normalized to ${root}/allowed.ts
+      const candidate = `${sub}/../allowed.ts`;
+      const result = assertWithinRoot(candidate, root);
+      // Result should be normalized (no .. segments)
+      expect(result).not.toContain('..');
+      expect(result).toContain('allowed.ts');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

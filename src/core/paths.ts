@@ -21,17 +21,20 @@ function cmpKey(p: string): string {
 }
 
 // Injectable seam for testing: allows tests to inject a custom realpath function
+// Gated: only callable from test environment (via NODE_ENV or VITEST env vars)
 let _realpathImpl = (p: string) => fs.realpathSync.native(p);
 
-export function _getRealpathImpl() {
-  return _realpathImpl;
-}
-
 export function _setRealpathForTest(fn: (p: string) => string) {
+  if (process.env.NODE_ENV !== 'test' && !process.env.VITEST) {
+    throw new Error('_setRealpathForTest is test-only');
+  }
   _realpathImpl = fn;
 }
 
 export function _resetRealpathForTest() {
+  if (process.env.NODE_ENV !== 'test' && !process.env.VITEST) {
+    throw new Error('_resetRealpathForTest is test-only');
+  }
   _realpathImpl = (p: string) => fs.realpathSync.native(p);
 }
 
