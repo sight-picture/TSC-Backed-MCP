@@ -6,6 +6,7 @@
   "main": "dist/host/cli.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "matrix:install": "node test/matrix/install.mjs"
