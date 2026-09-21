@@ -5,6 +5,20 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
+// Junction/symlink capability probed ONCE; junction tests skip explicitly (and visibly) when unavailable.
+const canJunction = (() => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-probe-'));
+  try {
+    fs.mkdirSync(path.join(d, 'target'));
+    fs.symlinkSync(path.join(d, 'target'), path.join(d, 'link'), 'junction');
+    return true;
+  } catch {
+    return false;
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true });
+  }
+})();
+
 describe('normalizePath', () => {
   it('converts separators and collapses traversal', () => {
     expect(normalizePath('C:\\r\\src\\..\\src\\a.ts')).toBe('C:/r/src/a.ts');
@@ -71,24 +85,43 @@ describe('assertWithinRoot', () => {
     }
   });
 
-  it('accepts differing drive-letter case on win32', function() {
+  // The real realpath (native) re-cases existing ancestors to on-disk casing, which would hide a
+  // missing case fold. These tests inject an identity realpath so the candidate/root spelling
+  // difference reaches the containment comparison itself.
+  const flipDriveCase = (p: string): string => {
+    const first = p[0]!;
+    return (first === first.toLowerCase() ? first.toUpperCase() : first.toLowerCase()) + p.slice(1);
+  };
+
+  it.skipIf(process.platform !== 'win32')('accepts a candidate whose drive-letter case differs from root (win32)', function() {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-case-'));
     try {
-      const root = tmpDir;
-      const candidatePath = path.join(root, 'src', 'a.ts');
-      // On Windows, paths are case-insensitive; this just verifies no errors
-      expect(() => assertWithinRoot(candidatePath, root)).not.toThrow();
+      const root = fs.realpathSync.native(tmpDir);
+      (pathsModule as any)._setRealpathForTest((p: string) => p);
+      try {
+        const candidatePath = flipDriveCase(path.join(root, 'src', 'a.ts'));
+        expect(candidatePath[0]).not.toBe(root[0]); // the spellings really differ
+        expect(() => assertWithinRoot(candidatePath, root)).not.toThrow();
+      } finally {
+        (pathsModule as any)._resetRealpathForTest();
+      }
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 
-  it('accepts differing path case on win32', function() {
+  it.skipIf(process.platform !== 'win32')('accepts a candidate whose path case differs from root (win32)', function() {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-pathcase-'));
     try {
-      const root = tmpDir;
-      const candidatePath = path.join(root, 'src', 'a.ts');
-      expect(() => assertWithinRoot(candidatePath, root)).not.toThrow();
+      const root = fs.realpathSync.native(tmpDir);
+      (pathsModule as any)._setRealpathForTest((p: string) => p);
+      try {
+        const candidatePath = path.join(root, 'src', 'a.ts').toUpperCase();
+        expect(candidatePath).not.toBe(path.join(root, 'src', 'a.ts'));
+        expect(() => assertWithinRoot(candidatePath, root)).not.toThrow();
+      } finally {
+        (pathsModule as any)._resetRealpathForTest();
+      }
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -133,7 +166,7 @@ describe('assertWithinRoot', () => {
     }
   });
 
-  it('rejects a path through a junction that points outside the root', function() {
+  it.skipIf(!canJunction)('rejects a path through a junction that points outside the root', function() {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-junction-'));
     try {
       const root = path.join(tmpDir, 'root');
@@ -192,7 +225,8 @@ describe('assertWithinRoot', () => {
       try {
         // Path through the subdir should be refused, not passed with unresolved ancestor
         const candidatePath = path.join(subdir, 'file.ts');
-        expect(() => assertWithinRoot(candidatePath, root)).toThrowError();
+        expect(() => assertWithinRoot(candidatePath, root)).toThrowError(PathEscapeError);
+        expect(() => assertWithinRoot(candidatePath, root)).toThrowError(/realpath failed on ancestor: EPERM/);
       } finally {
         // Restore original
         (pathsModule as any)._resetRealpathForTest();
@@ -267,7 +301,7 @@ describe('assertWithinRoot', () => {
     }
   });
 
-  it('rejects a dangling junction inside root whose target was outside', () => {
+  it.skipIf(!canJunction)('rejects a dangling junction inside root whose target was outside', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-dangling-junc-'));
     try {
       const root = path.join(tmpDir, 'root');
@@ -280,14 +314,7 @@ describe('assertWithinRoot', () => {
       fs.mkdirSync(targetDir);
 
       // Create a junction inside root pointing to a dir outside root
-      try {
-        fs.symlinkSync(targetDir, junctionPath, 'junction');
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === 'EPERM') {
-          return; // Skip if junctions not available
-        }
-        throw err;
-      }
+      fs.symlinkSync(targetDir, junctionPath, 'junction');
 
       // Now delete the target so the junction dangles
       fs.rmSync(targetDir, { recursive: true, force: true });
@@ -299,7 +326,7 @@ describe('assertWithinRoot', () => {
     }
   });
 
-  it('rejects a live junction inside root pointing outside', () => {
+  it.skipIf(!canJunction)('rejects a live junction inside root pointing outside', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-live-junc-'));
     try {
       const root = path.join(tmpDir, 'root');
@@ -310,14 +337,7 @@ describe('assertWithinRoot', () => {
       fs.mkdirSync(outside);
 
       // Create a junction inside root pointing to a live dir outside root
-      try {
-        fs.symlinkSync(outside, junctionPath, 'junction');
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === 'EPERM') {
-          return; // Skip if junctions not available
-        }
-        throw err;
-      }
+      fs.symlinkSync(outside, junctionPath, 'junction');
 
       // Attempting to traverse through this junction should be rejected
       expect(() => assertWithinRoot(junctionPath, root)).toThrowError(PathEscapeError);
@@ -326,7 +346,11 @@ describe('assertWithinRoot', () => {
     }
   });
 
-  it('handles junction cycles if constructible and detected by realpath', () => {
+
+  // Two junctions that point at each other (a/to-b -> b, b/to-a -> a) are NOT a resolution loop:
+  // each link resolves in one hop to a directory inside the root, so containment must accept it
+  // and return the resolved (real) target, not the link.
+  it.skipIf(!canJunction)('accepts mutually-referencing junctions that resolve inside the root', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-cycle-'));
     try {
       const root = path.join(tmpDir, 'root');
@@ -338,32 +362,45 @@ describe('assertWithinRoot', () => {
       fs.mkdirSync(root);
       fs.mkdirSync(dirA);
       fs.mkdirSync(dirB);
+      fs.symlinkSync(dirB, juncAtoB, 'junction');
+      fs.symlinkSync(dirA, juncBtoA, 'junction');
 
-      // Create cycle: a/to-b -> b, b/to-a -> a
-      try {
-        fs.symlinkSync(dirB, juncAtoB, 'junction');
-        fs.symlinkSync(dirA, juncBtoA, 'junction');
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === 'EPERM') {
-          return; // Skip if junctions not available
-        }
-        throw err;
-      }
+      const result = assertWithinRoot(juncAtoB, root);
+      expect(pathsModule.pathKey(result)).toBe(pathsModule.pathKey(fs.realpathSync.native(dirB)));
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 
-      // If realpath detects a cycle (throws ELOOP), it will be caught and converted to PathEscapeError
-      // If realpath doesn't detect a cycle (resolves within root), that's acceptable on this platform
-      // This test just verifies that if a cycle is detected, it results in PathEscapeError
-      try {
-        const result = assertWithinRoot(juncAtoB, root);
-        // If we got here, realpath didn't detect a cycle (platform-dependent behavior)
-        expect(result).toContain('root');
-      } catch (err) {
-        if (err instanceof PathEscapeError) {
-          // Cycle was detected and properly rejected
-          expect(err).toBeInstanceOf(PathEscapeError);
-        } else {
+  it('fails closed with PathEscapeError when realpath reports a link cycle (ELOOP)', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-eloop-'));
+    try {
+      const root = path.join(tmpDir, 'root');
+      const subdir = path.join(root, 'sub');
+      fs.mkdirSync(subdir, { recursive: true });
+      const realSubdir = fs.realpathSync.native(subdir);
+      (pathsModule as any)._setRealpathForTest((p: string) => {
+        const realP = fs.realpathSync.native(p);
+        if (realP === realSubdir) {
+          const err = new Error('ELOOP: too many symbolic links');
+          (err as NodeJS.ErrnoException).code = 'ELOOP';
           throw err;
         }
+        return realP;
+      });
+      try {
+        const e = (() => {
+          try {
+            assertWithinRoot(path.join(subdir, 'f.ts'), root);
+          } catch (err) {
+            return err;
+          }
+          throw new Error('should have thrown');
+        })();
+        expect(e).toBeInstanceOf(PathEscapeError);
+        expect((e as Error).message).toMatch(/dangling or unresolvable link/);
+      } finally {
+        (pathsModule as any)._resetRealpathForTest();
       }
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
