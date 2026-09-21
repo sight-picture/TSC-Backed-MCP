@@ -63,11 +63,21 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
       for (const p of projects(state)) for (const f of files) p.versions.bump(normalizePath(String(f)));
       return { invalidated: files.length };
     }
+    case 'projects':
+      // What the workspace resolved to: one entry per file-bearing project (solution roots contribute none).
+      return {
+        projects: projects(state).map((p) => ({ path: p.node.path, fileCount: p.node.fileNames.length })),
+      };
     case 'documentSymbols': {
       const file = normalizePath(String(req.file));
       const tree = ownerOf(state, file).getLanguageService().getNavigationTree(file);
-      const symbols: { name: string; kind: string }[] = [];
-      for (const child of tree?.childItems ?? []) symbols.push({ name: child.text, kind: child.kind });
+      const symbols: { name: string; kind: string; start: number }[] = [];
+      for (const child of tree?.childItems ?? []) {
+        // nameSpan is the identifier itself (what find_references/rename take as a position); some
+        // items (e.g. `export default`) have none, so fall back to the whole span.
+        const span = child.nameSpan ?? child.spans?.[0];
+        symbols.push({ name: child.text, kind: child.kind, start: span?.start ?? 0 });
+      }
       return { symbols };
     }
     case 'findReferences': {
