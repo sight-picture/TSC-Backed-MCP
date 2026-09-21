@@ -49,89 +49,33 @@ function resolveRealPath(candidate: string): string {
   // still seeing through junctions and symlinks.
   let current = normalized;
   const segments: string[] = [];
-  const visitedSymlinks = new Set<string>(); // Guard against symlink cycles
-  const SYMLINK_CYCLE_LIMIT = 40;
-
-  // Helper: check if a path exists without following symlinks (for dangling symlink detection)
-  function pathExists(p: string): boolean {
-    try {
-      fs.lstatSync(p); // lstat doesn't follow symlinks
-      return true;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-        return false;
-      }
-      // For other errors (EPERM, etc.), treat as existing to fail closed
-      return true;
-    }
-  }
-
-  // Helper: resolve a symlink target and continue the walk
-  function resolveSymlinkTarget(linkPath: string): string {
-    if (visitedSymlinks.size >= SYMLINK_CYCLE_LIMIT) {
-      throw new PathEscapeError(
-        candidate,
-        `(too many symlink hops, possible cycle)`
-      );
-    }
-
-    const key = normalizePath(linkPath).toLowerCase();
-    if (visitedSymlinks.has(key)) {
-      throw new PathEscapeError(
-        candidate,
-        `(symlink cycle detected)`
-      );
-    }
-    visitedSymlinks.add(key);
-
-    let target: string;
-    try {
-      target = fs.readlinkSync(linkPath, 'utf8');
-    } catch (err) {
-      // If readlink fails, treat as a regular path
-      return linkPath;
-    }
-
-    // Resolve relative symlink targets relative to the symlink's directory
-    if (!path.isAbsolute(target)) {
-      target = path.join(path.dirname(linkPath), target);
-    }
-
-    return normalizePath(target);
-  }
 
   // Walk up from candidate to find deepest existing ancestor
-  // Use lstat to detect dangling symlinks (which existsSync would skip)
   while (current) {
     let stat: fs.Stats | null = null;
-    let isSymlink = false;
 
     try {
       stat = fs.lstatSync(current);
-      isSymlink = stat.isSymbolicLink();
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-        // Non-ENOENT error (permission, etc.) - treat as existing to fail closed
-        break;
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') {
+        // Path doesn't exist, continue walking up
+        const parent = path.dirname(current);
+        if (parent === current) break; // Hit filesystem root
+        segments.unshift(path.basename(current));
+        current = parent;
+        continue;
       }
-      // ENOENT: path doesn't exist, continue walking up
+      // Non-ENOENT lstat error (e.g. ENOTDIR, EACCES): continue walking up
       const parent = path.dirname(current);
-      if (parent === current) break; // Hit filesystem root
+      if (parent === current) break;
       segments.unshift(path.basename(current));
       current = parent;
       continue;
     }
 
-    // Path exists (either regular file/dir or a symlink)
-    // If it's a symlink, resolve its target and continue from there
-    if (isSymlink) {
-      const target = resolveSymlinkTarget(current);
-      // If the symlink target escapes, we need to detect that at containment-check time
-      // Continue walking from the symlink (it will be realpathi'ed later)
-      break;
-    }
-
-    // Regular existing path - realpath it and we're done walking up
+    // Path exists (either regular file/dir or a symlink/junction).
+    // Break here and realpath it to detect dangling links and cycles.
     break;
   }
 
@@ -141,17 +85,23 @@ function resolveRealPath(candidate: string): string {
   }
 
   // Realpath the existing ancestor (this resolves junctions/symlinks).
-  // Must not swallow errors: if realpath fails on an existing path, that is
-  // an access or loop error, not a nonexistence case. We must fail closed.
+  // Dangling symlinks/junctions and cycles cause realpath to throw:
+  // - ENOENT: dangling link (target doesn't exist)
+  // - ELOOP: symlink/junction cycle or too many hops
+  // We fail closed on either case.
   let realAncestor: string;
   try {
     realAncestor = _realpathImpl(current);
   } catch (err) {
-    // Realpath failed on an existing path: access denied, loop, or other error.
-    // We cannot verify containment safely; refuse the path.
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ELOOP') {
+      // Dangling link or cycle: this path cannot be safely resolved
+      throw new PathEscapeError(candidate, `(dangling or unresolvable link: ${current})`);
+    }
+    // Other realpath errors (access denied, etc.): refuse the path
     throw new PathEscapeError(
       candidate,
-      `(realpath failed on ancestor: ${(err as NodeJS.ErrnoException).code || 'unknown error'})`
+      `(realpath failed on ancestor: ${code || 'unknown error'})`
     );
   }
 

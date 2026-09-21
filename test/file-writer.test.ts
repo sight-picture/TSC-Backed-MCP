@@ -64,7 +64,8 @@ describe('FileWriter', () => {
 
   it('refuses a write outside root even in read-only mode (PathEscapeError before readonly check)', () => {
     process.env.TS_MCP_READONLY = '1';
-    const evilPath = join(outsideDir, 'evil.ts');
+    // The escape attempt: join(root, '..', 'evil.ts') resolves to tmpParent/evil.ts
+    const evilPath = join(tmpParent, 'evil.ts');
     expect(() => new FileWriter(root).write(join(root, '..', 'evil.ts'), 'x')).toThrowError(
       PathEscapeError,
     );

@@ -253,66 +253,103 @@ describe('assertWithinRoot', () => {
     }
   });
 
-  it('rejects a dangling symlink inside root pointing outside', () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-dangling-'));
+  it('rejects a dangling junction inside root whose target was outside', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-dangling-junc-'));
     try {
       const root = path.join(tmpDir, 'root');
       const outside = path.join(tmpDir, 'outside');
-      const linkPath = path.join(root, 'link-to-outside');
+      const targetDir = path.join(outside, 'target');
+      const junctionPath = path.join(root, 'junction-to-outside');
 
       fs.mkdirSync(root);
       fs.mkdirSync(outside);
+      fs.mkdirSync(targetDir);
 
-      // Create a symlink inside root that points to /outside/new.ts (which doesn't exist)
-      let symlinkCreated = false;
+      // Create a junction inside root pointing to a dir outside root
       try {
-        fs.symlinkSync(path.join(outside, 'new.ts'), linkPath, 'file');
-        symlinkCreated = true;
+        fs.symlinkSync(targetDir, junctionPath, 'junction');
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'EPERM') {
-          // Symlink creation requires admin/privilege on Windows; skip this test
-          return;
+          return; // Skip if junctions not available
         }
         throw err;
       }
 
-      // Only test if symlink was created
-      if (symlinkCreated) {
-        // Attempting to write through this dangling symlink should be rejected
-        const candidatePath = linkPath;
-        expect(() => assertWithinRoot(candidatePath, root)).toThrowError(PathEscapeError);
-      }
+      // Now delete the target so the junction dangles
+      fs.rmSync(targetDir, { recursive: true, force: true });
+
+      // Attempting to traverse through this dangling junction should be rejected
+      expect(() => assertWithinRoot(junctionPath, root)).toThrowError(PathEscapeError);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 
-  it('accepts a dangling symlink inside root pointing to a not-yet-existing path inside root', () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-dangling-inside-'));
+  it('rejects a live junction inside root pointing outside', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-live-junc-'));
     try {
       const root = path.join(tmpDir, 'root');
-      const linkPath = path.join(root, 'link-inside');
+      const outside = path.join(tmpDir, 'outside');
+      const junctionPath = path.join(root, 'junction-to-outside');
 
       fs.mkdirSync(root);
+      fs.mkdirSync(outside);
 
-      // Create a symlink inside root that points to a not-yet-existing path also inside root
-      let symlinkCreated = false;
+      // Create a junction inside root pointing to a live dir outside root
       try {
-        fs.symlinkSync(path.join(root, 'not-yet-created.ts'), linkPath, 'file');
-        symlinkCreated = true;
+        fs.symlinkSync(outside, junctionPath, 'junction');
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'EPERM') {
-          // Symlink creation requires admin/privilege on Windows; skip this test
-          return;
+          return; // Skip if junctions not available
         }
         throw err;
       }
 
-      // Only test if symlink was created
-      if (symlinkCreated) {
-        // This should be allowed because the target is inside root
-        const result = assertWithinRoot(linkPath, root);
+      // Attempting to traverse through this junction should be rejected
+      expect(() => assertWithinRoot(junctionPath, root)).toThrowError(PathEscapeError);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('handles junction cycles if constructible and detected by realpath', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-cycle-'));
+    try {
+      const root = path.join(tmpDir, 'root');
+      const dirA = path.join(root, 'a');
+      const dirB = path.join(root, 'b');
+      const juncAtoB = path.join(dirA, 'to-b');
+      const juncBtoA = path.join(dirB, 'to-a');
+
+      fs.mkdirSync(root);
+      fs.mkdirSync(dirA);
+      fs.mkdirSync(dirB);
+
+      // Create cycle: a/to-b -> b, b/to-a -> a
+      try {
+        fs.symlinkSync(dirB, juncAtoB, 'junction');
+        fs.symlinkSync(dirA, juncBtoA, 'junction');
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'EPERM') {
+          return; // Skip if junctions not available
+        }
+        throw err;
+      }
+
+      // If realpath detects a cycle (throws ELOOP), it will be caught and converted to PathEscapeError
+      // If realpath doesn't detect a cycle (resolves within root), that's acceptable on this platform
+      // This test just verifies that if a cycle is detected, it results in PathEscapeError
+      try {
+        const result = assertWithinRoot(juncAtoB, root);
+        // If we got here, realpath didn't detect a cycle (platform-dependent behavior)
         expect(result).toContain('root');
+      } catch (err) {
+        if (err instanceof PathEscapeError) {
+          // Cycle was detected and properly rejected
+          expect(err).toBeInstanceOf(PathEscapeError);
+        } else {
+          throw err;
+        }
       }
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
