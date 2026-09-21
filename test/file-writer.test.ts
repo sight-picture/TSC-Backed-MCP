@@ -123,6 +123,24 @@ describe('FileWriter BOM handling (single text source, matches ts.sys.readFile)'
     expect(readFileSync(f).equals(Buffer.concat([BOM_BYTES, Buffer.from('xyz\r\n')]))).toBe(true);
   });
 
+  it('restore after a failed truncating write keeps the BOM (state remembered from read, not probed after truncation)', () => {
+    const f = join(root, 'bom.ts');
+    writeFileSync(f, bomFile());
+    const w = new FileWriter(root);
+    const before = w.read(f);
+    // Simulate a write that truncated the file and then failed: disk is now empty.
+    writeFileSync(f, Buffer.alloc(0));
+    w.write(f, before);
+    expect(readFileSync(f).equals(bomFile())).toBe(true);
+  });
+
+  it('a file never read through this writer is probed on disk (no BOM => none added)', () => {
+    const f = join(root, 'plain.ts');
+    writeFileSync(f, 'abc');
+    new FileWriter(root).write(f, 'xyz');
+    expect(readFileSync(f).equals(Buffer.from('xyz'))).toBe(true);
+  });
+
   it('a file without a BOM never gains one', () => {
     const f = join(root, 'plain.ts');
     writeFileSync(f, 'abc');
