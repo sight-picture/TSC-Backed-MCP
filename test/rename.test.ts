@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Supervisor } from '../src/host/supervisor.js';
 import { EditStore, PreconditionDriftError } from '../src/host/edit-store.js';
@@ -108,9 +108,39 @@ describe('rename', () => {
     await expect(rename(idx(), 'return', 'x')).rejects.toThrowError(/not renameable/i);
   });
 
-  it.each(['', 'not valid', '1abc', 'class', 'a-b', 'x;y'])('rejects the invalid new name %j before any compiler work', async (bad) => {
-    await expect(rename(idx(), 'greet', bad)).rejects.toThrowError(/not a valid new name|position/);
+  it.each([
+    ['', 'empty'],
+    ['not valid', 'not an identifier'],
+    ['1abc', 'not an identifier'],
+    ['class', 'reserved word'],
+    ['eval', 'reserved word'],
+    ['a-b', 'not an identifier'],
+    ['x;y', 'not an identifier'],
+  ])('rejects the invalid new name %j before any compiler work, with exactly that error', async (bad, reason) => {
+    // Worker errors cross IPC as plain messages prefixed with the workspace id (the class name does not survive).
+    await expect(rename(idx(), 'greet', bad)).rejects.toThrowError(
+      new Error(`[ws_1] ${new InvalidIdentifierError(bad, reason).message}`),
+    );
     expect(readFileSync(idx(), 'utf8')).toContain('greet');
+  });
+
+  it('refuses to rename a symbol declared in node_modules (pinned: the guarantee is inherited from TypeScript)', async () => {
+    const pkg = join(root, 'node_modules/tiny-pkg');
+    mkdirSync(pkg, { recursive: true });
+    writeFileSync(join(pkg, 'package.json'), '{ "name": "tiny-pkg", "version": "1.0.0", "types": "index.d.ts" }');
+    writeFileSync(join(pkg, 'index.d.ts'), 'export declare function pkgFn(): void;\n');
+    const user = join(root, 'src/usepkg.ts');
+    writeFileSync(user, "import { pkgFn } from 'tiny-pkg';\npkgFn();\n");
+    const declBefore = readFileSync(join(pkg, 'index.d.ts'), 'utf8');
+    // both the import specifier and the call site resolve to the node_modules declaration
+    const userText = readFileSync(user, 'utf8');
+    for (const at of [userText.indexOf('pkgFn'), userText.lastIndexOf('pkgFn')]) {
+      await expect(renamePreview(deps, { file: user, position: at, newName: 'renamed' })).rejects.toThrowError(
+        /not renameable.*node_modules/is,
+      );
+    }
+    expect(readFileSync(join(pkg, 'index.d.ts'), 'utf8')).toBe(declBefore);
+    expect(readFileSync(user, 'utf8')).toBe("import { pkgFn } from 'tiny-pkg';\npkgFn();\n");
   });
 
   it('InvalidIdentifierError is the class used for bad names', async () => {

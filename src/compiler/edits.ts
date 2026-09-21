@@ -26,7 +26,10 @@ const RESERVED = new Set(
   (
     'break case catch class const continue debugger default delete do else enum export extends false finally for ' +
     'function if import in instanceof new null return super switch this throw true try typeof var void while with ' +
-    'implements interface let package private protected public static yield await'
+    // strict-mode reserved words (every ES module is strict) + `await` (reserved in modules)
+    'implements interface let package private protected public static yield await ' +
+    // legal identifier syntax, but a SyntaxError as a binding name in strict code
+    'eval arguments'
   ).split(' '),
 );
 const IDENTIFIER = /^[\p{ID_Start}$_][\p{ID_Continue}$‌‍]*$/u;
@@ -77,10 +80,17 @@ export function buildRenamePreview(
     const f = normalizePath(loc.fileName);
     const perFile = byFile.get(f) ?? new Map<string, TextChange>();
     // The same span can be reported twice; identical spans would trip the overlap guard.
-    perFile.set(`${loc.textSpan.start}:${loc.textSpan.length}`, {
-      span: { start: loc.textSpan.start, length: loc.textSpan.length },
-      newText: `${loc.prefixText ?? ''}${newName}${loc.suffixText ?? ''}`,
-    });
+    const key = `${loc.textSpan.start}:${loc.textSpan.length}`;
+    const newText = `${loc.prefixText ?? ''}${newName}${loc.suffixText ?? ''}`;
+    // ... but the same span with DIFFERENT text is a disagreement we must not resolve by picking one.
+    const prior = perFile.get(key);
+    if (prior && prior.newText !== newText) {
+      throw new Error(
+        `Conflicting rename locations for ${f} at ${loc.textSpan.start}+${loc.textSpan.length}: ` +
+          `${JSON.stringify(prior.newText)} vs ${JSON.stringify(newText)}`,
+      );
+    }
+    perFile.set(key, { span: { start: loc.textSpan.start, length: loc.textSpan.length }, newText });
     byFile.set(f, perFile);
   }
 

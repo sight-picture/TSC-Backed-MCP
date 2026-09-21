@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRenamePreview, NotRenameableError } from '../src/compiler/edits.js';
+import { assertValidIdentifier, buildRenamePreview, InvalidIdentifierError, NotRenameableError } from '../src/compiler/edits.js';
 
 // A stub LanguageService: buildRenamePreview's own logic (grouping, de-dup, prefix/suffix,
 // preconditions) is what is under test here, independent of a real compiler.
@@ -45,4 +45,39 @@ describe('buildRenamePreview', () => {
   it('canRename=false surfaces the compiler reason', () => {
     expect(() => preview(stub([loc(4)], false))).toThrowError(/nope/);
   });
+});
+
+describe('buildRenamePreview: same span, different text', () => {
+  it('two locations with the same span but DIFFERENT newText are a clear error (never silently pick one)', () => {
+    expect(() => preview(stub([loc(4, { prefixText: 'a: ' }), loc(4)]))).toThrowError(/conflicting rename locations.*4/i);
+  });
+
+  it('identical duplicates still de-duplicate, prefix/suffix included', () => {
+    const p = preview(stub([loc(4, { prefixText: 'a: ' }), loc(4, { prefixText: 'a: ' })]));
+    expect(p.fileChanges[0]!.textChanges).toHaveLength(1);
+  });
+});
+
+describe('assertValidIdentifier', () => {
+  it.each([
+    'eval', 'arguments', // illegal binding names in strict code / every ES module
+    'let', 'static', 'implements', 'interface', 'package', 'private', 'protected', 'public', 'yield', 'await', // strict-mode reserved words
+    'class', 'enum', 'null', 'true', 'false', 'this', 'new', 'delete',
+  ])('rejects %j as a reserved word', (name) => {
+    expect(() => assertValidIdentifier(name)).toThrowError(new InvalidIdentifierError(name, 'reserved word'));
+  });
+
+  it.each(['café', 'π', '_', '$', 'a1', '$_x', 'ünï', 'ab‌c', 'async', 'of', 'type', 'evaluate', 'argumentsList'])(
+    'accepts the legitimate identifier %j',
+    (name) => {
+      expect(() => assertValidIdentifier(name)).not.toThrow();
+    },
+  );
+
+  it.each([['', 'empty'], ['1abc', 'not an identifier'], ['a-b', 'not an identifier'], ['x;y', 'not an identifier'], ['a b', 'not an identifier']])(
+    'rejects %j with the reason %j',
+    (name, reason) => {
+      expect(() => assertValidIdentifier(name)).toThrowError(new InvalidIdentifierError(name, reason));
+    },
+  );
 });
