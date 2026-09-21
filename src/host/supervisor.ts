@@ -38,7 +38,6 @@ function workerEntry(): string {
 export class Supervisor {
   #workers = new Map<string, ChildProcess>();
   #pending = new Map<string, Map<number, Pending>>();
-  #stderr = new Map<string, string>();
   #seq = 0;
 
   async spawn(workspaceId: string, tsconfigPath: string): Promise<{ version: string }> {
@@ -48,11 +47,12 @@ export class Supervisor {
     const pending = new Map<number, Pending>();
     this.#workers.set(workspaceId, child);
     this.#pending.set(workspaceId, pending);
-    this.#stderr.set(workspaceId, '');
 
+    // Per CHILD, not per workspace id: a late chunk from a killed/exited child must not leak into
+    // (or resurrect state for) a worker later spawned under the same id.
+    let stderrTail = '';
     child.stderr?.on('data', (b: Buffer) => {
-      const tail = (this.#stderr.get(workspaceId) ?? '') + b.toString('utf8');
-      this.#stderr.set(workspaceId, tail.slice(-STDERR_TAIL_BYTES));
+      stderrTail = (stderrTail + b.toString('utf8')).slice(-STDERR_TAIL_BYTES);
     });
 
     child.on('message', (m: Reply) => {
@@ -64,14 +64,13 @@ export class Supervisor {
     });
 
     child.on('exit', (code) => {
-      const crash = new WorkerCrashError(workspaceId, code, (this.#stderr.get(workspaceId) ?? '').trim());
+      const crash = new WorkerCrashError(workspaceId, code, stderrTail.trim());
       for (const p of pending.values()) p.reject(crash);
       pending.clear();
       // Only unregister if this is still the registered worker (a respawn may have replaced it).
       if (this.#workers.get(workspaceId) === child) {
         this.#workers.delete(workspaceId);
         this.#pending.delete(workspaceId);
-        this.#stderr.delete(workspaceId);
       }
     });
 
@@ -79,6 +78,16 @@ export class Supervisor {
     child.on('error', (e) => {
       for (const p of pending.values()) p.reject(new Error(`[${workspaceId}] worker error: ${e.message}`));
       pending.clear();
+      // An 'error' may arrive with no 'exit': a worker we can no longer talk to must not stay registered.
+      if (this.#workers.get(workspaceId) === child) {
+        this.#workers.delete(workspaceId);
+        this.#pending.delete(workspaceId);
+        try {
+          child.kill();
+        } catch {
+          /* already gone */
+        }
+      }
     });
 
     try {
@@ -94,6 +103,11 @@ export class Supervisor {
     return this.#workers.has(workspaceId);
   }
 
+  /** In-flight requests for a workspace (diagnostic seam; 0 when unloaded). */
+  pendingCount(workspaceId: string): number {
+    return this.#pending.get(workspaceId)?.size ?? 0;
+  }
+
   request<T>(workspaceId: string, req: Record<string, unknown>): Promise<T> {
     return this.#send(workspaceId, req) as Promise<T>;
   }
@@ -105,12 +119,18 @@ export class Supervisor {
     const id = ++this.#seq;
     return new Promise((resolve, reject) => {
       pending.set(id, { resolve, reject });
-      child.send({ id, ...req }, (err) => {
-        if (err) {
-          pending.delete(id);
-          reject(new Error(`[${workspaceId}] could not reach worker: ${err.message}`));
-        }
-      });
+      const fail = (err: Error): void => {
+        pending.delete(id);
+        reject(new Error(`[${workspaceId}] could not reach worker: ${err.message}`));
+      };
+      try {
+        child.send({ id, ...req }, (err) => {
+          if (err) fail(err);
+        });
+      } catch (e) {
+        // send can throw synchronously (e.g. a closed channel): never leave the entry behind.
+        fail(e instanceof Error ? e : new Error(String(e)));
+      }
     });
   }
 
@@ -118,7 +138,6 @@ export class Supervisor {
     const child = this.#workers.get(workspaceId);
     this.#workers.delete(workspaceId);
     this.#pending.delete(workspaceId);
-    this.#stderr.delete(workspaceId);
     child?.kill();
   }
 
