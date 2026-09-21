@@ -42,6 +42,26 @@ describe('WorkspaceRegistry', () => {
     expect(r.add('/a')).toBe(r.add('/a'));
   });
 
+  it('dedupes different spellings of the same tsconfig path (.. and separators)', () => {
+    const r = new WorkspaceRegistry();
+    const id = r.add('/r/tsconfig.json');
+    expect(r.add('/r/sub/../tsconfig.json')).toBe(id);
+    expect(r.add('\\r\\tsconfig.json')).toBe(id);
+    expect(r.list()).toHaveLength(1);
+  });
+
+  it.skipIf(process.platform !== 'win32')('dedupes drive-letter and path case on win32', () => {
+    const r = new WorkspaceRegistry();
+    const id = r.add('C:/r/tsconfig.json');
+    expect(r.add('c:\\r\\tsconfig.json')).toBe(id);
+    expect(r.add('C:/R/TSCONFIG.json')).toBe(id);
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps case-different paths distinct on POSIX', () => {
+    const r = new WorkspaceRegistry();
+    expect(r.add('/r/tsconfig.json')).not.toBe(r.add('/R/tsconfig.json'));
+  });
+
   it('a read with zero workspaces loaded is an error, not a silent empty', () => {
     const r = new WorkspaceRegistry();
     expect(() => r.resolve(undefined, { mutating: false })).toThrowError(/no workspace/i);

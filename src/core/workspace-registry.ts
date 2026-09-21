@@ -1,3 +1,5 @@
+import { pathKey } from './paths.js';
+
 export type WorkspaceId = string;
 export type WorkspaceEntry = { id: WorkspaceId; rootPath: string };
 
@@ -20,7 +22,7 @@ export class WorkspaceRegistry {
   #seq = 0;
 
   add(rootPath: string): WorkspaceId {
-    for (const e of this.#byId.values()) if (e.rootPath === rootPath) return e.id;
+    for (const e of this.#byId.values()) if (pathKey(e.rootPath) === pathKey(rootPath)) return e.id;
     const id = `ws_${++this.#seq}`;
     this.#byId.set(id, { id, rootPath });
     return id;
