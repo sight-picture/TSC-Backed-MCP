@@ -1,0 +1,6 @@
+{
+  "name": "fixtures-host",
+  "private": true,
+  "description": "Gives every fixture workspace a resolvable TypeScript (5.9.3); the repo root only has TS 7, which the version ceiling refuses.",
+  "devDependencies": { "typescript": "5.9.3" }
+}

@@ -1,0 +1,86 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { resolve } from 'node:path';
+import { Supervisor, WorkerCrashError } from '../src/host/supervisor.js';
+
+const flat = resolve('test/fixtures/flat/tsconfig.json');
+let sup: Supervisor;
+afterEach(() => sup?.killAll());
+
+describe('Supervisor', () => {
+  it('spawns a worker and answers a ping', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    await expect(sup.request('ws_1', { kind: 'ping' })).resolves.toEqual({ ok: true });
+  });
+
+  it('reports the TS version the worker actually loaded (the fixture-local one, not the repo-root TS 7)', async () => {
+    sup = new Supervisor();
+    const init = await sup.spawn('ws_1', flat);
+    const r = (await sup.request('ws_1', { kind: 'info' })) as { version: string };
+    expect(r.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(r.version).toBe(init.version);
+    expect(r.version.startsWith('7.')).toBe(false);
+  });
+
+  it('surfaces a compiler throw as an attributable error without killing the worker', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    await expect(sup.request('ws_1', { kind: 'boom' })).rejects.toThrowError(/ws_1/);
+    await expect(sup.request('ws_1', { kind: 'ping' })).resolves.toEqual({ ok: true });
+  });
+
+  it('isolates a hard crash to the crashing workspace', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    await sup.spawn('ws_2', flat);
+    await expect(sup.request('ws_1', { kind: 'crash' })).rejects.toThrowError(WorkerCrashError);
+    // the sibling is untouched — this is decision 6's whole point
+    await expect(sup.request('ws_2', { kind: 'ping' })).resolves.toEqual({ ok: true });
+  });
+
+  it('a crashed workspace is unloaded: later requests say so instead of hanging', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    await expect(sup.request('ws_1', { kind: 'crash' })).rejects.toThrowError(WorkerCrashError);
+    await expect(sup.request('ws_1', { kind: 'ping' })).rejects.toThrowError(/not loaded/);
+  });
+
+  it('a crash error carries the workspace id and the exit code', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    const e = (await sup.request('ws_1', { kind: 'crash' }).catch((x: unknown) => x)) as WorkerCrashError;
+    expect(e).toBeInstanceOf(WorkerCrashError);
+    expect(e.workspaceId).toBe('ws_1');
+    expect(e.exitCode).toBe(7);
+  });
+
+  it('errors clearly when asked about an unspawned workspace', async () => {
+    sup = new Supervisor();
+    await expect(sup.request('ws_missing', { kind: 'ping' })).rejects.toThrowError(/not loaded/);
+  });
+
+  it('a worker that cannot resolve a supported TypeScript fails spawn with an attributable error and is not left registered', async () => {
+    sup = new Supervisor();
+    // The repo root only has typescript@7, which the version ceiling refuses.
+    await expect(sup.spawn('ws_bad', resolve('tsconfig.json'))).rejects.toThrowError(/ws_bad/);
+    await expect(sup.request('ws_bad', { kind: 'ping' })).rejects.toThrowError(/not loaded/);
+  });
+
+  it('unknown request kinds are attributable errors, not silent', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    await expect(sup.request('ws_1', { kind: 'nope' })).rejects.toThrowError(/unknown request kind/);
+  });
+
+  it('invalidate bumps script versions in the worker so a same-size write is seen (amendment A2)', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    const file = resolve('test/fixtures/flat/src/index.ts');
+    const v1 = (await sup.request('ws_1', { kind: 'scriptVersion', file })) as { version: string };
+    const v1b = (await sup.request('ws_1', { kind: 'scriptVersion', file })) as { version: string };
+    expect(v1b.version).toBe(v1.version);
+    await sup.request('ws_1', { kind: 'invalidate', fileNames: [file] });
+    const v2 = (await sup.request('ws_1', { kind: 'scriptVersion', file })) as { version: string };
+    expect(v2.version).not.toBe(v1.version);
+  });
+});
