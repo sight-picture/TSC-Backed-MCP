@@ -1,7 +1,9 @@
-import { pathKey } from './paths.js';
+import { posix } from 'node:path';
+import { normalizePath, pathKey } from './paths.js';
 
 export type WorkspaceId = string;
-export type WorkspaceEntry = { id: WorkspaceId; rootPath: string };
+/** configPath: the root tsconfig.json file. rootDir: its containing directory (what FileWriter needs as root). */
+export type WorkspaceEntry = { id: WorkspaceId; configPath: string; rootDir: string };
 
 export class WorkspaceIdRequiredError extends Error {
   constructor() {
@@ -21,10 +23,13 @@ export class WorkspaceRegistry {
   #byId = new Map<WorkspaceId, WorkspaceEntry>();
   #seq = 0;
 
-  add(rootPath: string): WorkspaceId {
-    for (const e of this.#byId.values()) if (pathKey(e.rootPath) === pathKey(rootPath)) return e.id;
+  /** `configPath` is the workspace's root tsconfig.json (a FILE); `rootDir` is derived from it. */
+  add(configPath: string): WorkspaceId {
+    const key = pathKey(configPath);
+    for (const e of this.#byId.values()) if (pathKey(e.configPath) === key) return e.id;
     const id = `ws_${++this.#seq}`;
-    this.#byId.set(id, { id, rootPath });
+    const normalized = normalizePath(configPath);
+    this.#byId.set(id, { id, configPath: normalized, rootDir: posix.dirname(normalized) });
     return id;
   }
 

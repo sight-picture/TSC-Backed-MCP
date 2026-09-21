@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { FileWriter } from '../src/host/file-writer.js';
+import { PathEscapeError } from '../src/core/paths.js';
 import {
   AmbiguousWorkspaceError,
   WorkspaceIdRequiredError,
@@ -60,6 +65,32 @@ describe('WorkspaceRegistry', () => {
   it.skipIf(process.platform === 'win32')('keeps case-different paths distinct on POSIX', () => {
     const r = new WorkspaceRegistry();
     expect(r.add('/r/tsconfig.json')).not.toBe(r.add('/R/tsconfig.json'));
+  });
+
+  it('exposes configPath (the tsconfig) and rootDir (its directory, normalized)', () => {
+    const r = new WorkspaceRegistry();
+    const e = r.resolve(r.add('C:\\proj\\sub\\..\\tsconfig.json'), { mutating: true });
+    expect(e.configPath).toBe('C:/proj/tsconfig.json');
+    expect(e.rootDir).toBe('C:/proj');
+  });
+
+  it('rootDir is a directory FileWriter accepts files under and refuses siblings of', () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'reg-root-'));
+    try {
+      const proj = join(tmp, 'proj');
+      mkdirSync(join(proj, 'src'), { recursive: true });
+      writeFileSync(join(proj, 'tsconfig.json'), '{}');
+      const r = new WorkspaceRegistry();
+      const e = r.resolve(r.add(join(proj, 'tsconfig.json')), { mutating: true });
+      const w = new FileWriter(e.rootDir);
+      expect(() => w.write(join(proj, 'src', 'a.ts'), 'x')).not.toThrow();
+      expect(readFileSync(join(proj, 'src', 'a.ts'), 'utf8')).toBe('x');
+      // beside the workspace dir (in tsconfig's parent) is outside
+      expect(() => w.write(join(tmp, 'beside.ts'), 'x')).toThrowError(PathEscapeError);
+      expect(existsSync(join(tmp, 'beside.ts'))).toBe(false);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   it('a read with zero workspaces loaded is an error, not a silent empty', () => {
