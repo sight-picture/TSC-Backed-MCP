@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { FileWriter, ReadOnlyViolationError } from '../src/host/file-writer.js';
 import { PathEscapeError } from '../src/core/paths.js';
+import { EditStore } from '../src/host/edit-store.js';
+import { hashContent } from '../src/core/hash.js';
 
 let root: string;
 let outsideDir: string;
@@ -96,5 +98,63 @@ describe('FileWriter', () => {
     // Should be writable again
     w.write(join(root, 'd.ts'), 'content');
     expect(readFileSync(join(root, 'd.ts'), 'utf8')).toBe('content');
+  });
+});
+
+describe('FileWriter BOM handling (single text source, matches ts.sys.readFile)', () => {
+  const BOM_BYTES = Buffer.from([0xef, 0xbb, 0xbf]);
+  const bomFile = () => Buffer.concat([BOM_BYTES, Buffer.from('abc\r\ndef\r\n', 'utf8')]);
+
+  it('read() strips a leading BOM and leaves CRLF intact', () => {
+    const f = join(root, 'bom.ts');
+    writeFileSync(f, bomFile());
+    const text = new FileWriter(root).read(f);
+    expect(text).toBe('abc\r\ndef\r\n');
+    expect(text.charCodeAt(0)).not.toBe(0xfeff);
+  });
+
+  it('write() round-trip keeps the BOM and CRLF byte-for-byte on disk', () => {
+    const f = join(root, 'bom.ts');
+    writeFileSync(f, bomFile());
+    const w = new FileWriter(root);
+    w.write(f, w.read(f));
+    expect(readFileSync(f).equals(bomFile())).toBe(true);
+    w.write(f, 'xyz\r\n');
+    expect(readFileSync(f).equals(Buffer.concat([BOM_BYTES, Buffer.from('xyz\r\n')]))).toBe(true);
+  });
+
+  it('a file without a BOM never gains one', () => {
+    const f = join(root, 'plain.ts');
+    writeFileSync(f, 'abc');
+    const w = new FileWriter(root);
+    w.write(f, w.read(f) + 'd');
+    expect(readFileSync(f).equals(Buffer.from('abcd'))).toBe(true);
+  });
+
+  it('a newly created file gets no BOM', () => {
+    const f = join(root, 'new.ts');
+    new FileWriter(root).write(f, 'hello');
+    expect(readFileSync(f).equals(Buffer.from('hello'))).toBe(true);
+  });
+
+  it('an edit at offset 0 of a BOM file lands on the right chars and preserves the BOM (through EditStore)', () => {
+    const f = join(root, 'bom.ts');
+    writeFileSync(f, bomFile());
+    const w = new FileWriter(root);
+    const before = w.read(f);
+    const store = new EditStore();
+    store.stage({
+      editId: 'e1',
+      workspaceId: 'ws_1',
+      fileChanges: [{ fileName: f, textChanges: [{ span: { start: 0, length: 1 }, newText: 'Z' }] }],
+      diff: '',
+      affectedFiles: [f],
+      preconditions: { [f]: hashContent(before) },
+      diagnosticsBefore: [],
+    });
+    store.commit('e1', w);
+    expect(readFileSync(f).equals(Buffer.concat([BOM_BYTES, Buffer.from('Zbc\r\ndef\r\n')]))).toBe(true);
+    store.revertLast(w);
+    expect(readFileSync(f).equals(bomFile())).toBe(true); // undo keeps the BOM too
   });
 });
