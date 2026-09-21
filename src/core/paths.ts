@@ -20,11 +20,31 @@ function cmpKey(p: string): string {
   return process.platform === 'win32' ? n.toLowerCase() : n;
 }
 
-function resolveRealPath(p: string): string {
+// Injectable seam for testing: allows tests to inject a custom realpath function
+let _realpathImpl = (p: string) => fs.realpathSync.native(p);
+
+export function _getRealpathImpl() {
+  return _realpathImpl;
+}
+
+export function _setRealpathForTest(fn: (p: string) => string) {
+  _realpathImpl = fn;
+}
+
+export function _resetRealpathForTest() {
+  _realpathImpl = (p: string) => fs.realpathSync.native(p);
+}
+
+function resolveRealPath(candidate: string): string {
+  // Normalize the raw candidate first to make path-traversal safety explicit.
+  // This ensures that C:/root/existing/../../outside/file.ts becomes C:/outside/file.ts
+  // before the ancestor walk, not relying on implicit OS path canonicalization.
+  const normalized = normalizePath(candidate);
+
   // Walk up to the deepest existing ancestor, realpath it, then re-append remaining segments.
   // This allows the function to work with not-yet-existing paths (create-safe) while
   // still seeing through junctions and symlinks.
-  let current = p;
+  let current = normalized;
   const segments: string[] = [];
 
   // Walk up from candidate to find deepest existing ancestor
@@ -36,19 +56,24 @@ function resolveRealPath(p: string): string {
     current = parent;
   }
 
-  // If we've walked all the way to empty or nothing exists, just normalize
+  // If we've walked all the way to empty or nothing exists, just return normalized
   if (!current || current === '.' || current === '') {
-    return normalizePath(p);
+    return normalized;
   }
 
-  // Try to realpath the existing ancestor (this resolves junctions/symlinks)
-  // If it fails (e.g., drive doesn't exist), just normalize
+  // Realpath the existing ancestor (this resolves junctions/symlinks).
+  // Must not swallow errors: if realpath fails on an existing path, that is
+  // an access or loop error, not a nonexistence case. We must fail closed.
   let realAncestor: string;
   try {
-    realAncestor = fs.realpathSync.native(current);
-  } catch {
-    // Drive or path doesn't exist; just normalize the accumulated path
-    realAncestor = current;
+    realAncestor = _realpathImpl(current);
+  } catch (err) {
+    // Realpath failed on an existing path: access denied, loop, or other error.
+    // We cannot verify containment safely; refuse the path.
+    throw new PathEscapeError(
+      candidate,
+      `(realpath failed on ancestor: ${(err as NodeJS.ErrnoException).code || 'unknown error'})`
+    );
   }
 
   // Re-append remaining segments and normalize
@@ -57,12 +82,14 @@ function resolveRealPath(p: string): string {
 }
 
 export function assertWithinRoot(candidate: string, root: string): string {
-  // Resolve root with realpathSync - workspace root must exist
+  // Resolve root with realpathSync - workspace root must exist (fail closed)
   let resolvedRoot: string;
   try {
-    resolvedRoot = fs.realpathSync.native(root);
-  } catch {
-    throw new Error(`Workspace root does not exist: ${root}`);
+    resolvedRoot = _realpathImpl(root);
+  } catch (err) {
+    throw new Error(
+      `Workspace root failed to resolve: ${root} (${(err as NodeJS.ErrnoException).code || 'unknown error'})`
+    );
   }
 
   // Resolve candidate using create-safe approach
