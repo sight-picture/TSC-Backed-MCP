@@ -1,5 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
+import { PathEscapeError, assertWithinRoot } from '../core/paths.js';
 import { WorkspaceRegistry, type WorkspaceEntry } from '../core/workspace-registry.js';
 import type { EditPreview } from '../core/types.js';
 import { commitEdit, revertEditBySequence, revertLastEdit, stagePreview, type ApplyDeps, type ApplyResult } from './apply.js';
@@ -12,6 +13,17 @@ export class WorkspaceLoadError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'WorkspaceLoadError';
+  }
+}
+
+/** A preview reaches files outside the workspace root: FileWriter would refuse the write, so no editId is issued. */
+export class RenameOutsideRootError extends PathEscapeError {
+  constructor(readonly outside: string[], root: string) {
+    super(outside.join(', '), root);
+    this.name = 'RenameOutsideRootError';
+    this.message =
+      `Refusing rename_preview: ${outside.length} affected file(s) lie outside the workspace root ${root} and ` +
+      `rename_apply could never write them: ${outside.join(', ')}. Load a workspace whose root contains them.`;
   }
 }
 
@@ -99,6 +111,17 @@ export class Runtime {
     const entry = this.registry.resolve(workspaceId, { mutating: false });
     this.#requireRunning(entry);
     const preview = await this.supervisor.request<EditPreview>(entry.id, { kind: 'renamePreview', ...rest });
+    // An editId that apply can never honour is worse than an error now: check BEFORE staging anything.
+    const outside = preview.affectedFiles.filter((f) => {
+      try {
+        assertWithinRoot(f, entry.rootDir);
+        return false;
+      } catch (e) {
+        if (e instanceof PathEscapeError) return true;
+        throw e;
+      }
+    });
+    if (outside.length > 0) throw new RenameOutsideRootError(outside, entry.rootDir);
     return stagePreview(this.#deps(entry), preview);
   }
 
