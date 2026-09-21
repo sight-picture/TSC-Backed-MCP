@@ -5,25 +5,38 @@ import type { EditPreview, UndoRecord } from '../core/types.js';
 export type EditIo = { read(f: string): string; write(f: string, c: string): void };
 
 export class PreconditionDriftError extends Error {
-  constructor(readonly drifted: string[]) {
-    super(`Refusing to apply: ${drifted.length} file(s) changed since preview: ${drifted.join(', ')}`);
+  /** `unreadable` is the subset of `drifted` that could not be read at all (e.g. deleted by a peer). */
+  constructor(
+    readonly drifted: string[],
+    readonly unreadable: string[] = [],
+  ) {
+    super(
+      `Refusing to apply: ${drifted.length} file(s) changed or unreadable since preview: ${drifted.join(', ')}` +
+        (unreadable.length > 0 ? ` (unreadable: ${unreadable.join(', ')})` : ''),
+    );
     this.name = 'PreconditionDriftError';
   }
 }
 
 export class PartialWriteError extends Error {
+  /**
+   * Restore attempts cover every written file plus the file whose write threw
+   * (it may be truncated): attempted = wrote.length + 1.
+   */
   constructor(
     readonly wrote: string[],
     readonly failedAt: string,
     cause: unknown,
     readonly revertFailed: string[] = [],
+    readonly revertCauses: Record<string, unknown> = {},
   ) {
+    const attempted = wrote.length + 1;
     super(
       revertFailed.length === 0
-        ? `Write failed at ${failedAt}; reverted ${wrote.length} already-written file(s). Cause: ${String(cause)}`
-        : `Write failed at ${failedAt} and the tree could not be fully restored: ` +
-            `${revertFailed.length} file(s) could not be restored and may be left modified or truncated: ` +
-            `${revertFailed.join(', ')}. Cause: ${String(cause)}`,
+        ? `Write failed at ${failedAt}; restored ${attempted} of ${attempted} file(s) (${wrote.length} written + the failing file). Cause: ${String(cause)}`
+        : `Write failed at ${failedAt} and the tree could not be fully restored: restored ` +
+            `${attempted - revertFailed.length} of ${attempted} file(s); ${revertFailed.length} could not be restored ` +
+            `and may be left modified or truncated: ${revertFailed.join(', ')}. Cause: ${String(cause)}`,
     );
     this.name = 'PartialWriteError';
   }
@@ -32,10 +45,33 @@ export class PartialWriteError extends Error {
 export class RevertConflictError extends Error {
   constructor(readonly conflicted: string[]) {
     super(
-      `Refusing to revert: ${conflicted.length} file(s) no longer match the content this apply wrote ` +
-        `(changed or unreadable): ${conflicted.join(', ')}. Nothing was touched.`,
+      `Refusing to revert: ${conflicted.length} file(s) match neither the content this apply wrote nor the ` +
+        `pre-edit content (changed or unreadable): ${conflicted.join(', ')}. Nothing was touched.`,
     );
     this.name = 'RevertConflictError';
+  }
+}
+
+export class RevertFailedError extends Error {
+  /**
+   * @param failedAt     file whose revert write threw
+   * @param rolledForward files successfully returned to post-edit content
+   * @param stuck        files that could NOT be rolled forward (may be left at pre-edit, or truncated)
+   * @param causes       caught error per fileName (revert cause for failedAt, roll-forward cause for others)
+   */
+  constructor(
+    readonly failedAt: string,
+    readonly rolledForward: string[],
+    readonly stuck: string[],
+    readonly causes: Record<string, unknown>,
+  ) {
+    super(
+      `Revert failed at ${failedAt}: ${String(causes[failedAt])}. The undo record is kept. ` +
+        (stuck.length === 0
+          ? 'All touched files were restored to their post-edit content.'
+          : `Roll-forward also failed for ${stuck.join(', ')}; those files may be left modified or truncated.`),
+    );
+    this.name = 'RevertFailedError';
   }
 }
 
@@ -60,7 +96,8 @@ export class EditStore {
         throw new Error(`Refusing to stage: ${fc.fileName} has no precondition (unguarded write)`);
       }
     }
-    this.#staged.set(p.editId, p);
+    // Clone after validation so later mutation of the caller's object cannot alter what commit applies.
+    this.#staged.set(p.editId, structuredClone(p));
   }
 
   commit(editId: string, io: EditIo): { sequence: number; files: string[] } {
@@ -72,6 +109,7 @@ export class EditStore {
     // Read each guarded file exactly once; the hash-verified text is the `before` we splice and undo to.
     const current = new Map<string, string>();
     const drifted: string[] = [];
+    const unreadable: string[] = [];
     for (const [f, h] of Object.entries(p.preconditions)) {
       try {
         const text = io.read(f);
@@ -79,9 +117,10 @@ export class EditStore {
         if (hashContent(text) !== h) drifted.push(f);
       } catch {
         drifted.push(f); // unreadable (e.g. deleted by a peer) == drifted
+        unreadable.push(f);
       }
     }
-    if (drifted.length > 0) throw new PreconditionDriftError(drifted);
+    if (drifted.length > 0) throw new PreconditionDriftError(drifted, unreadable);
 
     // Compute every new content before writing anything: a bad span must fail with zero writes.
     const plan = p.fileChanges.map((fc) => {
@@ -101,14 +140,16 @@ export class EditStore {
       // A half-edited tree is worse than either outcome: restore everything written, plus the file
       // whose write threw (it may be truncated). Each restore is independent.
       const revertFailed: string[] = [];
+      const revertCauses: Record<string, unknown> = {};
       for (const f of [...wrote, failing!]) {
         try {
           io.write(f, plan.find((s) => s.fileName === f)!.before);
-        } catch {
+        } catch (restoreCause) {
           revertFailed.push(f);
+          revertCauses[f] = restoreCause;
         }
       }
-      throw new PartialWriteError(wrote, failing!, cause, revertFailed);
+      throw new PartialWriteError(wrote, failing!, cause, revertFailed, revertCauses);
     }
 
     const sequence = ++this.#seq;
@@ -134,12 +175,19 @@ export class EditStore {
     return rec.sequence;
   }
 
-  /** Verify-all-then-write. The record is dropped only after every file was restored. */
+  /**
+   * Verify-all-then-write. The record is dropped only after every file was restored.
+   * A file already at its pre-edit content (left there by an earlier doubly-failed revert)
+   * is satisfied and skipped; a file matching neither post- nor pre-edit content is a conflict.
+   */
   #revert(rec: UndoRecord, io: EditIo): void {
     const conflicted: string[] = [];
+    const toWrite: UndoRecord['files'] = [];
     for (const f of rec.files) {
       try {
-        if (hashContent(io.read(f.fileName)) !== f.after) conflicted.push(f.fileName);
+        const h = hashContent(io.read(f.fileName));
+        if (h === f.after) toWrite.push(f);
+        else if (h !== hashContent(f.before)) conflicted.push(f.fileName);
       } catch {
         conflicted.push(f.fileName);
       }
@@ -148,26 +196,25 @@ export class EditStore {
 
     const after = this.#afterText.get(rec.sequence)!;
     const done: string[] = [];
-    for (const f of rec.files) {
+    for (const f of toWrite) {
       try {
         io.write(f.fileName, f.before);
         done.push(f.fileName);
       } catch (cause) {
         // Roll forward to the post-edit state (incl. the file that just failed; it may be truncated).
+        const causes: Record<string, unknown> = { [f.fileName]: cause };
+        const rolledForward: string[] = [];
         const stuck: string[] = [];
         for (const g of [...done, f.fileName]) {
           try {
             io.write(g, after.get(g)!);
-          } catch {
+            rolledForward.push(g);
+          } catch (rollCause) {
             stuck.push(g);
+            if (!(g in causes)) causes[g] = rollCause;
           }
         }
-        throw new Error(
-          `Revert failed at ${f.fileName}: ${String(cause)}. ` +
-            (stuck.length === 0
-              ? 'Files were restored to their post-edit content; the undo record is kept.'
-              : `Roll-forward also failed for: ${stuck.join(', ')} (may be left modified or truncated); the undo record is kept.`),
-        );
+        throw new RevertFailedError(f.fileName, rolledForward, stuck, causes);
       }
     }
     this.#undo.splice(this.#undo.indexOf(rec), 1);

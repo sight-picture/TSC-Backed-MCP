@@ -4,17 +4,22 @@ import {
   PartialWriteError,
   PreconditionDriftError,
   RevertConflictError,
+  RevertFailedError,
   type EditIo,
 } from '../src/host/edit-store.js';
 import { hashContent } from '../src/core/hash.js';
 import type { EditPreview } from '../src/core/types.js';
+import { FileWriter } from '../src/host/file-writer.js';
+
+// Type-level binding only: FileWriter must stay assignable to EditIo (no runtime writes).
+export const _io: EditIo = new FileWriter('/nonexistent-root');
 
 /**
  * failWrite: a file name (fails its forward write, i.e. content starting with Z) or a predicate (file, content).
  * A failing write truncates the file first, like a real half-completed write.
  */
 type FailWrite = string | ((f: string, c: string) => boolean);
-function memIo(files: Record<string, string>, failWrite?: FailWrite): EditIo {
+function memIo(files: Record<string, string>, failWrite?: FailWrite, truncate = true): EditIo {
   const fails = (f: string, c: string): boolean =>
     typeof failWrite === 'string' ? f === failWrite && c.startsWith('Z') : failWrite ? failWrite(f, c) : false;
   return {
@@ -25,7 +30,7 @@ function memIo(files: Record<string, string>, failWrite?: FailWrite): EditIo {
     },
     write: (f, c) => {
       if (fails(f, c)) {
-        files[f] = ''; // simulated truncation
+        if (truncate) files[f] = ''; // simulated truncation
         throw new Error('EPERM: simulated');
       }
       files[f] = c;
@@ -86,6 +91,7 @@ describe('EditStore commit + drift', () => {
     const e = caught(() => store.commit('e1', memIo(files)));
     expect(e).toBeInstanceOf(PreconditionDriftError);
     expect((e as PreconditionDriftError).drifted).toEqual(['b.ts']);
+    expect((e as PreconditionDriftError).unreadable).toEqual([]);
     expect(files).toEqual({ 'a.ts': 'abc', 'b.ts': 'CHANGED BY A PEER' }); // nothing written
   });
 
@@ -106,6 +112,7 @@ describe('EditStore commit + drift', () => {
     const e = caught(() => store.commit('e1', memIo(files)));
     expect(e).toBeInstanceOf(PreconditionDriftError);
     expect((e as PreconditionDriftError).drifted).toEqual(['b.ts']);
+    expect((e as PreconditionDriftError).unreadable).toEqual(['b.ts']);
     expect(files['a.ts']).toBe('abc');
     expect(() => store.commit('e1', memIo(files))).toThrowError(/unknown editId/);
   });
@@ -174,6 +181,8 @@ describe('EditStore partial-write revert', () => {
     expect((e as PartialWriteError).failedAt).toBe('c.ts');
     expect((e as PartialWriteError).wrote).toEqual(['a.ts', 'b.ts']);
     expect((e as PartialWriteError).revertFailed).toEqual([]);
+    expect((e as PartialWriteError).revertCauses).toEqual({});
+    expect((e as PartialWriteError).message).toMatch(/restored 3 of 3/);
     expect(files).toEqual({ 'a.ts': 'abc', 'b.ts': 'abc', 'c.ts': 'abc' });
     // no undo record is left behind for a failed apply
     expect(() => store.revertLast(memIo(files))).toThrowError(/nothing to revert/i);
@@ -208,6 +217,8 @@ describe('EditStore partial-write revert', () => {
     const e = caught(() => store.commit('e1', io)) as PartialWriteError;
     expect(e).toBeInstanceOf(PartialWriteError);
     expect(e.revertFailed).toEqual(['a.ts']);
+    expect(Object.keys(e.revertCauses)).toEqual(['a.ts']);
+    expect((e.revertCauses['a.ts'] as Error).message).toMatch(/EPERM/);
     expect(e.message).toMatch(/could not be restored/i);
     expect(e.message).toMatch(/a\.ts/);
     expect(files['b.ts']).toBe('abc'); // a later revert was still attempted
@@ -231,6 +242,19 @@ describe('EditStore partial-write revert', () => {
     expect(() => store.commit('e1', memIo(files))).toThrowError(/out of range/);
     expect(files).toEqual({ 'a.ts': 'abc', 'b.ts': 'abc' });
     expect(() => store.commit('e1', memIo(files))).toThrowError(/unknown editId/);
+    expect(() => store.revertLast(memIo(files))).toThrowError(/nothing to revert/i);
+  });
+
+  it('stage clones the preview: mutating the caller object afterwards changes nothing', () => {
+    const files = { 'a.ts': 'abc' };
+    const p = preview(files);
+    const store = new EditStore();
+    store.stage(p);
+    p.fileChanges[0]!.textChanges[0]!.newText = 'EVIL';
+    p.fileChanges.push({ fileName: 'other.ts', textChanges: [] });
+    p.preconditions['a.ts'] = 'forged';
+    store.commit('e1', memIo(files));
+    expect(files).toEqual({ 'a.ts': 'Zbc' });
   });
 });
 
@@ -326,17 +350,53 @@ describe('EditStore undo', () => {
     expect((e as RevertConflictError).conflicted).toEqual(['a.ts']);
   });
 
-  it('a failing revert write rolls reverted files forward and keeps the record', () => {
+  it('a failing revert write rolls reverted files forward, keeps the record, and reports structurally', () => {
     const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
     const store = new EditStore();
     store.stage(preview(files));
     store.commit('e1', memIo(files));
-    // revert of b.ts (content 'abc') fails after a.ts was already reverted
     const bad = memIo(files, (f, c) => f === 'b.ts' && c === 'abc');
-    expect(() => store.revertLast(bad)).toThrowError(/revert failed/i);
-    expect(files).toEqual({ 'a.ts': 'Zbc', 'b.ts': 'Zbc' }); // back to post-edit, not half-reverted / truncated
-    // record kept: a healthy retry succeeds
+    const e = caught(() => store.revertLast(bad)) as RevertFailedError;
+    expect(e).toBeInstanceOf(RevertFailedError);
+    expect(e.failedAt).toBe('b.ts');
+    expect(e.rolledForward).toEqual(['a.ts', 'b.ts']);
+    expect(e.stuck).toEqual([]);
+    expect(Object.keys(e.causes)).toEqual(['b.ts']);
+    expect((e.causes['b.ts'] as Error).message).toMatch(/EPERM/);
+    expect(files).toEqual({ 'a.ts': 'Zbc', 'b.ts': 'Zbc' });
     store.revertLast(memIo(files));
     expect(files).toEqual({ 'a.ts': 'abc', 'b.ts': 'abc' });
+  });
+
+  it('double failure stays recoverable: file already at before is satisfied on retry', () => {
+    const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
+    const store = new EditStore();
+    store.stage(preview(files));
+    store.commit('e1', memIo(files));
+    let locked = true;
+    // revert of b.ts fails, and the roll-forward of a.ts (content 'Zbc') fails too
+    const io = memIo(files, (f, c) => locked && ((f === 'b.ts' && c === 'abc') || (f === 'a.ts' && c === 'Zbc')), false);
+    const e = caught(() => store.revertLast(io)) as RevertFailedError;
+    expect(e).toBeInstanceOf(RevertFailedError);
+    expect(e.failedAt).toBe('b.ts');
+    expect(e.stuck).toEqual(['a.ts']);
+    expect(e.rolledForward).toEqual(['b.ts']);
+    expect(Object.keys(e.causes).sort()).toEqual(['a.ts', 'b.ts']);
+    expect(files['a.ts']).toBe('abc'); // stuck at before
+    locked = false;
+    expect(() => store.revertLast(io)).not.toThrow();
+    expect(files).toEqual({ 'a.ts': 'abc', 'b.ts': 'abc' });
+  });
+
+  it('a file at neither after nor before content is still a conflict', () => {
+    const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
+    const store = new EditStore();
+    store.stage(preview(files));
+    store.commit('e1', memIo(files));
+    files['a.ts'] = 'THIRD CONTENT';
+    const e = caught(() => store.revertLast(memIo(files)));
+    expect(e).toBeInstanceOf(RevertConflictError);
+    expect((e as RevertConflictError).conflicted).toEqual(['a.ts']);
+    expect(files).toEqual({ 'a.ts': 'THIRD CONTENT', 'b.ts': 'Zbc' });
   });
 });
