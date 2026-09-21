@@ -1,0 +1,22 @@
+// Names below are taken from the INSTALLED typescript.d.ts, never from LSP or
+// Jedi vocabulary. `getRenameInfo` is the real member; `prepareRename` is an
+// LSP name and does not exist on ts.LanguageService in 5.6-6.0.
+export const TS_API_MEMBERS = [
+  'getProgram',
+  'getRenameInfo',
+  'findRenameLocations',
+  'getDefinitionAtPosition',
+  'getTypeDefinitionAtPosition',
+  'getReferencesAtPosition',
+  'getNavigationTree',
+  'getSemanticDiagnostics',
+  'getSyntacticDiagnostics',
+  'organizeImports',
+  'getCodeFixesAtPosition',
+  'getApplicableRefactors',
+  'getEditsForRefactor',
+  'getEditsForFileRename',
+  'getFormattingEditsForDocument',
+] as const;
+
+export type TsApiMember = (typeof TS_API_MEMBERS)[number];
