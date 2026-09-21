@@ -23,7 +23,9 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
 ];
 
 // TS_MCP_READONLY=1 hides mutating tools entirely, so a read-only session cannot even see one
-// (the guarantee a separate read-only server profile would have given). Read at CALL time.
+// (the guarantee a separate read-only server profile would have given). listTools() reads the env
+// var on every call, but createServer() calls it ONCE at startup to register tools: the variable
+// therefore takes effect when the server starts, not mid-session.
 export function listTools(): readonly ToolDescriptor[] {
   return process.env.TS_MCP_READONLY === '1' ? SPINE_TOOLS.filter((t) => t.readOnly) : SPINE_TOOLS;
 }

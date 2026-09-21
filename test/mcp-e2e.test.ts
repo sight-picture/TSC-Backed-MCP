@@ -155,7 +155,8 @@ describe('MCP server over stdio', () => {
     expect((await call(client, 'server_info')).isError).toBe(false); // still alive
   });
 
-  it('a hard worker crash is contained: the server keeps answering and the workspace can be reloaded', async () => {
+  // The worker pids are found through a PowerShell CIM query, so this only runs on Windows.
+  it.skipIf(process.platform !== 'win32')('a hard worker crash is contained: the server keeps answering and the workspace can be reloaded', async () => {
     client = await connect();
     const tsconfig = join(root, 'tsconfig.json');
     const file = join(root, 'src/index.ts');
@@ -164,7 +165,14 @@ describe('MCP server over stdio', () => {
     const pids = await workerPids(serverPids.get(client)!);
     expect(pids.length).toBeGreaterThan(0);
     for (const pid of pids) process.kill(pid);
-    await new Promise((r) => setTimeout(r, 800));
+    // Wait for the server to notice the exit (no fixed sleep): poll until the workspace reports not running.
+    const deadline = Date.now() + 10_000;
+    for (;;) {
+      const listed = (await call(client, 'workspace_list')).json.workspaces as { running: boolean }[];
+      if (listed.length === 1 && listed[0]!.running === false) break;
+      if (Date.now() > deadline) throw new Error(`worker still reported running 10 s after being killed: ${JSON.stringify(listed)}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
     const dead = await call(client, 'document_symbols', { file });
     expect(dead.isError).toBe(true);
     expect(dead.text).toMatch(/workspace_load/);
@@ -192,12 +200,17 @@ describe('MCP server over stdio', () => {
       newName: 'salute',
     });
     expect(p.isError, p.text).toBe(false); // previewing is allowed in read-only mode
+    // The tool is not registered at all, so the SDK answers "tool not found" (as a rejection or an
+    // error result depending on its version). The refusal path INSIDE apply (a tool that is
+    // registered but the env var is set) is pinned by test/rename.test.ts and test/runtime.test.ts.
     const apply = await call(client, 'rename_apply', { workspaceId: 'ws_1', editId: p.json.editId }).catch((e: unknown) => ({
       isError: true,
       text: String(e),
       json: undefined,
     }));
     expect(apply.isError).toBe(true);
+    expect(apply.text).toMatch(/rename_apply/);
+    expect(apply.text).toMatch(/not found/i);
     expect(readFileSync(file, 'utf8')).toContain('greet(');
     expect(readFileSync(file, 'utf8')).not.toContain('salute');
   });

@@ -69,7 +69,7 @@ describe('tool registration', () => {
     expect(names).toContain('find_references');
   });
 
-  it('read-only mode is read at call time, not import time', () => {
+  it('listTools() reads TS_MCP_READONLY on every call, not at import time (createServer registers once, at startup)', () => {
     const before = listTools().length;
     process.env.TS_MCP_READONLY = '1';
     expect(listTools().length).toBeLessThan(before);
