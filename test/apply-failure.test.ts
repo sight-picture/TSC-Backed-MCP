@@ -25,7 +25,7 @@ beforeEach(() => {
     supervisor: {
       request: async (_id: string, req: Record<string, unknown>) => {
         requests.push(req);
-        return {} as never;
+        return (req.kind === 'diagnostics' ? { diagnostics: [] } : {}) as never;
       },
     },
     store: new EditStore('ws_1'),
@@ -60,7 +60,11 @@ describe('apply with a genuinely failing write (real FileWriter)', () => {
     const r = await commitEdit(deps, 'e1');
     expect(r.files).toEqual(['a.ts', 'b.ts', 'c.ts'].map(f));
     for (const n of ['a.ts', 'b.ts', 'c.ts']) expect(readFileSync(join(root, n), 'utf8')).toBe(`export const ${n[0]} = 2;\r\n`);
-    expect(requests).toEqual([{ kind: 'invalidate', fileNames: r.files }]);
+    expect(requests).toEqual([
+      { kind: 'invalidate', fileNames: r.files },
+      { kind: 'diagnostics', fileNames: r.files }, // after-diagnostics for diagnosticsDelta, asked only AFTER the invalidate
+    ]);
+    expect(r.diagnosticsDelta).toEqual({ added: [], removed: [] });
   });
 
   it('a read-only third file fails the apply as a whole: reported failure, every file restored byte-for-byte, worker invalidated', async () => {

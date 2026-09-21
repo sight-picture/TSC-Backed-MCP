@@ -3,6 +3,7 @@ import { createTwoFilesPatch } from 'diff';
 import { applyChanges } from '../core/splice.js';
 import { hashContent } from '../core/hash.js';
 import { normalizePath } from '../core/paths.js';
+import { collectDiagnostics } from './diagnostics.js';
 import type { EditPreview, FileChange, TextChange } from '../core/types.js';
 
 type Ls = any;
@@ -97,14 +98,7 @@ export function buildRenamePreview(
     diff += createTwoFilesPatch(fc.fileName, fc.fileName, before, applyChanges(before, fc.textChanges));
   }
 
-  const diagnosticsBefore = fileChanges.flatMap((fc) =>
-    (ls.getSemanticDiagnostics(fc.fileName) ?? []).map((d: any) => ({
-      file: normalizePath(d.file?.fileName ?? fc.fileName),
-      code: d.code,
-      message: ts.flattenDiagnosticMessageText(d.messageText, '\n'),
-      start: d.start,
-    })),
-  );
+  const diagnosticsBefore = collectDiagnostics(ls, ts, fileChanges.map((fc) => fc.fileName));
 
   return {
     editId: randomUUID(),

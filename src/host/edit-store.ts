@@ -1,7 +1,7 @@
 import { applyChanges } from '../core/splice.js';
 import { hashContent } from '../core/hash.js';
 import { PathEscapeError } from '../core/paths.js';
-import type { EditPreview, UndoRecord } from '../core/types.js';
+import type { Diagnostic, EditPreview, UndoRecord } from '../core/types.js';
 
 export type EditIo = { read(f: string): string; write(f: string, c: string): void };
 
@@ -120,7 +120,8 @@ export class EditStore {
     this.#staged.set(p.editId, structuredClone(p));
   }
 
-  commit(editId: string, io: EditIo): { sequence: number; files: string[] } {
+  /** `diagnosticsBefore` is the staged preview's, returned here because the editId is consumed by the commit. */
+  commit(editId: string, io: EditIo): { sequence: number; files: string[]; diagnosticsBefore: Diagnostic[] } {
     const p = this.#staged.get(editId);
     if (!p) throw new Error(`unknown editId: ${editId}`);
     // Every outcome below consumes the editId: a preview that no longer describes reality must not be retried.
@@ -191,7 +192,7 @@ export class EditStore {
       sequence,
       files: plan.map((s) => ({ fileName: s.fileName, before: s.before, after: s.next })),
     });
-    return { sequence, files: wrote };
+    return { sequence, files: wrote, diagnosticsBefore: p.diagnosticsBefore };
   }
 
   revertLast(io: EditIo): number {

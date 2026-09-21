@@ -9,6 +9,7 @@ const stub = (locations: unknown[] | undefined, canRename = true) => ({
   getRenameInfo: () => ({ canRename, localizedErrorMessage: 'nope' }),
   findRenameLocations: () => locations,
   getSemanticDiagnostics: () => [],
+  getSyntacticDiagnostics: () => [],
 });
 const preview = (ls: unknown, name = 'b') => buildRenamePreview(ls, ts, 'ws_1', 'C:/r/a.ts', 4, name, () => SRC);
 const loc = (start: number, extra: object = {}) => ({ fileName: 'C:\\r\\a.ts', textSpan: { start, length: 1 }, ...extra });

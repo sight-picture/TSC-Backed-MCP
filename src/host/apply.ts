@@ -1,5 +1,7 @@
 import { ReadOnlyViolationError } from '../core/read-only.js';
-import type { EditPreview, UndoRecord } from '../core/types.js';
+import { diagnosticsDelta } from '../core/diagnostics-delta.js';
+import { pathKey } from '../core/paths.js';
+import type { Diagnostic, EditPreview, UndoRecord } from '../core/types.js';
 import { PartialWriteError, RevertFailedError, type EditIo, type EditStore } from './edit-store.js';
 import type { Supervisor } from './supervisor.js';
 
@@ -15,7 +17,11 @@ export type ApplyDeps = {
   io: EditIo & { isReadOnly(): boolean };
 };
 
-export type ApplyResult = { sequence: number; files: string[]; warnings: string[] };
+export type DiagnosticsDelta = { added: Diagnostic[]; removed: Diagnostic[] };
+
+// `diagnosticsDelta` is set by rename_apply only (against the preview's diagnosticsBefore); it is
+// null when the after-diagnostics could not be obtained (a warning says why) and absent on reverts.
+export type ApplyResult = { sequence: number; files: string[]; warnings: string[]; diagnosticsDelta?: DiagnosticsDelta | null };
 
 async function invalidate(deps: ApplyDeps, files: string[]): Promise<string[]> {
   if (files.length === 0) return [];
@@ -38,12 +44,43 @@ export function stagePreview(deps: ApplyDeps, preview: EditPreview): EditPreview
   return preview;
 }
 
+// The "after" half of diagnosticsDelta, asked of the worker for the files just written. Never throws:
+// the disk change already happened, so a failure here is a warning plus a null delta.
+async function deltaAgainst(
+  deps: ApplyDeps,
+  files: string[],
+  before: Diagnostic[],
+): Promise<{ delta: DiagnosticsDelta | null; warnings: string[] }> {
+  try {
+    const r = await deps.supervisor.request<{ diagnostics: Diagnostic[]; unchecked?: string[] }>(deps.workspaceId, {
+      kind: 'diagnostics',
+      fileNames: files,
+    });
+    // A file no project owns was not re-checked: leave its "before" out too, or its old
+    // diagnostics would all read as removed.
+    const skip = new Set((r.unchecked ?? []).map(pathKey));
+    const comparable = before.filter((d) => !skip.has(pathKey(d.file)));
+    const warnings =
+      skip.size > 0 ? [`diagnosticsDelta excludes files no loaded project owns: ${[...(r.unchecked ?? [])].join(', ')}`] : [];
+    return { delta: diagnosticsDelta(comparable, r.diagnostics), warnings };
+  } catch (e) {
+    return {
+      delta: null,
+      warnings: [`could not compute diagnosticsDelta (diagnostics query failed): ${e instanceof Error ? e.message : String(e)}`],
+    };
+  }
+}
+
 export async function commitEdit(deps: ApplyDeps, editId: string): Promise<ApplyResult> {
   // Refuse BEFORE the store touches anything: the editId stays staged and no file is read or written.
   refuseIfReadOnly(deps, `edit ${editId}`);
   try {
-    const r = deps.store.commit(editId, deps.io);
-    return { ...r, warnings: await invalidate(deps, r.files) };
+    const { diagnosticsBefore, ...r } = deps.store.commit(editId, deps.io);
+    const warnings = await invalidate(deps, r.files); // the worker must see the new text BEFORE it is asked about it
+    // A worker that could not be told about the write may serve pre-edit text: no delta beats a wrong one.
+    if (warnings.length > 0) return { ...r, warnings, diagnosticsDelta: null };
+    const { delta, warnings: deltaWarnings } = await deltaAgainst(deps, r.files, diagnosticsBefore);
+    return { ...r, warnings: [...warnings, ...deltaWarnings], diagnosticsDelta: delta };
   } catch (e) {
     // A partial write touched files (then restored them): the worker must not keep pre-restore versions.
     if (e instanceof PartialWriteError) await invalidate(deps, [...e.wrote, e.failedAt]);

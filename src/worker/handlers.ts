@@ -4,6 +4,8 @@ import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { NoOwnerError, resolveOwner } from '../core/ownership.js';
 import { buildRenamePreview } from '../compiler/edits.js';
 import { capList } from '../core/caps.js';
+import { collectDiagnostics } from '../compiler/diagnostics.js';
+import type { Diagnostic } from '../core/types.js';
 import { normalizePath } from '../core/paths.js';
 
 export type WorkerState = {
@@ -99,6 +101,29 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
       return {
         projects: projects(state).map((p) => ({ path: p.node.path, fileCount: p.node.fileNames.length })),
       };
+    case 'diagnostics': {
+      // Diagnostics of files an apply just wrote (the "after" half of diagnosticsDelta). Each file is
+      // answered by the project that owns it; a file no project owns is reported as `unchecked`
+      // rather than silently treated as clean.
+      const files = req.fileNames;
+      if (!Array.isArray(files)) throw new Error('diagnostics requires fileNames: string[]');
+      const diagnostics: Diagnostic[] = [];
+      const unchecked: string[] = [];
+      for (const f of files.map((x) => normalizePath(String(x)))) {
+        let owner: ProjectHost;
+        try {
+          owner = ownerOf(state, f);
+        } catch (e) {
+          if (e instanceof NoOwnerError) {
+            unchecked.push(f);
+            continue;
+          }
+          throw e;
+        }
+        diagnostics.push(...collectDiagnostics(owner.getLanguageService(), state.ts, [f]));
+      }
+      return { diagnostics, unchecked };
+    }
     case 'documentSymbols': {
       const file = normalizePath(String(req.file));
       const tree = ownerOf(state, file).getLanguageService().getNavigationTree(file);
