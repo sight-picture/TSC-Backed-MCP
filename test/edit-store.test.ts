@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EditStore,
+  MAX_STAGED_PREVIEWS,
   PartialWriteError,
   PreconditionDriftError,
   RevertConflictError,
@@ -513,5 +514,33 @@ describe('EditStore undo', () => {
     expect(e).toBeInstanceOf(RevertConflictError);
     expect((e as RevertConflictError).conflicted).toEqual(['a.ts']);
     expect(files).toEqual({ 'a.ts': 'THIRD CONTENT', 'b.ts': 'Zbc' });
+  });
+});
+
+describe('EditStore staged-preview bound (I6)', () => {
+  it('the 26th staged preview evicts the oldest; its editId is then unknown, the others still commit', () => {
+    const files = { 'a.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    expect(MAX_STAGED_PREVIEWS).toBe(25);
+    for (let i = 0; i < MAX_STAGED_PREVIEWS + 1; i++) store.stage(preview(files, `e${i}`));
+    expect(() => store.commit('e0', memIo(files))).toThrowError(/unknown editId: e0/);
+    // the second-oldest survived and still applies
+    expect(store.commit('e1', memIo(files)).files).toEqual(['a.ts']);
+    expect(files['a.ts']).toBe('Zbc');
+  });
+
+  it('exactly 25 previews evict nothing', () => {
+    const files = { 'a.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    for (let i = 0; i < MAX_STAGED_PREVIEWS; i++) store.stage(preview(files, `e${i}`));
+    expect(store.commit('e0', memIo(files)).files).toEqual(['a.ts']);
+  });
+
+  it('re-staging an existing editId refreshes it without evicting another', () => {
+    const files = { 'a.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    for (let i = 0; i < MAX_STAGED_PREVIEWS; i++) store.stage(preview(files, `e${i}`));
+    store.stage(preview(files, 'e0')); // same id again: still 25 distinct previews
+    expect(store.commit('e1', memIo(files)).files).toEqual(['a.ts']);
   });
 });

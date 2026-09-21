@@ -76,6 +76,9 @@ export class RevertFailedError extends Error {
   }
 }
 
+/** Staged-but-never-applied previews kept per store; the oldest is evicted first. (Undo history is NOT bounded here.) */
+export const MAX_STAGED_PREVIEWS = 25;
+
 export class EditStore {
   #staged = new Map<string, EditPreview>();
   #undo: UndoRecord[];
@@ -117,7 +120,10 @@ export class EditStore {
       }
     }
     // Clone after validation so later mutation of the caller's object cannot alter what commit applies.
+    this.#staged.delete(p.editId); // re-staging refreshes recency instead of counting twice
     this.#staged.set(p.editId, structuredClone(p));
+    // rename_preview is read-only-callable, so abandoned previews would otherwise pile up: keep the newest.
+    while (this.#staged.size > MAX_STAGED_PREVIEWS) this.#staged.delete(this.#staged.keys().next().value!);
   }
 
   /** `diagnosticsBefore` is the staged preview's, returned here because the editId is consumed by the commit. */
