@@ -70,6 +70,24 @@ These spec items belong to the catalog-widening plan that follows this one. List
 
 ---
 
+## Amendments (2026-09-21, after whole-branch review of Tasks 2-12) — BINDING for Tasks 13-20
+
+These override any conflicting snippet below. Snippets in Tasks 5, 7, 10, 11 describe the *originally planned* shape; the code on the branch is authoritative for those.
+
+| # | Applies to | Amendment |
+|---|---|---|
+| A1 | T14, T16 | **One text source.** `FileWriter.read` returns BOM-stripped text (= `ts.sys.readFile`); `FileWriter.write` re-attaches a BOM iff the on-disk file has one. The snapshot host's `getScriptSnapshot`, the T16 precondition hash, and the splice source MUST all read via the same BOM-stripped text (`FileWriter.read`-equivalent / `ts.sys.readFile`). Never hash raw `readFileSync` bytes. Add a BOM+CRLF fixture file to the rename integration test. |
+| A2 | T13, T16 | **`ScriptVersions.bump` needs a seam.** `ScriptVersions` lives in the worker; apply runs in the host. Add a worker request kind `invalidate { workspaceId, fileNames }` to T13's `WorkerRequest` union and its handler (calls `bump` per file); every `*_apply` / `revert_*` sends it for the files it wrote BEFORE any post-apply diagnostics run. Test: a same-size, same-mtime write via FileWriter followed by apply-then-diagnostics sees the new text. |
+| A3 | T16, T20 | **`EditStore` is per-workspace:** `new EditStore(workspaceId)`; `stage` refuses a preview whose `workspaceId` differs. The supervisor/registry holds one store per workspace (created with it, dropped on remove). Snippets calling `new EditStore()` become `new EditStore('ws_1')` matching the preview's `workspaceId`. |
+| A4 | T13, T16 | **Two different "roots".** `WorkspaceEntry.configPath` = tsconfig.json path; `WorkspaceEntry.rootDir` = its directory. `new FileWriter(...)` and `assertWithinRoot` take `rootDir`, never `configPath`. |
+| A5 | T13 | Undo records (`UndoRecord.files[].{before,after}` are text) must be JSON-serialisable. Persistence to the session scratchpad (design l.254) is built by NO spine task — tracked as a backlog row; do not assume it exists. |
+| A6 | T14, T15 | From the ledger: `ConfigNode` gains `options?: unknown`; `readConfigWith` populates `fileNames` from `ts.parseJsonConfigFileContent().fileNames`, never `program.getSourceFiles()`, plus an integration test that an import-only-reachable file is absent from `fileNames`; add an `@/*` -> `./src/*` paths alias to `test/fixtures/solution/` with a test resolving an aliased import. |
+| A7 | T18 | Add a case asserting a 7.x-shaped module is refused by the version ceiling; replace `test/resolve-typescript.test.ts`'s hardcoded `C:/Code-Repo/IT-Chat-Bot/src/web`, exact `5.6.3` and `C:/Windows/Temp` with the matrix trees. |
+| A8 | T17, T20 | Structural tests: only `*_apply` / `revert_*` import `FileWriter`; `TS_MCP_READONLY=1` removes non-read-only tools from `tools/list`. `package.json` `main` (`dist/host/cli.js`) needs `src/host/cli.ts` (T20); the `matrix:install` script is created by T18. Nothing yet executes emitted `dist/` (server compiled by the TS 7 native `tsc`): T13 must run the built worker end-to-end early. |
+| A9 | every dispatch/inline task | For each test, ask whether it would fail if the code were wrong in the specific way the test claims to guard. `npm run typecheck` covers `test/`. |
+
+---
+
 ### Task 1: Repo scaffold + MCP host answering `server_info`
 
 **Files:**
