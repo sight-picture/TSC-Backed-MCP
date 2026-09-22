@@ -48,7 +48,7 @@ type RenameLocation = {
   suffixText?: string;
 };
 
-export function buildRenamePreview(
+export async function buildRenamePreview(
   ls: Ls,
   ts: any,
   workspaceId: string,
@@ -61,8 +61,10 @@ export function buildRenamePreview(
   // Diagnostics of the given files, each answered by the project that OWNS it (the after-side of
   // diagnosticsDelta is computed that way on apply; asking only the request project would compare
   // different compiler options and report errors the rename never touched).
-  diagnosticsOf: (fileNames: string[]) => Diagnostic[],
-): EditPreview {
+  // Async so the caller (worker/handlers.ts) can yield to the event loop between files, keeping a
+  // large preview's diagnostics pass from starving other queued requests to the same worker.
+  diagnosticsOf: (fileNames: string[]) => Promise<Diagnostic[]>,
+): Promise<EditPreview> {
   assertValidIdentifier(newName);
 
   // getRenameInfo FIRST: "not renameable" must be a clean answer, not an empty
@@ -111,7 +113,7 @@ export function buildRenamePreview(
     diff += createTwoFilesPatch(fc.fileName, fc.fileName, before, applyChanges(before, fc.textChanges));
   }
 
-  const diagnosticsBefore = diagnosticsOf(fileChanges.map((fc) => fc.fileName));
+  const diagnosticsBefore = await diagnosticsOf(fileChanges.map((fc) => fc.fileName));
 
   return {
     editId: randomUUID(),

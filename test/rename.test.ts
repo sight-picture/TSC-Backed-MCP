@@ -169,6 +169,73 @@ describe('rename', () => {
     expect(readFileSync(other, 'utf8')).toContain('salute');
   });
 
+  it(
+    'a cheap concurrent request resolves before a multi-file rename preview finishes its diagnostics pass ' +
+      '(proves the worker yields mid-pass instead of blocking the IPC handler to completion; resolution order, not wall-clock timing, is the assertion)',
+    async () => {
+      const other = join(root, 'src/other.ts');
+      writeFileSync(other, "import { greet } from './index';\nexport const s: string = greet('a');\n");
+      const order: string[] = [];
+      // Fire both requests back-to-back, in the same synchronous turn, before either can reply:
+      // the rename's diagnostics pass now touches 2 files (index.ts + other.ts), giving the
+      // per-file yield in diagnosticsByOwner two chances to let the queued 'ping' interleave.
+      const renamePromise = rename(idx(), 'greet', 'salute').then((p) => {
+        order.push('rename');
+        return p;
+      });
+      const pingPromise = rt.supervisor.request(W, { kind: 'ping' }).then((r) => {
+        order.push('ping');
+        return r;
+      });
+      await Promise.all([renamePromise, pingPromise]);
+      // Before the fix, `handle`/`diagnosticsByOwner` ran fully synchronously: a queued 'ping'
+      // could not even be dispatched until the rename's IPC handler returned, so 'rename' would
+      // always resolve first. The yield makes 'ping' win the race deterministically.
+      expect(order).toEqual(['ping', 'rename']);
+    },
+  );
+
+  it(
+    'a reload landing mid-diagnostics-pass is honored for the file diagnosed after the yield, ' +
+      'not served from a project captured before the pass started (reentrancy regression for the mid-loop yield)',
+    async () => {
+      const middle = join(root, 'src/middle.ts');
+      const other = join(root, 'src/other.ts');
+      // `unused` is a genuinely local (non-exported) binding: invisible to TS6133 unless
+      // noUnusedLocals is on, so it is a clean probe for "which compilerOptions were in effect".
+      writeFileSync(middle, 'export const mid = 1;\n');
+      writeFileSync(other, 'export function f(): number {\n  const unused = 1;\n  return 2;\n}\n');
+      const files = [idx(), middle, other]; // 3 files -> 2 yields, widening 'reload's landing window
+
+      // Baseline: noUnusedLocals is not yet set, so other.ts reports nothing.
+      const before = (await rt.supervisor.request(W, { kind: 'diagnostics', fileNames: files })) as {
+        diagnostics: { file: string; code: number }[];
+      };
+      expect(before.diagnostics.filter((d) => d.file === normalizePath(other))).toEqual([]);
+
+      // Flip a compiler option that changes what counts as an error, then fire 'reload' in the same
+      // synchronous turn as a fresh diagnostics pass over the same files — mirrors the 'ping' race
+      // above, but proves effect (fresh project used for a later file), not just resolution order.
+      const tsconfigPath = join(root, 'tsconfig.json');
+      const cfg = JSON.parse(readFileSync(tsconfigPath, 'utf8'));
+      cfg.compilerOptions.noUnusedLocals = true;
+      writeFileSync(tsconfigPath, JSON.stringify(cfg));
+
+      const diagnosticsPromise = rt.supervisor.request(W, { kind: 'diagnostics', fileNames: files }) as Promise<{
+        diagnostics: { file: string; code: number }[];
+      }>;
+      const reloadPromise = rt.supervisor.request(W, { kind: 'reload' });
+      const [after] = await Promise.all([diagnosticsPromise, reloadPromise]);
+
+      // other.ts is diagnosed last, after 2 yields: if the loop had kept resolving owners against
+      // a project snapshot captured before 'reload' landed (the stale-read this test guards
+      // against), noUnusedLocals would still read false for this pass and TS6133 would never
+      // appear. Seeing it here proves a later iteration rebuilt against the reloaded project, not
+      // a project reference held from before the loop started.
+      expect(after.diagnostics.some((d) => d.file === normalizePath(other) && d.code === 6133)).toBe(true);
+    },
+  );
+
   // Integer seconds are exactly representable, so a pinned mtime is reproducible bit-for-bit
   // (restoring a fractional mtimeMs from statSync is not).
   const PINNED_S = 1_700_000_000;

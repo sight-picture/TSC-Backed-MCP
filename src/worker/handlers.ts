@@ -98,7 +98,12 @@ function checkedPosition(state: WorkerState, file: string, raw: unknown): number
 // Each file is answered by the project that OWNS it; a file no project owns is reported as
 // `unchecked` rather than silently treated as clean. Used for BOTH halves of diagnosticsDelta so
 // before and after are computed under the same compiler options.
-function diagnosticsByOwner(state: WorkerState, files: string[]): { diagnostics: Diagnostic[]; unchecked: string[] } {
+// Yields to the event loop after each file (a large preview's diagnostics pass otherwise runs to
+// completion synchronously, starving every other request queued to this workspace's worker).
+async function diagnosticsByOwner(
+  state: WorkerState,
+  files: string[],
+): Promise<{ diagnostics: Diagnostic[]; unchecked: string[] }> {
   const diagnostics: Diagnostic[] = [];
   const unchecked: string[] = [];
   for (const f of files) {
@@ -113,11 +118,12 @@ function diagnosticsByOwner(state: WorkerState, files: string[]): { diagnostics:
       throw e;
     }
     diagnostics.push(...collectDiagnostics(owner.getLanguageService(), state.ts, [f]));
+    await new Promise<void>((r) => setImmediate(r));
   }
   return { diagnostics, unchecked };
 }
 
-export function handle(state: WorkerState, req: WorkerRequest): unknown {
+export async function handle(state: WorkerState, req: WorkerRequest): Promise<unknown> {
   switch (req.kind) {
     case 'ping':
       return { ok: true };
@@ -147,7 +153,7 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
       // Diagnostics of files an apply just wrote (the "after" half of diagnosticsDelta).
       const files = req.fileNames;
       if (!Array.isArray(files)) throw new Error('diagnostics requires fileNames: string[]');
-      return diagnosticsByOwner(state, files.map((x) => normalizePath(String(x))));
+      return await diagnosticsByOwner(state, files.map((x) => normalizePath(String(x))));
     }
     case 'documentSymbols': {
       const file = normalizePath(String(req.file));
@@ -204,7 +210,7 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
       const all = refreshProjects(state);
       const owner = resolveIn(all, file);
       const seeing = projectsSeeing(all, file);
-      return buildRenamePreview(
+      return await buildRenamePreview(
         mergedRenameLs(owner, seeing),
         state.ts,
         state.workspaceId,
@@ -212,7 +218,7 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
         position,
         req.newName as string,
         (p) => ts.sys.readFile(p) ?? '',
-        (files) => diagnosticsByOwner(state, files).diagnostics,
+        async (files) => (await diagnosticsByOwner(state, files)).diagnostics,
       );
     }
     case 'boom':
