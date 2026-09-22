@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-22T12:47:32Z
+**updated_at:** 2026-09-22T13:12:34Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -57,9 +57,6 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `read-path-containment` | Medium | — | **Contain the read tools to the workspace root** — reads answer for files outside rootDir (tsconfig files/include can point anywhere) while writes fail closed. [type: defect] [source: inline-phase-review-20260921] | M | items/read-path-containment.md |
-| `undo-history-bounds` | Medium | — | **Bound undo history and stop cloning it to peek** — every apply keeps before+after text of all its files for the whole session, and revert clones the entire stack (snapshotUndo) just to read one record. [type: defect] [source: inline-phase-review-20260921] | M | items/undo-history-bounds.md |
-| `diagnostics-worker-blocking` | Medium | — | **Stop diagnostics collection blocking the worker** — rename_preview runs semantic diagnostics over every affected file synchronously (4 s / 107 files on TradeWise) and the message loop is sync. [type: defect] [source: inline-phase-review-20260921] | M | items/diagnostics-worker-blocking.md |
 | `apply-with-verify` | Medium | — | **Add apply_with_verify** — apply, compute the diagnostics delta, and auto-revert when a new error appears (spec l.253). The delta itself now ships on every apply. [type: enhancement] [source: inline-phase-review-20260921] | M | items/apply-with-verify.md |
 | `load-cleanup-on-projects-failure` | Medium | — | **Unregister a workspace whose first project listing fails** — Runtime.load sends the projects request outside the try that removes a new workspace on failure, so a broken child tsconfig leaves it registered with a live worker. [type: defect] [source: inline-fix-rereview-20260921] | S | items/load-cleanup-on-projects-failure.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
@@ -68,7 +65,6 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `readonly-env-strictness` | Low | — | **Fail closed on TS_MCP_READONLY values** — today only the exact string 1 enables read-only; true/yes/TRUE silently leave writing enabled. [type: defect] [source: whole-branch-review-20260921] | M | items/readonly-env-strictness.md |
 | `paths-normalize-edge-cases` | Low | — | **Fix normalizePath edge cases** — UNC roots lose a leading slash, C:/../x becomes a relative path, add(C:/tsconfig.json) yields rootDir C:. [type: defect] [source: whole-branch-review-20260921] | M | items/paths-normalize-edge-cases.md |
 | `splice-numeric-validation` | Low | — | **Validate finite integer spans in applyChanges** — NaN/Infinity/fractional start or length pass the bounds check and corrupt the sort. [type: defect] [source: whole-branch-review-20260921] | S | items/splice-numeric-validation.md |
 | `diagnostics-delta-duplicate-start` | Low | — | **Report the right instance for duplicated diagnostics** — diagnosticsDelta reports an arbitrary occurrence (its start) when the same diagnostic occurs several times. [type: defect] [source: whole-branch-review-20260921] | S | items/diagnostics-delta-duplicate-start.md |
