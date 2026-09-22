@@ -1,4 +1,5 @@
-import { closeSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { assertWithinRoot } from '../core/paths.js';
 import { ReadOnlyViolationError } from '../core/read-only.js';
 import { BOM, stripBom } from '../core/source-text.js';
@@ -51,7 +52,23 @@ export class FileWriter {
     const safe = assertWithinRoot(fileName, this.root);
     if (this.isReadOnly()) throw new ReadOnlyViolationError(safe);
     const hadBom = this.#bomSeen.get(safe) ?? diskHasBom(safe);
-    writeFileSync(safe, hadBom ? BOM + content : content, 'utf8');
+    // Write to a temp file in the same directory (so the rename below is a
+    // same-filesystem, atomic replace) and only then swap it in. The target
+    // is never opened for writing directly, so a failure mid-write can no
+    // longer truncate it — the temp file is discarded and the target is
+    // left byte-identical to what it was before this call.
+    const tmp = `${safe}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`;
+    try {
+      writeFileSync(tmp, hadBom ? BOM + content : content, 'utf8');
+      renameSync(tmp, safe);
+    } catch (err) {
+      try {
+        rmSync(tmp, { force: true });
+      } catch {
+        // best-effort cleanup; the original error is what matters.
+      }
+      throw err;
+    }
     this.#bomSeen.set(safe, hadBom);
   }
 }

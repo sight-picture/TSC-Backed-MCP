@@ -1,11 +1,31 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { FileWriter, ReadOnlyViolationError } from '../src/host/file-writer.js';
 import { PathEscapeError } from '../src/core/paths.js';
 import { EditStore } from '../src/host/edit-store.js';
 import { hashContent } from '../src/core/hash.js';
+
+// Lets one test make the temp-file write inside FileWriter#write() fail while
+// every other call to writeFileSync (including the test file's own setup)
+// behaves normally. vi.hoisted keeps this state reachable from the hoisted
+// vi.mock factory below without a temporal-dead-zone issue.
+const { tmpWriteState } = vi.hoisted(() => ({ tmpWriteState: { fail: false } }));
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...actual,
+    writeFileSync(...args: Parameters<typeof actual.writeFileSync>): void {
+      const [path] = args;
+      if (tmpWriteState.fail && typeof path === 'string' && path.includes('.tmp-')) {
+        throw new Error('simulated ENOSPC on temp-file write');
+      }
+      actual.writeFileSync(...args);
+    },
+  };
+});
 
 let root: string;
 let outsideDir: string;
@@ -98,6 +118,42 @@ describe('FileWriter', () => {
     // Should be writable again
     w.write(join(root, 'd.ts'), 'content');
     expect(readFileSync(join(root, 'd.ts'), 'utf8')).toBe('content');
+  });
+
+  it('a write whose temp-file write throws leaves the target byte-identical', () => {
+    const f = join(root, 'a.ts');
+    const before = readFileSync(f, 'utf8');
+    tmpWriteState.fail = true;
+    try {
+      expect(() => new FileWriter(root).write(f, 'CLOBBERED')).toThrowError(
+        /simulated ENOSPC/,
+      );
+    } finally {
+      tmpWriteState.fail = false;
+    }
+    // The target was never opened for writing, so it is untouched, and the
+    // failed temp file was cleaned up rather than left behind.
+    expect(readFileSync(f, 'utf8')).toBe(before);
+    expect(readdirSync(root).some((name) => name.includes('.tmp-'))).toBe(false);
+  });
+
+  it('a successful write still round-trips content exactly (atomic rename path)', () => {
+    const f = join(root, 'a.ts');
+    new FileWriter(root).write(f, 'export const a = 3;\n');
+    expect(readFileSync(f, 'utf8')).toBe('export const a = 3;\n');
+    // No leftover temp file after a successful rename.
+    expect(readdirSync(root).some((name) => name.includes('.tmp-'))).toBe(false);
+  });
+
+  it('read-only refuses before any temp file is created', () => {
+    process.env.TS_MCP_READONLY = '1';
+    const before = readdirSync(root);
+    try {
+      new FileWriter(root).write(join(root, 'a.ts'), 'CLOBBERED');
+    } catch {
+      /* expected */
+    }
+    expect(readdirSync(root)).toEqual(before);
   });
 });
 
