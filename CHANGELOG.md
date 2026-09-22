@@ -18,3 +18,7 @@
 ### Maintenance
 
 - docs: scaffold ai_docs/README, architecture, runtime, workflow and .ai-doc-audit.md; flag stale Task 5/7/10/11 plan snippets against the 2026-09-21 Amendments
+
+### Added
+
+- Added: `apply_with_verify` — applies a rename and automatically reverts it (reporting a no-op) if the change introduces a new diagnostic, instead of leaving a broken tree applied.
