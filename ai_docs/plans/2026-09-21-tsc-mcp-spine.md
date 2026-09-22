@@ -817,6 +817,8 @@ git commit -m "feat(core): file-to-project ownership routing"
   - `class AmbiguousWorkspaceError extends Error { readonly candidates: WorkspaceId[] }`
   - `type WorkspaceId = string`
 
+> **Amendment note (2026-09-22, doc-audit):** the snippets below describe the *originally planned* shape (Amendment A4 overrides them). Shipped `src/core/workspace-registry.ts:6` is `WorkspaceEntry = { id, configPath, rootDir }`, not `{ id, rootPath }` — `add()` takes a tsconfig **file** path (`configPath`) and derives `rootDir` via `posix.dirname`. `new FileWriter(...)`/`assertWithinRoot` take `rootDir`, never `configPath`. Code on the branch is authoritative; do not implement Step 3 from the snippet below.
+
 - [ ] **Step 1: Write the failing tests**
 
 `test/workspace-registry.test.ts`:
@@ -1079,6 +1081,8 @@ git commit -m "feat(core): workspace-root path containment validation"
   - `type TextChange = { span: { start: number; length: number }; newText: string }`
   - `applyChanges(source: string, changes: TextChange[]): string`
   - `class OverlappingChangeError extends Error`
+
+> **Amendment note (2026-09-22, doc-audit):** the Interfaces above still match shipped code, but Step 3's implementation snippet below describes the *originally planned* algorithm (a descending-order sweep that tolerates touching boundaries between real spans). Shipped `src/core/splice.ts` instead sorts ascending and sweeps a running `maxEnd` over real (length > 0) spans only, with explicit tie-breaking for zero-length insertions sharing a start — a stricter/different overlap rule than the snippet. Shipped `src/core/types.ts:6` also adds `after` to `UndoRecord.files[]` (Amendment A5's persistable undo), not just `before` as the Step 3 `types.ts` snippet shows. Code on the branch is authoritative; do not implement Step 3 from the snippet below.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1465,6 +1469,8 @@ git commit -m "feat(core): list caps with explicit truncation and true totals"
   - `class FileWriter { constructor(root: string); write(fileName, content): void; read(fileName): string; isReadOnly(): boolean }`
   - `class ReadOnlyViolationError extends Error`
 
+> **Amendment note (2026-09-22, doc-audit):** Step 3's implementation snippet below predates Amendment A1 and omits BOM preservation entirely. Shipped `src/host/file-writer.ts` tracks `#bomSeen` per `read()` (falling back to a `diskHasBom` probe), and `write()` re-attaches the UTF-8 BOM (via `../core/source-text.js` `BOM`/`stripBom`) iff the file had one — required so the T16 precondition hash and the splice source agree with the snapshot host's BOM-stripped text (A1). `ReadOnlyViolationError` is also imported from `../core/read-only.js` in shipped code, not defined locally in `file-writer.ts` as the snippet shows. Code on the branch is authoritative; do not implement Step 3 from the snippet below.
+
 - [ ] **Step 1: Write the failing tests**
 
 `test/file-writer.test.ts`:
@@ -1603,6 +1609,8 @@ git commit -m "feat(host): FileWriter chokepoint honouring TS_MCP_READONLY"
   - `class PreconditionDriftError extends Error { readonly drifted: string[] }`
   - `class PartialWriteError extends Error { readonly wrote: string[]; readonly failedAt: string }`
   - `type EditIo = { read(f: string): string; write(f: string, c: string): void }`
+
+> **Amendment note (2026-09-22, doc-audit):** the test snippet below instantiates `new EditStore()` with no arguments. Amendment A3 (table lists it against T16/T20, but it binds here too — `EditStore` is *created* in this task) requires a per-workspace store: shipped `src/host/edit-store.ts:91-96` is `constructor(readonly workspaceId: string, initialUndo: readonly UndoRecord[] = [])`, and `stage()` throws if the preview's `workspaceId` differs from the store's. `PreconditionDriftError` also gained an `unreadable: string[]` field beyond what this snippet's Interfaces/tests check, and `PartialWriteError`/`RevertFailedError` carry additional `revertFailed`/`revertCauses`/`stuck`/`causes` fields for the partial-restore-failure path. Code on the branch is authoritative; do not implement Step 3 from the snippet below.
 
 - [ ] **Step 1: Write the failing tests**
 
