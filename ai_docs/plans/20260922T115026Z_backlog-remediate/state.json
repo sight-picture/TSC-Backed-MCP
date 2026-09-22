@@ -4,7 +4,7 @@
   "backlogSnapshot": "2026-09-22T00:16:59Z",
   "addendaLoaded": false,
   "phase": "complete",
-  "cycleCount": 0,
+  "cycleCount": 1,
   "maxCycles": 2,
   "completed": false,
   "reviewStatus": "passed-with-warnings",
@@ -13,7 +13,7 @@
     {
       "id": "undo-persist-scratchpad",
       "order": 1,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "undo-persist-scratchpad"
       ],
@@ -27,7 +27,8 @@
       "testFilesAdded": 2,
       "testFiles": [
         "test/edit-store.test.ts",
-        "test/undo-store.test.ts"
+        "test/undo-store.test.ts",
+        "test/structural/guards.test.ts"
       ],
       "docFiles": [
         "AGENTS.md"
@@ -45,19 +46,19 @@
         "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/undo-persist-scratchpad",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/6",
+      "mergedAt": "2026-09-22T12:47:01Z",
       "notes": null,
-      "fileSetHash": "3100e2411e068e0dc53104cf22bbde00348cb868a0dcf834aaa7c108ab0f7615",
-      "stanzaHash": "692c5bf9c7afc14f245f777b68047a12388e6caaae63fb054f2b95ed9108a3de",
-      "reviewedStanzaHash": "692c5bf9c7afc14f245f777b68047a12388e6caaae63fb054f2b95ed9108a3de"
+      "fileSetHash": "5c263882352cf2fd3297c2e2a941c0486035b1fe65293edd12f8a3b020debff4",
+      "stanzaHash": "d7310120e763dabe6fab3c5ad8fd921eb036614b2ed728bd712da3f6fce642bf",
+      "reviewedStanzaHash": "d7310120e763dabe6fab3c5ad8fd921eb036614b2ed728bd712da3f6fce642bf"
     },
     {
       "id": "file-writer-atomic-writes",
       "order": 2,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "file-writer-atomic-writes"
       ],
@@ -83,19 +84,19 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/file-writer-atomic-writes",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/3",
+      "mergedAt": "2026-09-22T12:28:59Z",
       "notes": null,
       "fileSetHash": "d79d8c8743296ca1fa2502b78bf60272ddf78b845cb8dd3f3c2dbde831b3533e",
-      "stanzaHash": "38a9d1ba49845e23c611874ce31260eaffed76a31a51755d133ef1b32fa95986",
-      "reviewedStanzaHash": "38a9d1ba49845e23c611874ce31260eaffed76a31a51755d133ef1b32fa95986"
+      "stanzaHash": "d9c582734c1647efe866191541d2b2314998b1ee7f39ad27d54680da897cef5b",
+      "reviewedStanzaHash": "d9c582734c1647efe866191541d2b2314998b1ee7f39ad27d54680da897cef5b"
     },
     {
       "id": "cross-project-refs-rename",
       "order": 3,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "cross-project-refs-rename"
       ],
@@ -125,19 +126,19 @@
         "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/cross-project-refs-rename",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/4",
+      "mergedAt": "2026-09-22T12:31:43Z",
       "notes": null,
       "fileSetHash": "63128c94bda9e6b51777707a6983810cc62f9ad3a1305a397c7aaa8d22b86aef",
-      "stanzaHash": "d8c57420328fe39789a5102358ca73642cdc57a9bb5404c69ea1662d8900e125",
-      "reviewedStanzaHash": "d8c57420328fe39789a5102358ca73642cdc57a9bb5404c69ea1662d8900e125"
+      "stanzaHash": "3e9f683ac33a2c6e278231eeb362a56fbc5bfd34bc22ba05ec4c4482f7551973",
+      "reviewedStanzaHash": "3e9f683ac33a2c6e278231eeb362a56fbc5bfd34bc22ba05ec4c4482f7551973"
     },
     {
       "id": "doc-audit-initial",
       "order": 4,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "doc-audit-initial"
       ],
@@ -166,14 +167,14 @@
         "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/doc-audit-initial",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/5",
+      "mergedAt": "2026-09-22T12:33:18Z",
       "notes": null,
       "fileSetHash": "2798bb9082ac5dc9fd9c96c39c1b1b225597dc71e5b6d02b7d3c848184ecb555",
-      "stanzaHash": "e31eb9813cff8072bc0cedeaaef1694ddb0e75ee9eb899bf9db4463ccdf11012",
-      "reviewedStanzaHash": "e31eb9813cff8072bc0cedeaaef1694ddb0e75ee9eb899bf9db4463ccdf11012"
+      "stanzaHash": "b3df68c885eaddbee3193c44fdaa9c0bf9457b9a094504566c1122eee909fbe2",
+      "reviewedStanzaHash": "b3df68c885eaddbee3193c44fdaa9c0bf9457b9a094504566c1122eee909fbe2"
     },
     {
       "id": "read-path-containment",
@@ -213,8 +214,8 @@
       "mergedAt": null,
       "notes": null,
       "fileSetHash": "53b1d56b91359995277325a9f665e040bfd2c2f584db5e39fed2a74a77954a24",
-      "stanzaHash": "3e28cc3ebfaba2d65aa46294db912865a20815ba41a067db133d9e311ec5c306",
-      "reviewedStanzaHash": "3e28cc3ebfaba2d65aa46294db912865a20815ba41a067db133d9e311ec5c306"
+      "stanzaHash": "6064a6e0e1107ee962e25233b43c9c55dc98cf64562df1a8f5ba7dae55b44262",
+      "reviewedStanzaHash": "6064a6e0e1107ee962e25233b43c9c55dc98cf64562df1a8f5ba7dae55b44262"
     },
     {
       "id": "undo-history-bounds",
@@ -252,8 +253,8 @@
       "mergedAt": null,
       "notes": null,
       "fileSetHash": "1cc16056eece4bc0bf5ca8ca2c2f038b23c648665fb1eec289d80752809c8622",
-      "stanzaHash": "b71d0799281328744e2b9297a33fa83c1876fc0fdbd71f9af7d1ab5124cb4ef7",
-      "reviewedStanzaHash": "b71d0799281328744e2b9297a33fa83c1876fc0fdbd71f9af7d1ab5124cb4ef7"
+      "stanzaHash": "09627d52300d57a1607cf7292f2740f2076098777a4065924aeddede0b9a4147",
+      "reviewedStanzaHash": "09627d52300d57a1607cf7292f2740f2076098777a4065924aeddede0b9a4147"
     },
     {
       "id": "diagnostics-worker-blocking",
@@ -293,8 +294,8 @@
       "mergedAt": null,
       "notes": null,
       "fileSetHash": "7fc4eb7d641fb5d3c2a37e32135d983b52a3405638ddeb3c0de534a7cd560c00",
-      "stanzaHash": "48b3fb49945b5189fbb37b7d8aff769ffdc1c7538ea44dda84ee3abc5717ab07",
-      "reviewedStanzaHash": "48b3fb49945b5189fbb37b7d8aff769ffdc1c7538ea44dda84ee3abc5717ab07"
+      "stanzaHash": "8822a8d38d3dd86af12422f62adc20d06ffccfbe19e409585abdf9105d63019f",
+      "reviewedStanzaHash": "8822a8d38d3dd86af12422f62adc20d06ffccfbe19e409585abdf9105d63019f"
     },
     {
       "id": "apply-with-verify",
@@ -334,8 +335,8 @@
       "mergedAt": null,
       "notes": null,
       "fileSetHash": "be6092ef2cc2b548d7629cdeddc6b2558adf841c5b01bc086bffe654671875cc",
-      "stanzaHash": "7e686be7154125adb4fc07b552698402bf07ff5229fafa600dbfd997b9289833",
-      "reviewedStanzaHash": "7e686be7154125adb4fc07b552698402bf07ff5229fafa600dbfd997b9289833"
+      "stanzaHash": "296d816dfb3bdd9c7d0b4a161987c7e1f898959efe10ca355f6f176c3ee52fd0",
+      "reviewedStanzaHash": "296d816dfb3bdd9c7d0b4a161987c7e1f898959efe10ca355f6f176c3ee52fd0"
     },
     {
       "id": "load-cleanup-on-projects-failure",
@@ -372,8 +373,8 @@
       "mergedAt": null,
       "notes": null,
       "fileSetHash": "ecf30fba00065244f1926b759e7cbd9db94cc3832ae15094d0ad4b8d4d206b78",
-      "stanzaHash": "07ed93d67127ddca115da5f910c4228f0a727ad4bb3890da91f61e71b1fd8eb0",
-      "reviewedStanzaHash": "07ed93d67127ddca115da5f910c4228f0a727ad4bb3890da91f61e71b1fd8eb0"
+      "stanzaHash": "79eaeea7ed6763636d4f20c09a025777daca2c4f4dacfec506e371779075a597",
+      "reviewedStanzaHash": "79eaeea7ed6763636d4f20c09a025777daca2c4f4dacfec506e371779075a597"
     },
     {
       "id": "readonly-env-strictness",
@@ -413,8 +414,8 @@
       "mergedAt": null,
       "notes": null,
       "fileSetHash": "c7171a363e0bb97e11d13b110cd354f15808211fd8f1b668d8da0090a5867428",
-      "stanzaHash": "b8b24f18b0b82fcface8e1f9e56bf484ff83b8da69abd1856f9a425ce25b2aac",
-      "reviewedStanzaHash": "b8b24f18b0b82fcface8e1f9e56bf484ff83b8da69abd1856f9a425ce25b2aac"
+      "stanzaHash": "b87681cef07ffdfbe111c1bd1c48480813dbf01541dfc7653e1250580c727091",
+      "reviewedStanzaHash": "b87681cef07ffdfbe111c1bd1c48480813dbf01541dfc7653e1250580c727091"
     }
   ],
   "anchorVerification": "performed",
@@ -540,91 +541,102 @@
   "reviewFindings": {
     "block": 0,
     "warn": 5,
-    "info": 8
+    "info": 9
   },
   "lastReviewFindings": [
     {
-      "initiativeId": "plan-wide",
+      "initiativeId": "undo-persist-scratchpad",
+      "severity": "info",
+      "rule": "3",
+      "evidence": "gate-forced-companion citation for test/structural/guards.test.ts re-walked against branch source and holds."
+    },
+    {
+      "initiativeId": "undo-persist-scratchpad",
       "severity": "warn",
-      "rule": "C2-graph-disagreement",
-      "evidence": "Stored conflictGraph is empty; rebuild from Scope files yields 13 edges across 9 initiatives."
+      "rule": "state-contract-4",
+      "evidence": "Amendment changed stanza body + testFiles via stanza-merge instead of stanza-amend; resolved by this cycle's hash --mark-reviewed re-stamp.",
+      "introducedByRemediation": true
     },
     {
       "initiativeId": "diagnostics-worker-blocking",
       "severity": "warn",
       "rule": "C2-wave-conflict",
-      "evidence": "Consecutive order 7<->8 (apply-with-verify) both touch test/rename.test.ts."
+      "evidence": "Consecutive order 7<->8 (apply-with-verify) both touch test/rename.test.ts.",
+      "unresolvedSinceCycle": 0
     },
     {
       "initiativeId": "apply-with-verify",
       "severity": "warn",
       "rule": "C2-wave-conflict",
-      "evidence": "Consecutive order 7<->8 (diagnostics-worker-blocking) both touch test/rename.test.ts."
+      "evidence": "Consecutive order 7<->8 (diagnostics-worker-blocking) both touch test/rename.test.ts.",
+      "unresolvedSinceCycle": 0
     },
     {
       "initiativeId": "apply-with-verify",
       "severity": "warn",
       "rule": "C2-wave-conflict",
-      "evidence": "Consecutive order 8<->9 (load-cleanup-on-projects-failure) both touch src/host/runtime.ts."
+      "evidence": "Consecutive order 8<->9 (load-cleanup-on-projects-failure) both touch src/host/runtime.ts.",
+      "unresolvedSinceCycle": 0
     },
     {
       "initiativeId": "load-cleanup-on-projects-failure",
       "severity": "warn",
       "rule": "C2-wave-conflict",
-      "evidence": "Consecutive order 8<->9 (apply-with-verify) both touch src/host/runtime.ts."
+      "evidence": "Consecutive order 8<->9 (apply-with-verify) both touch src/host/runtime.ts.",
+      "unresolvedSinceCycle": 0
     },
     {
       "initiativeId": "undo-persist-scratchpad",
       "severity": "info",
       "rule": "C2",
-      "evidence": "Degree 4 (orders 5,6,8,9), scheduleHint null, no heroic-last."
+      "evidence": "Degree 4 (orders 5,6,8,9)."
     },
     {
       "initiativeId": "cross-project-refs-rename",
       "severity": "info",
       "rule": "C2",
-      "evidence": "Degree 2 (orders 5,7), scheduleHint null, no heroic-last."
+      "evidence": "Degree 2 (orders 5,7); now terminal/merged."
     },
     {
       "initiativeId": "read-path-containment",
       "severity": "info",
       "rule": "C2",
-      "evidence": "Degree 4 (orders 1,3,8,9), scheduleHint null, no heroic-last."
+      "evidence": "Degree 4 (orders 1,3,8,9)."
     },
     {
       "initiativeId": "undo-history-bounds",
       "severity": "info",
       "rule": "C2",
-      "evidence": "Degree 2 (orders 1,8), scheduleHint null, no heroic-last."
+      "evidence": "Degree 2 (orders 1,8)."
     },
     {
       "initiativeId": "diagnostics-worker-blocking",
       "severity": "info",
       "rule": "C2",
-      "evidence": "Degree 2 (orders 3,8), scheduleHint null, no heroic-last."
+      "evidence": "Degree 2 (orders 3,8)."
     },
     {
       "initiativeId": "apply-with-verify",
       "severity": "info",
       "rule": "C2",
-      "evidence": "Degree 6 (orders 1,5,6,7,9,10), highest-degree node in plan, scheduleHint null, no heroic-last."
+      "evidence": "Degree 6 (orders 1,5,6,7,9,10), highest-degree node."
     },
     {
       "initiativeId": "load-cleanup-on-projects-failure",
       "severity": "info",
       "rule": "C2",
-      "evidence": "Degree 3 (orders 1,5,8), scheduleHint null, no heroic-last."
+      "evidence": "Degree 3 (orders 1,5,8)."
     },
     {
       "initiativeId": "readonly-env-strictness",
       "severity": "info",
       "rule": "C2",
-      "evidence": "Degree 2 (orders 2,8), scheduleHint null, no heroic-last."
+      "evidence": "Degree 2 (orders 2,8)."
     }
   ],
-  "conflictGraphInputHash": "75eab38928eb8de31fc77b9daf771c9dab8f6e643533e178ba335b18c7a8b2e4",
-  "planHash": "3ba663925423c2255e44e79b23cf47148da92c1e7e926904ad40ef96d45815c7",
+  "conflictGraphInputHash": "7de2fda9039d83b6f196a7a30caffa160f3d32a2940f1f0178d0708ac262dad7",
+  "planHash": "4b767498fcca853d99992e356dae6df2e4b0c89ac09968e6a4b383e2126f7b5d",
   "backlogSnapshotHash": "d8eae5819df49f9967648cbef2797fc2e0c414bc850a46f9c595d4affdd164e9",
-  "reviewedPlanHash": "3ba663925423c2255e44e79b23cf47148da92c1e7e926904ad40ef96d45815c7",
+  "reviewedPlanHash": "4b767498fcca853d99992e356dae6df2e4b0c89ac09968e6a4b383e2126f7b5d",
   "reviewedBacklogSnapshotHash": "d8eae5819df49f9967648cbef2797fc2e0c414bc850a46f9c595d4affdd164e9"
 }

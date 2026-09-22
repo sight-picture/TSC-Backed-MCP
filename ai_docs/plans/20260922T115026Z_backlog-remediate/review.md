@@ -1,3 +1,17 @@
+# Plan review — 20260922T115026Z_backlog-remediate (cycle 1, scoped: undo-persist-scratchpad)
+
+**Outcome:** passed-with-warnings · **Findings:** 0 block / 5 warn / 9 info
+
+Re-checked `undo-persist-scratchpad` after the orchestrator amended its Scope to add `test/structural/guards.test.ts` under a `gate-forced-companion` citation (PR #6's implementation-reviewer found the diff legitimately touched the repo's sole-fs-writer structural guard, uncited in the original Scope). Re-verified against live branch source: `undo-store.ts` calls `mkdirSync`/`writeFileSync`; `test/structural/scan.ts`'s `usesFsWriteApi` flags both; the guard's allow-list extension is required and present. Citation holds — Rule 3 `info`.
+
+The amendment was applied via `stanza-merge` rather than the sanctioned `stanza-amend` path, leaving `stanzaHash`/`reviewedStanzaHash`/`fileSetHash` unstamped and no `initiatives[].amendments` record — flagged `warn` (state-contract-4), resolved immediately after by `hash --plan --mark-reviewed` re-stamping the whole plan fresh.
+
+Whole-plan conflict graph rebuilt (mandatory every cycle): adding the guard test file introduces no new edges. The stored graph (previously empty) now agrees with the rebuild — cycle 0's `C2-graph-disagreement` warn is resolved and dropped. The two real `C2-wave-conflict` warns (order 7<->8 over `test/rename.test.ts`; order 8<->9 over `src/host/runtime.ts`) carry forward unresolved — to be handled by generation/scheduling decisions in later waves, not blocking generation 1.
+
+No `block` findings. `undo-persist-scratchpad` clears review; its PR (#6) is ready for a fresh cold implementation-reviewer pass.
+
+---
+
 # Plan review — 20260922T115026Z_backlog-remediate (cycle 0)
 
 **Plan dir:** `ai_docs/plans/20260922T115026Z_backlog-remediate/`
