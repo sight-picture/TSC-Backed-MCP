@@ -1,5 +1,5 @@
 import { dirname } from 'node:path';
-import { buildProjects, readConfigWith, type ProjectHost } from '../compiler/project.js';
+import { buildProjects, projectsSeeing, readConfigWith, type ProjectHost } from '../compiler/project.js';
 import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { NoOwnerError, resolveOwner } from '../core/ownership.js';
 import { buildRenamePreview } from '../compiler/edits.js';
@@ -47,9 +47,29 @@ function resolveIn(ps: ProjectHost[], file: string): ProjectHost {
   return ps.find((p) => p.node.path === node.path)!;
 }
 
-// Project-wide requests refresh FIRST (a stale file set answers incompletely without saying so).
-function ownerOfFresh(state: WorkerState, file: string): ProjectHost {
-  return resolveIn(refreshProjects(state), file);
+// Combines every project that can SEE `file` into one findRenameLocations result, while gating
+// renameability (getRenameInfo/canRename) by the OWNER only — renameability is a property of the
+// identifier, not of which project asked. Presented as a single language-service-shaped object so
+// buildRenamePreview's existing merge logic (compiler/edits.ts) needs no change.
+function mergedRenameLs(owner: ProjectHost, seeing: ProjectHost[]) {
+  const ownerLs = owner.getLanguageService();
+  return {
+    getRenameInfo: (file: string, position: number, options: unknown) => ownerLs.getRenameInfo(file, position, options),
+    findRenameLocations: (
+      file: string,
+      position: number,
+      findInStrings: boolean,
+      findInComments: boolean,
+      options: unknown,
+    ) => {
+      const merged: unknown[] = [];
+      for (const p of seeing) {
+        const locs = p.getLanguageService().findRenameLocations(file, position, findInStrings, findInComments, options);
+        if (locs) merged.push(...locs);
+      }
+      return merged;
+    },
+  };
 }
 
 // Cheap per-file requests: try the current set; only when NO project owns the file (it may have
@@ -144,17 +164,26 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
     case 'findReferences': {
       const file = normalizePath(String(req.file));
       const position = checkedPosition(state, file, req.position);
-      const owner = ownerOfFresh(state, file);
-      const hits = (owner.getLanguageService().getReferencesAtPosition(file, position) ?? []).map(
-        (r: { fileName: string; textSpan: { start: number; length: number } }) => ({
-          file: normalizePath(r.fileName),
-          start: r.textSpan.start,
-          length: r.textSpan.length,
-        }),
-      );
-      // References are answered by the ONE project that owns `file`; `project` names it so a
-      // caller can see when a symbol may also be used from a sibling project.
-      return { ...capList(hits, req.cap as number | undefined), project: owner.node.path };
+      const all = refreshProjects(state);
+      resolveIn(all, file); // NoOwnerError if no registered project owns `file`
+      const seeing = projectsSeeing(all, file);
+      // Merge hits from every project that can SEE `file` (Program membership), not just its
+      // owner (mirrors the dedup key compiler/edits.ts:86 uses for rename locations).
+      const seen = new Map<string, { file: string; start: number; length: number }>();
+      for (const p of seeing) {
+        const raw = (p.getLanguageService().getReferencesAtPosition(file, position) ?? []) as {
+          fileName: string;
+          textSpan: { start: number; length: number };
+        }[];
+        for (const r of raw) {
+          const rf = normalizePath(r.fileName);
+          const key = `${rf}:${r.textSpan.start}:${r.textSpan.length}`;
+          if (!seen.has(key)) seen.set(key, { file: rf, start: r.textSpan.start, length: r.textSpan.length });
+        }
+      }
+      // `projects` lists every project consulted so a caller can see the search actually
+      // crossed siblings (was singular `project`: the owner-only search never needed a list).
+      return { ...capList([...seen.values()], req.cap as number | undefined), projects: seeing.map((p) => p.node.path) };
     }
     case 'gotoDefinition': {
       const file = normalizePath(String(req.file));
@@ -172,8 +201,11 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
       const file = normalizePath(String(req.file));
       const position = checkedPosition(state, file, req.position);
       const ts = state.ts as { sys: { readFile(f: string): string | undefined } };
+      const all = refreshProjects(state);
+      const owner = resolveIn(all, file);
+      const seeing = projectsSeeing(all, file);
       return buildRenamePreview(
-        ownerOfFresh(state, file).getLanguageService(),
+        mergedRenameLs(owner, seeing),
         state.ts,
         state.workspaceId,
         file,

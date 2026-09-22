@@ -89,7 +89,7 @@ describe('read tools', () => {
     expect(r.items.map((i) => i.file)).toEqual([normalizePath(resolve('test/fixtures/solution/src/app.ts'))]);
   });
 
-  it('find_references reports which project answered, so a cross-project gap is visible', async () => {
+  it('find_references reports every project consulted', async () => {
     sup = new Supervisor();
     await sup.spawn('ws_1', resolve('test/fixtures/solution/tsconfig.json'));
     const app = resolve('test/fixtures/solution/src/app.ts');
@@ -97,8 +97,8 @@ describe('read tools', () => {
       kind: 'findReferences',
       file: app,
       position: readFileSync(app, 'utf8').indexOf('appName'),
-    })) as Refs & { project: string };
-    expect(r.project).toBe(normalizePath(resolve('test/fixtures/solution/tsconfig.app.json')));
+    })) as Refs & { projects: string[] };
+    expect(r.projects).toEqual([normalizePath(resolve('test/fixtures/solution/tsconfig.app.json'))]);
     expect(r.total).toBe(3); // declaration + the import binding + the use, all within the app project
   });
 });
