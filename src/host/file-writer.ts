@@ -1,7 +1,7 @@
 import { closeSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { assertWithinRoot } from '../core/paths.js';
-import { ReadOnlyViolationError } from '../core/read-only.js';
+import { isReadOnlyEnv, ReadOnlyViolationError } from '../core/read-only.js';
 import { BOM, stripBom } from '../core/source-text.js';
 
 // Defined in core so the apply orchestration can use it without importing this module.
@@ -38,7 +38,7 @@ export class FileWriter {
   constructor(private readonly root: string) {}
 
   isReadOnly(): boolean {
-    return process.env.TS_MCP_READONLY === '1';
+    return isReadOnlyEnv();
   }
 
   read(fileName: string): string {

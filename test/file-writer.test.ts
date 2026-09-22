@@ -95,6 +95,27 @@ describe('FileWriter', () => {
     expect(existsSync(evilPath)).toBe(false);
   });
 
+  it.each(['true', 'TRUE', 'yes', 'on', 'garbage'])(
+    'treats TS_MCP_READONLY=%s as read-only (fail closed on unrecognized truthy spellings)',
+    (value) => {
+      process.env.TS_MCP_READONLY = value;
+      const w = new FileWriter(root);
+      expect(w.isReadOnly()).toBe(true);
+      expect(() => w.write(join(root, 'a.ts'), 'x')).toThrowError(ReadOnlyViolationError);
+    },
+  );
+
+  it.each(['0', 'false', 'FALSE', 'no', 'off'])(
+    'treats TS_MCP_READONLY=%s as NOT read-only (explicit falsy spellings opt out)',
+    (value) => {
+      process.env.TS_MCP_READONLY = value;
+      const w = new FileWriter(root);
+      expect(w.isReadOnly()).toBe(false);
+      w.write(join(root, 'a.ts'), 'ok');
+      expect(readFileSync(join(root, 'a.ts'), 'utf8')).toBe('ok');
+    },
+  );
+
   it('checks TS_MCP_READONLY at call time, not construction time', () => {
     // Construct FileWriter before setting TS_MCP_READONLY
     const w = new FileWriter(root);
