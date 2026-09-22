@@ -11,7 +11,7 @@ const stub = (locations: unknown[] | undefined, canRename = true) => ({
   getSemanticDiagnostics: () => [],
   getSyntacticDiagnostics: () => [],
 });
-const preview = (ls: unknown, name = 'b') => buildRenamePreview(ls, ts, 'ws_1', 'C:/r/a.ts', 4, name, () => SRC);
+const preview = (ls: unknown, name = 'b') => buildRenamePreview(ls, ts, 'ws_1', 'C:/r/a.ts', 4, name, () => SRC, () => []);
 const loc = (start: number, extra: object = {}) => ({ fileName: 'C:\\r\\a.ts', textSpan: { start, length: 1 }, ...extra });
 
 describe('buildRenamePreview', () => {
@@ -44,6 +44,17 @@ describe('buildRenamePreview', () => {
 
   it('canRename=false surfaces the compiler reason', () => {
     expect(() => preview(stub([loc(4)], false))).toThrowError(/nope/);
+  });
+});
+
+describe('buildRenamePreview: diagnosticsBefore', () => {
+  it('comes from the injected owner-routed callback for exactly the affected files, not from the request project', () => {
+    const asked: string[][] = [];
+    const marker = { file: 'C:/r/a.ts', code: 2304, message: 'from the owner', start: 1 };
+    const throwing = { ...stub([loc(4)]), getSemanticDiagnostics: () => { throw new Error('must not ask the request project'); }, getSyntacticDiagnostics: () => { throw new Error('must not ask the request project'); } };
+    const p = buildRenamePreview(throwing, ts, 'ws_1', 'C:/r/a.ts', 4, 'b', () => SRC, (files) => { asked.push(files); return [marker]; });
+    expect(p.diagnosticsBefore).toEqual([marker]);
+    expect(asked).toEqual([['C:/r/a.ts']]);
   });
 });
 

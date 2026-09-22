@@ -75,6 +75,28 @@ function checkedPosition(state: WorkerState, file: string, raw: unknown): number
   return raw;
 }
 
+// Each file is answered by the project that OWNS it; a file no project owns is reported as
+// `unchecked` rather than silently treated as clean. Used for BOTH halves of diagnosticsDelta so
+// before and after are computed under the same compiler options.
+function diagnosticsByOwner(state: WorkerState, files: string[]): { diagnostics: Diagnostic[]; unchecked: string[] } {
+  const diagnostics: Diagnostic[] = [];
+  const unchecked: string[] = [];
+  for (const f of files) {
+    let owner: ProjectHost;
+    try {
+      owner = ownerOf(state, f);
+    } catch (e) {
+      if (e instanceof NoOwnerError) {
+        unchecked.push(f);
+        continue;
+      }
+      throw e;
+    }
+    diagnostics.push(...collectDiagnostics(owner.getLanguageService(), state.ts, [f]));
+  }
+  return { diagnostics, unchecked };
+}
+
 export function handle(state: WorkerState, req: WorkerRequest): unknown {
   switch (req.kind) {
     case 'ping':
@@ -102,27 +124,10 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
         projects: projects(state).map((p) => ({ path: p.node.path, fileCount: p.node.fileNames.length })),
       };
     case 'diagnostics': {
-      // Diagnostics of files an apply just wrote (the "after" half of diagnosticsDelta). Each file is
-      // answered by the project that owns it; a file no project owns is reported as `unchecked`
-      // rather than silently treated as clean.
+      // Diagnostics of files an apply just wrote (the "after" half of diagnosticsDelta).
       const files = req.fileNames;
       if (!Array.isArray(files)) throw new Error('diagnostics requires fileNames: string[]');
-      const diagnostics: Diagnostic[] = [];
-      const unchecked: string[] = [];
-      for (const f of files.map((x) => normalizePath(String(x)))) {
-        let owner: ProjectHost;
-        try {
-          owner = ownerOf(state, f);
-        } catch (e) {
-          if (e instanceof NoOwnerError) {
-            unchecked.push(f);
-            continue;
-          }
-          throw e;
-        }
-        diagnostics.push(...collectDiagnostics(owner.getLanguageService(), state.ts, [f]));
-      }
-      return { diagnostics, unchecked };
+      return diagnosticsByOwner(state, files.map((x) => normalizePath(String(x))));
     }
     case 'documentSymbols': {
       const file = normalizePath(String(req.file));
@@ -175,6 +180,7 @@ export function handle(state: WorkerState, req: WorkerRequest): unknown {
         position,
         req.newName as string,
         (p) => ts.sys.readFile(p) ?? '',
+        (files) => diagnosticsByOwner(state, files).diagnostics,
       );
     }
     case 'boom':

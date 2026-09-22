@@ -3,8 +3,7 @@ import { createTwoFilesPatch } from 'diff';
 import { applyChanges } from '../core/splice.js';
 import { hashContent } from '../core/hash.js';
 import { normalizePath } from '../core/paths.js';
-import { collectDiagnostics } from './diagnostics.js';
-import type { EditPreview, FileChange, TextChange } from '../core/types.js';
+import type { Diagnostic, EditPreview, FileChange, TextChange } from '../core/types.js';
 
 type Ls = any;
 
@@ -59,6 +58,10 @@ export function buildRenamePreview(
   // Must return the SAME text the LanguageService snapshot holds (ts.sys.readFile: BOM-stripped,
   // amendment A1) — spans are offsets into it and the precondition hash is taken over it.
   readFile: (f: string) => string,
+  // Diagnostics of the given files, each answered by the project that OWNS it (the after-side of
+  // diagnosticsDelta is computed that way on apply; asking only the request project would compare
+  // different compiler options and report errors the rename never touched).
+  diagnosticsOf: (fileNames: string[]) => Diagnostic[],
 ): EditPreview {
   assertValidIdentifier(newName);
 
@@ -108,7 +111,7 @@ export function buildRenamePreview(
     diff += createTwoFilesPatch(fc.fileName, fc.fileName, before, applyChanges(before, fc.textChanges));
   }
 
-  const diagnosticsBefore = collectDiagnostics(ls, ts, fileChanges.map((fc) => fc.fileName));
+  const diagnosticsBefore = diagnosticsOf(fileChanges.map((fc) => fc.fileName));
 
   return {
     editId: randomUUID(),
