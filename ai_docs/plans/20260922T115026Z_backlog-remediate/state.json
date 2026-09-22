@@ -17,22 +17,32 @@
       "backlogRowsClosed": [
         "undo-persist-scratchpad"
       ],
-      "productionFilesTouched": null,
-      "productionFiles": null,
-      "testFilesAdded": null,
-      "testFiles": null,
-      "docFiles": null,
+      "productionFilesTouched": 4,
+      "productionFiles": [
+        "src/host/edit-store.ts",
+        "src/host/undo-store.ts",
+        "src/host/apply.ts",
+        "src/host/runtime.ts"
+      ],
+      "testFilesAdded": 2,
+      "testFiles": [
+        "test/edit-store.test.ts",
+        "test/undo-store.test.ts"
+      ],
+      "docFiles": [
+        "AGENTS.md"
+      ],
       "rowsClosedCount": 1,
-      "estimatedContextTokens": null,
-      "toolPolicy": null,
+      "estimatedContextTokens": 55000,
+      "toolPolicy": "edit-only",
       "scheduleHint": null,
-      "fanoutEstimate": null,
+      "fanoutEstimate": 4,
       "fanoutOversize": false,
-      "deepenerStatus": "pending",
+      "deepenerStatus": "ok",
       "deepenerFlags": {
-        "judgmentHeavy": false,
+        "judgmentHeavy": true,
         "anchorStale": false,
-        "ruleOneBundleResolved": null
+        "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
       "branch": null,
@@ -48,18 +58,22 @@
       "backlogRowsClosed": [
         "file-writer-atomic-writes"
       ],
-      "productionFilesTouched": null,
-      "productionFiles": null,
-      "testFilesAdded": null,
-      "testFiles": null,
+      "productionFilesTouched": 1,
+      "productionFiles": [
+        "src/host/file-writer.ts"
+      ],
+      "testFilesAdded": 1,
+      "testFiles": [
+        "test/file-writer.test.ts"
+      ],
       "docFiles": null,
       "rowsClosedCount": 1,
-      "estimatedContextTokens": null,
-      "toolPolicy": null,
+      "estimatedContextTokens": 30000,
+      "toolPolicy": "edit-only",
       "scheduleHint": null,
-      "fanoutEstimate": null,
+      "fanoutEstimate": 0,
       "fanoutOversize": false,
-      "deepenerStatus": "pending",
+      "deepenerStatus": "ok",
       "deepenerFlags": {
         "judgmentHeavy": false,
         "anchorStale": false,
@@ -79,22 +93,30 @@
       "backlogRowsClosed": [
         "cross-project-refs-rename"
       ],
-      "productionFilesTouched": null,
-      "productionFiles": null,
-      "testFilesAdded": null,
-      "testFiles": null,
-      "docFiles": null,
+      "productionFilesTouched": 3,
+      "productionFiles": [
+        "src/worker/handlers.ts",
+        "src/compiler/project.ts",
+        "src/tools/find-references.ts"
+      ],
+      "testFilesAdded": 1,
+      "testFiles": [
+        "test/cross-project-refs.test.ts",
+        "test/read-tools.test.ts",
+        "test/smoke/real-repos.test.ts"
+      ],
+      "docFiles": [],
       "rowsClosedCount": 1,
-      "estimatedContextTokens": null,
-      "toolPolicy": null,
+      "estimatedContextTokens": 55000,
+      "toolPolicy": "preview-then-apply",
       "scheduleHint": null,
-      "fanoutEstimate": null,
+      "fanoutEstimate": 3,
       "fanoutOversize": false,
-      "deepenerStatus": "pending",
+      "deepenerStatus": "ok",
       "deepenerFlags": {
-        "judgmentHeavy": false,
+        "judgmentHeavy": true,
         "anchorStale": false,
-        "ruleOneBundleResolved": null
+        "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
       "branch": null,
@@ -110,22 +132,29 @@
       "backlogRowsClosed": [
         "doc-audit-initial"
       ],
-      "productionFilesTouched": null,
-      "productionFiles": null,
-      "testFilesAdded": null,
-      "testFiles": null,
-      "docFiles": null,
+      "productionFilesTouched": 0,
+      "productionFiles": [],
+      "testFilesAdded": 0,
+      "testFiles": [],
+      "docFiles": [
+        "ai_docs/README.md",
+        "ai_docs/architecture.md",
+        "ai_docs/runtime.md",
+        "ai_docs/workflow.md",
+        ".ai-doc-audit.md",
+        "ai_docs/plans/2026-09-21-tsc-mcp-spine.md"
+      ],
       "rowsClosedCount": 1,
-      "estimatedContextTokens": null,
-      "toolPolicy": null,
+      "estimatedContextTokens": 30000,
+      "toolPolicy": "edit-only",
       "scheduleHint": null,
       "fanoutEstimate": null,
       "fanoutOversize": false,
-      "deepenerStatus": "pending",
+      "deepenerStatus": "ok",
       "deepenerFlags": {
-        "judgmentHeavy": false,
+        "judgmentHeavy": true,
         "anchorStale": false,
-        "ruleOneBundleResolved": null
+        "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
       "branch": null,
@@ -141,22 +170,29 @@
       "backlogRowsClosed": [
         "read-path-containment"
       ],
-      "productionFilesTouched": null,
-      "productionFiles": null,
-      "testFilesAdded": null,
-      "testFiles": null,
-      "docFiles": null,
+      "productionFilesTouched": 4,
+      "productionFiles": [
+        "src/host/runtime.ts",
+        "src/tools/document-symbols.ts",
+        "src/tools/find-references.ts",
+        "src/tools/goto-definition.ts"
+      ],
+      "testFilesAdded": 1,
+      "testFiles": [
+        "test/rename-containment.test.ts"
+      ],
+      "docFiles": [],
       "rowsClosedCount": 1,
-      "estimatedContextTokens": null,
-      "toolPolicy": null,
+      "estimatedContextTokens": 50000,
+      "toolPolicy": "edit-only",
       "scheduleHint": null,
-      "fanoutEstimate": null,
+      "fanoutEstimate": 4,
       "fanoutOversize": false,
-      "deepenerStatus": "pending",
+      "deepenerStatus": "ok",
       "deepenerFlags": {
-        "judgmentHeavy": false,
+        "judgmentHeavy": true,
         "anchorStale": false,
-        "ruleOneBundleResolved": null
+        "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
       "branch": null,
@@ -172,18 +208,23 @@
       "backlogRowsClosed": [
         "undo-history-bounds"
       ],
-      "productionFilesTouched": null,
-      "productionFiles": null,
-      "testFilesAdded": null,
-      "testFiles": null,
+      "productionFilesTouched": 2,
+      "productionFiles": [
+        "src/host/edit-store.ts",
+        "src/host/apply.ts"
+      ],
+      "testFilesAdded": 1,
+      "testFiles": [
+        "test/edit-store.test.ts"
+      ],
       "docFiles": null,
       "rowsClosedCount": 1,
-      "estimatedContextTokens": null,
-      "toolPolicy": null,
+      "estimatedContextTokens": 35000,
+      "toolPolicy": "edit-only",
       "scheduleHint": null,
-      "fanoutEstimate": null,
+      "fanoutEstimate": 0,
       "fanoutOversize": false,
-      "deepenerStatus": "pending",
+      "deepenerStatus": "ok",
       "deepenerFlags": {
         "judgmentHeavy": false,
         "anchorStale": false,
@@ -203,22 +244,29 @@
       "backlogRowsClosed": [
         "diagnostics-worker-blocking"
       ],
-      "productionFilesTouched": null,
-      "productionFiles": null,
-      "testFilesAdded": null,
-      "testFiles": null,
-      "docFiles": null,
+      "productionFilesTouched": 3,
+      "productionFiles": [
+        "src/worker/entry.ts",
+        "src/worker/handlers.ts",
+        "src/compiler/edits.ts"
+      ],
+      "testFilesAdded": 1,
+      "testFiles": [
+        "test/edits.test.ts",
+        "test/rename.test.ts"
+      ],
+      "docFiles": [],
       "rowsClosedCount": 1,
-      "estimatedContextTokens": null,
-      "toolPolicy": null,
+      "estimatedContextTokens": 50000,
+      "toolPolicy": "edit-only",
       "scheduleHint": null,
-      "fanoutEstimate": null,
+      "fanoutEstimate": 3,
       "fanoutOversize": false,
-      "deepenerStatus": "pending",
+      "deepenerStatus": "ok",
       "deepenerFlags": {
-        "judgmentHeavy": false,
+        "judgmentHeavy": true,
         "anchorStale": false,
-        "ruleOneBundleResolved": null
+        "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
       "branch": null,
@@ -234,18 +282,25 @@
       "backlogRowsClosed": [
         "apply-with-verify"
       ],
-      "productionFilesTouched": null,
-      "productionFiles": null,
-      "testFilesAdded": null,
-      "testFiles": null,
+      "productionFilesTouched": 4,
+      "productionFiles": [
+        "src/host/apply.ts",
+        "src/host/runtime.ts",
+        "src/tools/rename.ts",
+        "src/tools/catalog.ts"
+      ],
+      "testFilesAdded": 1,
+      "testFiles": [
+        "test/rename.test.ts"
+      ],
       "docFiles": null,
       "rowsClosedCount": 1,
-      "estimatedContextTokens": null,
-      "toolPolicy": null,
+      "estimatedContextTokens": 55000,
+      "toolPolicy": "edit-only",
       "scheduleHint": null,
-      "fanoutEstimate": null,
+      "fanoutEstimate": 0,
       "fanoutOversize": false,
-      "deepenerStatus": "pending",
+      "deepenerStatus": "ok",
       "deepenerFlags": {
         "judgmentHeavy": false,
         "anchorStale": false,
@@ -265,18 +320,22 @@
       "backlogRowsClosed": [
         "load-cleanup-on-projects-failure"
       ],
-      "productionFilesTouched": null,
-      "productionFiles": null,
-      "testFilesAdded": null,
-      "testFiles": null,
+      "productionFilesTouched": 1,
+      "productionFiles": [
+        "src/host/runtime.ts"
+      ],
+      "testFilesAdded": 1,
+      "testFiles": [
+        "test/runtime.test.ts"
+      ],
       "docFiles": null,
       "rowsClosedCount": 1,
-      "estimatedContextTokens": null,
-      "toolPolicy": null,
+      "estimatedContextTokens": 25000,
+      "toolPolicy": "edit-only",
       "scheduleHint": null,
-      "fanoutEstimate": null,
+      "fanoutEstimate": 0,
       "fanoutOversize": false,
-      "deepenerStatus": "pending",
+      "deepenerStatus": "ok",
       "deepenerFlags": {
         "judgmentHeavy": false,
         "anchorStale": false,
@@ -296,18 +355,25 @@
       "backlogRowsClosed": [
         "readonly-env-strictness"
       ],
-      "productionFilesTouched": null,
-      "productionFiles": null,
-      "testFilesAdded": null,
-      "testFiles": null,
+      "productionFilesTouched": 3,
+      "productionFiles": [
+        "src/core/read-only.ts",
+        "src/host/file-writer.ts",
+        "src/tools/catalog.ts"
+      ],
+      "testFilesAdded": 2,
+      "testFiles": [
+        "test/registration.test.ts",
+        "test/file-writer.test.ts"
+      ],
       "docFiles": null,
       "rowsClosedCount": 1,
-      "estimatedContextTokens": null,
-      "toolPolicy": null,
+      "estimatedContextTokens": 35000,
+      "toolPolicy": "edit-only",
       "scheduleHint": null,
-      "fanoutEstimate": null,
+      "fanoutEstimate": 0,
       "fanoutOversize": false,
-      "deepenerStatus": "pending",
+      "deepenerStatus": "ok",
       "deepenerFlags": {
         "judgmentHeavy": false,
         "anchorStale": false,
