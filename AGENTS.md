@@ -90,6 +90,7 @@ Measured cost and wiring of every validation gate. Read a gate's row before runn
 | Rule | Where enforced |
 |---|---|
 | `TS_MCP_READONLY=1` hides every writer from `tools/list` and makes apply/revert refuse before touching anything | `tools/catalog.ts`, `host/apply.ts`, `host/file-writer.ts` |
+| `TS_MCP_STATE_DIR` overrides where undo state persists (default `os.tmpdir()/tsc-mcp-undo`); keyed by workspace `configPath`, restored on the next `workspace_load` of the same path | `host/undo-store.ts`, `host/runtime.ts` |
 | Mutating tools require an explicit `workspaceId`; reads may omit it only when exactly one workspace is loaded | `core/workspace-registry.ts`, tool `inputSchema` |
 | Apply = exactly the previewed edit or a clean refusal (sha256 precondition per file); a failed write restores every file and reports failure; undo refuses if a file changed since | `host/edit-store.ts` |
 | One text source: server-side text is BOM-stripped (`ts.sys.readFile` == `FileWriter.read`); `FileWriter.write` re-attaches a BOM the file had | `core/source-text.ts`, `host/file-writer.ts` |
@@ -97,11 +98,11 @@ Measured cost and wiring of every validation gate. Read a gate's row before runn
 | `rename_apply` returns `diagnosticsDelta`; BOTH halves are computed per file by its OWNING project (`diagnosticsByOwner`) — asking the request project for everything compares different compiler options | `worker/handlers.ts`, `host/apply.ts`, `compiler/diagnostics.ts` |
 | `rename_preview` returns a bounded SUMMARY; the full edit stays staged under `editId` (25 per workspace, oldest evicted). Every affected file must be inside `rootDir` at preview time | `tools/rename.ts`, `host/runtime.ts`, `host/edit-store.ts` |
 | Project file sets are re-read from the tsconfig before project-wide requests (`findReferences`, `renamePreview`) and on NoOwner; repeat `workspace_load` sends `reload` | `worker/handlers.ts`, `compiler/project.ts`, `host/runtime.ts` |
-| Only `FileWriter` writes to disk; only `tools/apply-io.ts` imports it; the compiler is never imported statically; no numeric `SyntaxKind` | `test/structural/` |
+| Only `FileWriter` writes to a workspace tree (only `tools/apply-io.ts` imports it); `undo-store.ts` is the one other writer, and only to the session scratchpad outside any workspace root; the compiler is never imported statically; no numeric `SyntaxKind` | `test/structural/` |
 
 ## Known limits (each has a backlog row)
 
-References/rename are answered by the ONE project that owns the file (the result names it); cross-project use in solution-style workspaces is not searched. Undo history is in memory only and unbounded. Reads are not confined to `rootDir`. No file operations (move/create/delete). No `apply_with_verify` (the delta reports; nothing auto-reverts). All of these have rows in `ai_docs/backlog.md`.
+References/rename are answered by the ONE project that owns the file (the result names it); cross-project use in solution-style workspaces is not searched. Undo history persists across restarts but is unbounded. Reads are not confined to `rootDir`. No file operations (move/create/delete). No `apply_with_verify` (the delta reports; nothing auto-reverts). All of these have rows in `ai_docs/backlog.md`.
 
 ## Gotchas
 

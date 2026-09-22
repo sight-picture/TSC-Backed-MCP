@@ -6,6 +6,7 @@ import type { EditPreview } from '../core/types.js';
 import { commitEdit, revertEditBySequence, revertLastEdit, stagePreview, type ApplyDeps, type ApplyResult } from './apply.js';
 import { EditStore, type EditIo } from './edit-store.js';
 import { Supervisor } from './supervisor.js';
+import { loadUndoState } from './undo-store.js';
 
 export type ApplyIo = EditIo & { isReadOnly(): boolean };
 
@@ -70,7 +71,13 @@ export class Runtime {
       if (isNew) this.registry.remove(id); // never leave a workspace that cannot answer registered
       throw e;
     }
-    if (!this.#stores.has(id)) this.#stores.set(id, new EditStore(id));
+    if (!this.#stores.has(id)) {
+      // Restore prior undo state keyed by configPath, not `id`: `ws_N` is an in-process counter
+      // reassigned from 0 on every restart (workspace-registry.ts) and would not identify the same
+      // workspace across processes.
+      const restored = loadUndoState(entry.configPath);
+      this.#stores.set(id, new EditStore(id, restored?.records, restored?.seq));
+    }
     if (!this.#ios.has(id)) this.#ios.set(id, this.ioFactory(entry.rootDir));
     const projects = (await this.supervisor.request<{ projects: ProjectInfo[] }>(id, { kind: 'projects' })).projects;
     return { ...this.#summary(entry), version, projects };
@@ -155,6 +162,7 @@ export class Runtime {
       supervisor: this.supervisor,
       store: this.#stores.get(entry.id)!,
       io: this.#ios.get(entry.id)!,
+      configPath: entry.configPath,
     };
   }
 

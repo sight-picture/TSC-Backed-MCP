@@ -372,6 +372,38 @@ describe('EditStore undo record persistence shape', () => {
     revived.stage(preview(files, 'e2', 1, 'Y'));
     expect(revived.commit('e2', memIo(files)).sequence).toBeGreaterThan(first);
   });
+
+  it('exposes the current counter via the seq getter', () => {
+    const store = new EditStore('ws_1');
+    expect(store.seq).toBe(0);
+    const files = { 'a.ts': 'abc' };
+    store.stage(preview(files));
+    const { sequence } = store.commit('e1', memIo(files));
+    expect(store.seq).toBe(sequence);
+  });
+
+  it('initialSeq prevents reissue when the highest-sequence record was reverted before persisting', () => {
+    // Without initialSeq, #seq is re-derived from initialUndo's max. A revert splices the record
+    // out of #undo without touching #seq (edit-store.ts #revert), so persisting AFTER a revert of
+    // the newest apply loses the high-water mark: a naive revive would recompute a LOWER #seq from
+    // whatever remains and could reissue a sequence number already handed out.
+    const files = { 'a.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files));
+    const first = store.commit('e1', memIo(files)).sequence;
+    store.revertLast(memIo(files)); // #undo is now empty; #seq (in-memory) still remembers `first`
+    expect(store.snapshotUndo()).toEqual([]);
+
+    const revived = new EditStore('ws_1', store.snapshotUndo(), store.seq);
+    revived.stage(preview(files, 'e2', 0, 'Y'));
+    const second = revived.commit('e2', memIo(files)).sequence;
+    expect(second).toBeGreaterThan(first);
+
+    // The bug this guards: re-deriving from the (now empty) record set alone recomputes 0,
+    // so the very next commit would reissue `first` again.
+    const buggyRevive = new EditStore('ws_1', store.snapshotUndo());
+    expect(buggyRevive.seq).toBe(0);
+  });
 });
 
 describe('EditStore undo', () => {

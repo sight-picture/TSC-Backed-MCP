@@ -86,14 +86,24 @@ export class EditStore {
 
   /**
    * One store per workspace: staged previews and the undo stack never cross workspaces.
-   * `initialUndo` restores JSON-persisted records (see snapshotUndo).
+   * `initialUndo` restores JSON-persisted records (see snapshotUndo). `initialSeq`, when given,
+   * restores the persisted counter directly instead of re-deriving it from `initialUndo`'s max:
+   * a reverted record is spliced out of `initialUndo` (see #revert) without touching the counter
+   * that issued it, so re-deriving from a record set that already lost its highest sequence would
+   * recompute a LOWER value and risk reissuing a sequence number already handed out.
    */
   constructor(
     readonly workspaceId: string,
     initialUndo: readonly UndoRecord[] = [],
+    initialSeq?: number,
   ) {
     this.#undo = structuredClone([...initialUndo]);
-    this.#seq = this.#undo.reduce((m, r) => Math.max(m, r.sequence), 0);
+    this.#seq = initialSeq ?? this.#undo.reduce((m, r) => Math.max(m, r.sequence), 0);
+  }
+
+  /** The current sequence counter (the high-water mark of sequences ever issued, not just those still in `#undo`). */
+  get seq(): number {
+    return this.#seq;
   }
 
   /** Deep copy of the undo stack; plain JSON data (before/after are file text). */

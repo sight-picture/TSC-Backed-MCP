@@ -159,11 +159,16 @@ describe('structural: FileWriter is the only write chokepoint', () => {
     expect(importers).toContain('src/tools/apply-io.ts');
   });
 
-  // file-writer.ts is the documented exemption: it writes, and its diskHasBom opens read-only
-  // (`open`/`openSync` count as write APIs because the flags are not decidable from text).
-  it('no module other than file-writer.ts uses a node:fs write API', () => {
+  // file-writer.ts and undo-store.ts are the two documented exemptions, for disjoint targets:
+  // file-writer.ts is the sole writer to a WORKSPACE tree (its diskHasBom also opens read-only;
+  // `open`/`openSync` count as write APIs because the flags are not decidable from text).
+  // undo-store.ts persists undo state to the session scratchpad (TS_MCP_STATE_DIR, default
+  // os.tmpdir()/tsc-mcp-undo) — a target outside every workspace root, never derived from one, so
+  // the invariant this guard actually protects (nothing writes into a loaded workspace except
+  // FileWriter) still holds by construction.
+  it('no module other than file-writer.ts or undo-store.ts uses a node:fs write API', () => {
     const offenders = files.filter((f) => usesFsWriteApi(f.code)).map((f) => f.file);
-    expect(offenders).toEqual(['src/host/file-writer.ts']);
+    expect(offenders.sort()).toEqual(['src/host/file-writer.ts', 'src/host/undo-store.ts']);
   });
 });
 

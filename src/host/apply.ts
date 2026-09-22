@@ -4,6 +4,7 @@ import { pathKey } from '../core/paths.js';
 import type { Diagnostic, EditPreview, UndoRecord } from '../core/types.js';
 import { PartialWriteError, RevertFailedError, type EditIo, type EditStore } from './edit-store.js';
 import type { Supervisor } from './supervisor.js';
+import { saveUndoState } from './undo-store.js';
 
 // The one place that turns "commit / revert an edit" into the full lifecycle:
 // read-only refusal, the store transition, and the worker invalidation (amendment A2)
@@ -15,7 +16,14 @@ export type ApplyDeps = {
   supervisor: Pick<Supervisor, 'request'>;
   store: EditStore;
   io: EditIo & { isReadOnly(): boolean };
+  /** When set, every successful commit/revert persists the undo state keyed by this path (host/undo-store.ts). */
+  configPath?: string;
 };
+
+/** Persists the store's undo stack + sequence counter after a successful commit/revert; a no-op without `configPath`. */
+function persistUndoState(deps: ApplyDeps): void {
+  if (deps.configPath !== undefined) saveUndoState(deps.configPath, deps.store.snapshotUndo(), deps.store.seq);
+}
 
 export type DiagnosticsDelta = { added: Diagnostic[]; removed: Diagnostic[] };
 
@@ -76,6 +84,7 @@ export async function commitEdit(deps: ApplyDeps, editId: string): Promise<Apply
   refuseIfReadOnly(deps, `edit ${editId}`);
   try {
     const { diagnosticsBefore, ...r } = deps.store.commit(editId, deps.io);
+    persistUndoState(deps);
     const warnings = await invalidate(deps, r.files); // the worker must see the new text BEFORE it is asked about it
     // A worker that could not be told about the write may serve pre-edit text: no delta beats a wrong one.
     if (warnings.length > 0) return { ...r, warnings, diagnosticsDelta: null };
@@ -107,6 +116,7 @@ export async function revertEditBySequence(deps: ApplyDeps, sequence: number): P
 async function revertWith(deps: ApplyDeps, files: string[], run: () => number): Promise<ApplyResult> {
   try {
     const sequence = run();
+    persistUndoState(deps);
     return { sequence, files, warnings: await invalidate(deps, files) };
   } catch (e) {
     // A failed revert may have written (and partially rolled forward) some of these files.
