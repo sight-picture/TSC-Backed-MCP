@@ -81,7 +81,7 @@ Measured cost and wiring of every validation gate. Read a gate's row before runn
 | Worker process | `src/worker/` | One per workspace, `child_process.fork` (NOT `worker_threads`: a shared heap would let one OOM kill the host). Loads the workspace's own `typescript` |
 | Compiler adapter | `src/compiler/` | `resolve-typescript.ts` (range `>=5.6.0 <7.0.0`, probes a constructed LanguageService), `project.ts` (lazy LanguageService per project), `edits.ts` (rename → `EditPreview`) |
 | Pure core | `src/core/` | No compiler import: paths/containment, splice, hashing, caps, diagnostics delta, tsconfig graph, ownership, registry, types |
-| Tools | `src/tools/` | One descriptor per tool (`name` + `readOnly` adjacent and literal — the structural guard scans for them); `catalog.ts` lists them; `apply-io.ts` is the only importer of `FileWriter` |
+| Tools | `src/tools/` | One descriptor per tool (`name` + `readOnly` adjacent and literal — the structural guard scans for them); `catalog.ts` lists them; `apply-io.ts` is the only importer of `FileWriter` outside `file-writer.ts` itself |
 
 ## Tool surface
 
@@ -94,11 +94,14 @@ Measured cost and wiring of every validation gate. Read a gate's row before runn
 | Apply = exactly the previewed edit or a clean refusal (sha256 precondition per file); a failed write restores every file and reports failure; undo refuses if a file changed since | `host/edit-store.ts` |
 | One text source: server-side text is BOM-stripped (`ts.sys.readFile` == `FileWriter.read`); `FileWriter.write` re-attaches a BOM the file had | `core/source-text.ts`, `host/file-writer.ts` |
 | Every apply/revert tells the worker which files changed (`invalidate`) — mtime+size versioning has a same-tick blind spot | `host/apply.ts`, `worker/handlers.ts` |
+| `rename_apply` returns `diagnosticsDelta`; BOTH halves are computed per file by its OWNING project (`diagnosticsByOwner`) — asking the request project for everything compares different compiler options | `worker/handlers.ts`, `host/apply.ts`, `compiler/diagnostics.ts` |
+| `rename_preview` returns a bounded SUMMARY; the full edit stays staged under `editId` (25 per workspace, oldest evicted). Every affected file must be inside `rootDir` at preview time | `tools/rename.ts`, `host/runtime.ts`, `host/edit-store.ts` |
+| Project file sets are re-read from the tsconfig before project-wide requests (`findReferences`, `renamePreview`) and on NoOwner; repeat `workspace_load` sends `reload` | `worker/handlers.ts`, `compiler/project.ts`, `host/runtime.ts` |
 | Only `FileWriter` writes to disk; only `tools/apply-io.ts` imports it; the compiler is never imported statically; no numeric `SyntaxKind` | `test/structural/` |
 
 ## Known limits (each has a backlog row)
 
-References/rename are answered by the ONE project that owns the file (the result names it); cross-project use in solution-style workspaces is not searched. Undo history is in memory only. No file operations (move/create/delete).
+References/rename are answered by the ONE project that owns the file (the result names it); cross-project use in solution-style workspaces is not searched. Undo history is in memory only and unbounded. Reads are not confined to `rootDir`. No file operations (move/create/delete). No `apply_with_verify` (the delta reports; nothing auto-reverts). All of these have rows in `ai_docs/backlog.md`.
 
 ## Gotchas
 
