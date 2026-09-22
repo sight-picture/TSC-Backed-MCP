@@ -87,6 +87,40 @@ describe('Runtime workspace lifecycle', () => {
     expect(rt.list()).toEqual([]);
     expect(() => rt.registry.resolve(workspaceId, { mutating: false })).toThrowError(/Unknown workspaceId/);
   });
+
+  it('a new workspace whose first projects listing throws leaves nothing registered and no worker running', async () => {
+    // Solution-style root: `tsconfig.json` itself contributes no files, so a broken worker.spawn()
+    // (which only resolves the TS version) succeeds; the broken reference graph only surfaces on
+    // the later, lazy `projects` request (buildProjects), reproducing the bug's exact ordering.
+    const solutionRoot = mkdtempSync(join(resolve('test/fixtures'), '.tmp-rt-'));
+    cpSync(resolve('test/fixtures/solution'), solutionRoot, { recursive: true });
+    const rootConfig = join(solutionRoot, 'tsconfig.json');
+    writeFileSync(rootConfig, JSON.stringify({ files: [], references: [{ path: './tsconfig.missing.json' }] }));
+    try {
+      await expect(rt.load(rootConfig)).rejects.toThrow();
+      expect(rt.list()).toEqual([]);
+      expect(rt.supervisor.has('ws_1')).toBe(false);
+    } finally {
+      rmSync(solutionRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('a repeat load on an already-registered workspace whose projects request fails does NOT remove or kill it', async () => {
+    const solutionRoot = mkdtempSync(join(resolve('test/fixtures'), '.tmp-rt-'));
+    cpSync(resolve('test/fixtures/solution'), solutionRoot, { recursive: true });
+    const rootConfig = join(solutionRoot, 'tsconfig.json');
+    try {
+      const { workspaceId } = await rt.load(rootConfig);
+      // Break the reference graph AFTER the first successful load, then reload: `reload` discards
+      // the worker's cached project table (rebuilt lazily), so the next `projects` request throws.
+      writeFileSync(rootConfig, JSON.stringify({ files: [], references: [{ path: './tsconfig.missing.json' }] }));
+      await expect(rt.load(rootConfig)).rejects.toThrow();
+      expect(rt.list()).toEqual([expect.objectContaining({ workspaceId, running: true })]);
+      expect(rt.supervisor.has(workspaceId)).toBe(true);
+    } finally {
+      rmSync(solutionRoot, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('Runtime routing rules', () => {

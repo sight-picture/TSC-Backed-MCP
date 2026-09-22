@@ -88,7 +88,22 @@ export class Runtime {
       this.#stores.set(id, new EditStore(id, restored?.records, restored?.seq));
     }
     if (!this.#ios.has(id)) this.#ios.set(id, this.ioFactory(entry.rootDir));
-    const projects = (await this.supervisor.request<{ projects: ProjectInfo[] }>(id, { kind: 'projects' })).projects;
+    let projects: ProjectInfo[];
+    try {
+      projects = (await this.supervisor.request<{ projects: ProjectInfo[] }>(id, { kind: 'projects' })).projects;
+    } catch (e) {
+      // Unlike the spawn/reload failure above (no worker to kill), the worker DID spawn here: a
+      // brand-new workspace whose first project listing throws (e.g. a broken tsconfig reference)
+      // must not leave a live worker running with nothing registered to reach it. A re-load of an
+      // EXISTING workspace (isNew === false) is left running untouched, mirroring the asymmetry above.
+      if (isNew) {
+        this.supervisor.kill(id);
+        this.registry.remove(id);
+        this.#stores.delete(id);
+        this.#ios.delete(id);
+      }
+      throw e;
+    }
     return { ...this.#summary(entry), version, projects };
   }
 
