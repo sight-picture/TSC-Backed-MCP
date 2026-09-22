@@ -127,3 +127,37 @@ async function revertWith(deps: ApplyDeps, files: string[], run: () => number): 
     throw e;
   }
 }
+
+/** `commitEditWithVerify`'s result: a normal `ApplyResult` plus whether it auto-reverted and, if so, why. */
+export type VerifyResult = ApplyResult & { reverted: boolean; addedDiagnostics?: Diagnostic[] };
+
+/**
+ * Commits an edit, then checks the diagnosticsDelta `commitEdit` already computes: a `null` delta
+ * (the after-diagnostics could not be trusted — see `deltaAgainst`/`invalidate` above) is never
+ * auto-reverted ("no delta beats a wrong one"), so verification is skipped and the edit stays
+ * applied. A delta with `added.length > 0` reverts the just-applied edit by its sequence (reusing
+ * the normal revert path, including its own worker invalidation) and reports the no-op instead of
+ * leaving a broken tree applied.
+ */
+export async function commitEditWithVerify(deps: ApplyDeps, editId: string): Promise<VerifyResult> {
+  const r = await commitEdit(deps, editId);
+  const delta = r.diagnosticsDelta;
+  if (delta == null) {
+    return {
+      ...r,
+      reverted: false,
+      warnings: [...r.warnings, 'apply_with_verify: diagnosticsDelta unavailable, skipping verification (edit stays applied)'],
+    };
+  }
+  if (delta.added.length > 0) {
+    const reverted = await revertEditBySequence(deps, r.sequence);
+    return {
+      sequence: reverted.sequence,
+      files: reverted.files,
+      warnings: [...r.warnings, ...reverted.warnings],
+      reverted: true,
+      addedDiagnostics: delta.added,
+    };
+  }
+  return { ...r, reverted: false };
+}

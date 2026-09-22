@@ -3,6 +3,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statS
 import { join, resolve } from 'node:path';
 import { EditStore, PreconditionDriftError } from '../src/host/edit-store.js';
 import { Runtime } from '../src/host/runtime.js';
+import { commitEditWithVerify, stagePreview, type ApplyDeps } from '../src/host/apply.js';
 import { ReadOnlyViolationError } from '../src/core/read-only.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { resolveTypeScript } from '../src/compiler/resolve-typescript.js';
@@ -291,5 +292,41 @@ describe('rename', () => {
     await expect(rt.renameApply({ workspaceId: W, editId: 'nope' })).rejects.toThrowError(/unknown editId/);
     expect(readFileSync(idx(), 'utf8')).toBe(before);
     expect(existsSync(idx())).toBe(true);
+  });
+
+  describe('apply_with_verify', () => {
+    it('a clean rename stays applied (reverted: false)', async () => {
+      const p = await rename(idx(), 'greet', 'salute');
+      const r = await rt.renameApplyWithVerify({ workspaceId: W, editId: p.editId });
+      expect(r.reverted).toBe(false);
+      expect(r.addedDiagnostics).toBeUndefined();
+      expect(readFileSync(idx(), 'utf8')).toContain('export function salute(');
+    });
+
+    it('a rename that introduces a new diagnostic is reverted and reported as a no-op', async () => {
+      const before = readFileSync(idx(), 'utf8');
+      const p = await rename(idx(), 'greet', 'greeting'); // collides with the existing `greeting` binding
+      const r = await rt.renameApplyWithVerify({ workspaceId: W, editId: p.editId });
+      expect(r.reverted).toBe(true);
+      expect(r.addedDiagnostics?.length).toBeGreaterThan(0);
+      expect(r.addedDiagnostics?.some((d) => /duplicate identifier|redeclare/i.test(d.message))).toBe(true);
+      expect(readFileSync(idx(), 'utf8')).toBe(before); // reverted back to the pre-rename bytes
+      expect(await symbolNames(idx())).toContain('greet'); // the worker was told about the revert too
+    });
+
+    it('a diagnosticsDelta that could not be computed is never auto-reverted (edit stays applied, with a warning)', async () => {
+      const p = await rename(idx(), 'greet', 'salute');
+      const flaky = {
+        request: (id: string, req: Record<string, unknown>) =>
+          req.kind === 'diagnostics' ? Promise.reject(new Error('worker went away')) : rt.supervisor.request(id, req),
+      };
+      const store = new EditStore(W);
+      stagePreview({ workspaceId: W, supervisor: flaky as never, store, io: createApplyIo(root) }, p);
+      const deps: ApplyDeps = { workspaceId: W, supervisor: flaky as never, store, io: createApplyIo(root) };
+      const r = await commitEditWithVerify(deps, p.editId);
+      expect(r.reverted).toBe(false);
+      expect(readFileSync(idx(), 'utf8')).toContain('export function salute(');
+      expect(r.warnings.join(' ')).toMatch(/skipping verification/i);
+    });
   });
 });

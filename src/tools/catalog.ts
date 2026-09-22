@@ -2,7 +2,7 @@ import { isReadOnlyEnv } from '../core/read-only.js';
 import { documentSymbolsTool } from './document-symbols.js';
 import { findReferencesTool } from './find-references.js';
 import { gotoDefinitionTool } from './goto-definition.js';
-import { renameApplyTool, renamePreviewTool } from './rename.js';
+import { applyWithVerifyTool, renameApplyTool, renamePreviewTool } from './rename.js';
 import { revertApplyBySequenceTool, revertLastApplyTool } from './revert.js';
 import { serverInfoTool } from './server-info.js';
 import type { ToolDescriptor } from './types.js';
@@ -19,6 +19,7 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   gotoDefinitionTool,
   renamePreviewTool,
   renameApplyTool,
+  applyWithVerifyTool,
   revertLastApplyTool,
   revertApplyBySequenceTool,
 ];
