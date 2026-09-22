@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-22T13:12:34Z
+**updated_at:** 2026-09-22T13:36:07Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -57,7 +57,6 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `apply-with-verify` | Medium | — | **Add apply_with_verify** — apply, compute the diagnostics delta, and auto-revert when a new error appears (spec l.253). The delta itself now ships on every apply. [type: enhancement] [source: inline-phase-review-20260921] | M | items/apply-with-verify.md |
 | `load-cleanup-on-projects-failure` | Medium | — | **Unregister a workspace whose first project listing fails** — Runtime.load sends the projects request outside the try that removes a new workspace on failure, so a broken child tsconfig leaves it registered with a live worker. [type: defect] [source: inline-fix-rereview-20260921] | S | items/load-cleanup-on-projects-failure.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
