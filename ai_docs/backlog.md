@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-22T00:16:59Z
+**updated_at:** 2026-09-22T12:47:32Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -51,16 +51,12 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `undo-persist-scratchpad` | High | — | **Persist undo records to the session scratchpad** — serialise EditStore undo (before/after text, sequence counter) outside the repo and reload it on workspace_load. [type: defect] [source: whole-branch-review-20260921] | M | items/undo-persist-scratchpad.md |
-| `file-writer-atomic-writes` | High | — | **Make FileWriter writes atomic** — write to a temp file in the same directory then rename over the target, so a failed write can never leave a truncated file. [type: defect] [source: whole-branch-review-20260921] | S | items/file-writer-atomic-writes.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Medium
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `cross-project-refs-rename` | Medium | — | **Search sibling projects for references and rename** — in solution-style workspaces answer find_references/rename_preview across every project that can see the symbol, not just the owner. [type: enhancement] [source: whole-branch-review-20260921] | M | items/cross-project-refs-rename.md |
-| `doc-audit-initial` | Medium | — | **Run /doc-audit initial** — add the ai_docs README/architecture/runtime/workflow, .ai-doc-audit.md and CI docs AGENTS.md lists as pending; refresh stale plan snippets (Tasks 5, 7, 10, 11). [type: docs] [source: whole-branch-review-20260921] | S | — |
 | `read-path-containment` | Medium | — | **Contain the read tools to the workspace root** — reads answer for files outside rootDir (tsconfig files/include can point anywhere) while writes fail closed. [type: defect] [source: inline-phase-review-20260921] | M | items/read-path-containment.md |
 | `undo-history-bounds` | Medium | — | **Bound undo history and stop cloning it to peek** — every apply keeps before+after text of all its files for the whole session, and revert clones the entire stack (snapshotUndo) just to read one record. [type: defect] [source: inline-phase-review-20260921] | M | items/undo-history-bounds.md |
 | `diagnostics-worker-blocking` | Medium | — | **Stop diagnostics collection blocking the worker** — rename_preview runs semantic diagnostics over every affected file synchronously (4 s / 107 files on TradeWise) and the message loop is sync. [type: defect] [source: inline-phase-review-20260921] | M | items/diagnostics-worker-blocking.md |
