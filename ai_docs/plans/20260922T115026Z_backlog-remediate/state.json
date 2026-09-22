@@ -1,12 +1,12 @@
 {
   "schemaVersion": 4,
   "generatedAt": "2026-09-22T11:50:39.273Z",
-  "backlogSnapshot": "2026-09-22T00:16:59Z",
+  "backlogSnapshot": "2026-09-22T13:46:43Z",
   "addendaLoaded": false,
   "phase": "complete",
   "cycleCount": 1,
   "maxCycles": 2,
-  "completed": false,
+  "completed": true,
   "reviewStatus": "passed-with-warnings",
   "readyForExecute": true,
   "initiatives": [
@@ -341,7 +341,7 @@
     {
       "id": "load-cleanup-on-projects-failure",
       "order": 9,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "load-cleanup-on-projects-failure"
       ],
@@ -367,10 +367,10 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/load-cleanup-on-projects-failure",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/15",
+      "mergedAt": "2026-09-22T13:46:35Z",
       "notes": null,
       "fileSetHash": "ecf30fba00065244f1926b759e7cbd9db94cc3832ae15094d0ad4b8d4d206b78",
       "stanzaHash": "79eaeea7ed6763636d4f20c09a025777daca2c4f4dacfec506e371779075a597",
@@ -638,5 +638,6 @@
   "planHash": "4b767498fcca853d99992e356dae6df2e4b0c89ac09968e6a4b383e2126f7b5d",
   "backlogSnapshotHash": "d8eae5819df49f9967648cbef2797fc2e0c414bc850a46f9c595d4affdd164e9",
   "reviewedPlanHash": "4b767498fcca853d99992e356dae6df2e4b0c89ac09968e6a4b383e2126f7b5d",
-  "reviewedBacklogSnapshotHash": "d8eae5819df49f9967648cbef2797fc2e0c414bc850a46f9c595d4affdd164e9"
+  "reviewedBacklogSnapshotHash": "d8eae5819df49f9967648cbef2797fc2e0c414bc850a46f9c595d4affdd164e9",
+  "completedAt": "2026-09-22T13:46:44.017Z"
 }

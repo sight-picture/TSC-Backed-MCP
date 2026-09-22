@@ -10,6 +10,7 @@
 - Fixed: undo history is now bounded (record count + byte cap, oldest evicted first, evictions reported as a warning) and reverting no longer clones the whole undo stack to read one record.
 - Fixed: `rename_preview`'s diagnostics pass no longer blocks other requests to the same workspace's worker — the per-file diagnostics loop now yields to the event loop between files.
 - Fixed: `TS_MCP_READONLY` now fails closed — any value other than `0`/`false`/`no`/`off` enables read-only mode, decided by one shared predicate instead of two independent literal comparisons.
+- Fixed: a `workspace_load` whose first project listing fails now unregisters the workspace and stops its worker instead of leaving an orphaned live worker behind.
 
 ### Changed
 
