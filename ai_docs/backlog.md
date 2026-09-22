@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-21T23:41:17Z
+**updated_at:** 2026-09-22T00:16:59Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -65,6 +65,7 @@
 | `undo-history-bounds` | Medium | — | **Bound undo history and stop cloning it to peek** — every apply keeps before+after text of all its files for the whole session, and revert clones the entire stack (snapshotUndo) just to read one record. [type: defect] [source: inline-phase-review-20260921] | M | items/undo-history-bounds.md |
 | `diagnostics-worker-blocking` | Medium | — | **Stop diagnostics collection blocking the worker** — rename_preview runs semantic diagnostics over every affected file synchronously (4 s / 107 files on TradeWise) and the message loop is sync. [type: defect] [source: inline-phase-review-20260921] | M | items/diagnostics-worker-blocking.md |
 | `apply-with-verify` | Medium | — | **Add apply_with_verify** — apply, compute the diagnostics delta, and auto-revert when a new error appears (spec l.253). The delta itself now ships on every apply. [type: enhancement] [source: inline-phase-review-20260921] | M | items/apply-with-verify.md |
+| `load-cleanup-on-projects-failure` | Medium | — | **Unregister a workspace whose first project listing fails** — Runtime.load sends the projects request outside the try that removes a new workspace on failure, so a broken child tsconfig leaves it registered with a live worker. [type: defect] [source: inline-fix-rereview-20260921] | S | items/load-cleanup-on-projects-failure.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
@@ -80,13 +81,15 @@
 | `edit-store-cleanup` | Low | — | **Tidy EditStore** — remove the remaining non-null assertions in commit, cover the retry-scan corner (file at before content produced by a later apply) and assert which cause each revert-failure key carries. [type: defect] [source: whole-branch-review-20260921] | S | items/edit-store-cleanup.md |
 | `utf16-source-text` | Low | — | **Decide UTF-16 source support** — FileWriter.read decodes as UTF-8 while ts.sys.readFile decodes UTF-16; such files fail closed as drift, and source-text.ts claims parity. [type: defect] [source: whole-branch-review-20260921] | M | items/utf16-source-text.md |
 | `worker-error-codes-over-ipc` | Low | — | **Carry structured error codes across the worker IPC** — worker-side errors reach the host as plain Error with a [ws] prefix, so clients cannot distinguish NotRenameable, InvalidIdentifier, NoOwner or TS-refused. [type: enhancement] [source: whole-branch-review-20260921] | M | items/worker-error-codes-over-ipc.md |
-| `test-build-setup-warning` | Low | — | **Stop spawning npm through a shell in test setup** — global-build.ts and install.mjs pass shell:true (Node DEP0190 warning, unescaped args). [type: defect] [source: whole-branch-review-20260921] | S | items/test-build-setup-warning.md |
 | `structural-guard-remainder` | Low | — | **Close the remaining structural-guard gaps** — writes through child_process, FileHandle.write, barrel re-exports of FileWriter from an allowed module, and tools declared through a helper rather than a literal name/readOnly pair. [type: defect] [source: inline-phase-review-20260921] | S | items/structural-guard-remainder.md |
 | `workspace-close-annotation` | Low | — | **Decide workspace_close's annotation** — it is advertised readOnlyHint true while killing a worker and discarding staged edits and undo history; making it a writer would hide it in read-only mode. [type: defect] [source: inline-phase-review-20260921] | S | items/workspace-close-annotation.md |
 | `document-symbols-shape` | Low | — | **Cap document_symbols and drop import bindings** — the result is uncapped and includes import specifiers as top-level symbols. [type: enhancement] [source: inline-phase-review-20260921] | S | items/document-symbols-shape.md |
 | `position-check-cost` | Low | — | **Stop re-reading the file for every position check** — checkedPosition reads the whole file from disk per read call and reports an unreadable file as range [0, 0]. [type: defect] [source: inline-phase-review-20260921] | S | items/position-check-cost.md |
 | `server-info-indirection` | Low | — | **Remove server_info's dead handler indirection** — run() only calls handler(), and one test uses handler directly. [type: cleanup] [source: inline-phase-review-20260921] | S | items/server-info-indirection.md |
 | `package-engines` | Low | — | **Declare supported Node in package.json** — README says developed on Node 24 but nothing declares or enforces it. [type: docs] [source: inline-phase-review-20260921] | S | items/package-engines.md |
+| `broken-tsconfig-policy` | Low | — | **Attribute and unify broken-tsconfig behaviour** — a config that stops parsing mid-session makes find_references/rename_preview throw a bare compiler message while other reads answer from the stale set. [type: defect] [source: inline-fix-rereview-20260921] | M | items/broken-tsconfig-policy.md |
+| `evicted-editid-message` | Low | — | **Say why an editId is unknown** — an id evicted by the 25-preview cap, consumed by an apply, or never issued all read "unknown editId". [type: enhancement] [source: inline-fix-rereview-20260921] | S | items/evicted-editid-message.md |
+| `preview-diff-limit-units` | Low | — | **Make diffLimit and diffBytes comparable and surrogate-safe** — diffLimit counts UTF-16 characters, diffBytes counts UTF-8 bytes, and the slice can cut a surrogate pair. [type: defect] [source: inline-fix-rereview-20260921] | S | items/preview-diff-limit-units.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer

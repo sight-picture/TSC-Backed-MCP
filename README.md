@@ -12,8 +12,8 @@ This is the first cut (the "spine"): twelve tools that prove the whole shape —
 | `workspace_list`, `workspace_status`, `workspace_close` | See what is loaded, which TypeScript each workspace resolved to, and unload it |
 | `document_symbols` | Top-level symbols of a file, with the offset of each name |
 | `find_references`, `goto_definition` | Compiler-accurate references and definitions, with capped results and the true total |
-| `rename_preview` | Compute a rename without writing anything: the per-file edits, a unified diff and the files it will guard |
-| `rename_apply` | Apply exactly what was previewed — or refuse cleanly if any guarded file has changed since |
+| `rename_preview` | Compute a rename without writing anything. Returns an `editId` and a bounded summary: true totals, a capped list of affected files with their change counts, and a capped diff (with truncation flags). The complete edit stays staged in the server; `rename_apply` applies all of it whatever the summary was capped to. Only the 25 most recent previews per workspace are kept |
+| `rename_apply` | Apply exactly what was previewed — or refuse cleanly if any guarded file has changed since. The result includes a `diagnosticsDelta`: compiler errors the rename added or removed, each file checked by the project that owns it |
 | `revert_last_apply`, `revert_apply_by_sequence` | Undo an apply, refusing if a file has changed since it |
 
 ## Safety properties
@@ -55,6 +55,8 @@ Then ask the client to call `workspace_load` with the absolute path of a `tsconf
 ## Limits of this first cut
 
 - References and rename are answered by the single project that owns the file. In a solution-style workspace, uses of a symbol from a sibling project are not searched (the result names the project that answered).
+- The file list of a project is re-read from its tsconfig before each references or rename request, so files created after `workspace_load` are seen. A change to which projects a workspace references needs another `workspace_load` with the same path.
+- `diagnosticsDelta` reports; it does not undo. Reverting automatically when a rename introduces an error is planned.
 - Undo history lives in memory for the session.
 - No file operations (move, create, delete) yet.
 
