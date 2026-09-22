@@ -58,13 +58,13 @@ describe('MCP server over stdio', () => {
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
     expect(Object.keys(byName).sort()).toEqual(
       [
-        'document_symbols', 'find_references', 'goto_definition', 'rename_apply', 'rename_preview',
+        'apply_with_verify', 'document_symbols', 'find_references', 'goto_definition', 'rename_apply', 'rename_preview',
         'revert_apply_by_sequence', 'revert_last_apply', 'server_info', 'workspace_close', 'workspace_list',
         'workspace_load', 'workspace_status',
       ],
     );
     for (const t of tools) {
-      const writer = ['rename_apply', 'revert_last_apply', 'revert_apply_by_sequence'].includes(t.name);
+      const writer = ['apply_with_verify', 'rename_apply', 'revert_last_apply', 'revert_apply_by_sequence'].includes(t.name);
       expect(t.annotations?.readOnlyHint, t.name).toBe(!writer);
       expect(t.annotations?.destructiveHint, t.name).toBe(writer);
       expect(t.description, t.name).toBeTruthy();

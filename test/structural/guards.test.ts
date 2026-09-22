@@ -191,14 +191,18 @@ describe('structural: read-only annotations', () => {
     }
   });
 
-  it('only *_apply and revert_* tools are non-read-only', () => {
+  // A writer name ends in `_apply` (rename_apply), starts with `apply_` (apply_with_verify — an
+  // apply that also verifies, not a plain rename), or starts with `revert_`.
+  const isWriterName = (n: string) => n.endsWith('_apply') || n.startsWith('apply_') || n.startsWith('revert_');
+
+  it('only *_apply, apply_* and revert_* tools are non-read-only', () => {
     const writers = tools.filter((t) => !t.readOnly).map((t) => t.name);
-    expect(writers.filter((n) => !(n.endsWith('_apply') || n.startsWith('revert_')))).toEqual([]);
+    expect(writers.filter((n) => !isWriterName(n))).toEqual([]);
     expect(writers).toContain('rename_apply');
   });
 
-  it('every *_apply / revert_* tool is non-read-only (an apply tool marked read-only would be offered in read-only mode)', () => {
-    const mislabelled = tools.filter((t) => (t.name.endsWith('_apply') || t.name.startsWith('revert_')) && t.readOnly);
+  it('every *_apply / apply_* / revert_* tool is non-read-only (an apply tool marked read-only would be offered in read-only mode)', () => {
+    const mislabelled = tools.filter((t) => isWriterName(t.name) && t.readOnly);
     expect(mislabelled).toEqual([]);
   });
 

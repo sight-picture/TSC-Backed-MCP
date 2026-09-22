@@ -68,7 +68,7 @@ export const renamePreviewTool = {
   },
 } satisfies ToolDescriptor & { workerKind: string };
 
-// `_apply` and `revert_*` are the only tools allowed to declare readOnly: false.
+// `_apply`, `apply_*` and `revert_*` are the only tools allowed to declare readOnly: false.
 export const renameApplyTool = {
   name: 'rename_apply',
   readOnly: false,
@@ -79,4 +79,16 @@ export const renameApplyTool = {
     editId: z.string(),
   },
   run: (rt, args: { workspaceId?: string; editId: string }) => rt.renameApply(args),
+} satisfies ToolDescriptor;
+
+export const applyWithVerifyTool = {
+  name: 'apply_with_verify',
+  readOnly: false,
+  description:
+    'Apply a previewed rename by editId, then verify it: if the edit introduces a new diagnostic (compared against the preview), it is automatically reverted and reported as a no-op (reverted: true, with addedDiagnostics) instead of left applied. A clean rename stays applied (reverted: false). When the after-diagnostics could not be computed, verification is skipped and the edit stays applied (reverted: false, with a warning) — no delta beats a wrong one.',
+  inputSchema: {
+    workspaceId: z.string().describe('Required: mutating tools never guess the workspace.'),
+    editId: z.string(),
+  },
+  run: (rt, args: { workspaceId?: string; editId: string }) => rt.renameApplyWithVerify(args),
 } satisfies ToolDescriptor;

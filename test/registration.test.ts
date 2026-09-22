@@ -7,12 +7,13 @@ afterEach(() => {
   delete process.env.TS_MCP_READONLY;
 });
 
-const WRITERS = ['rename_apply', 'revert_apply_by_sequence', 'revert_last_apply'];
+const WRITERS = ['apply_with_verify', 'rename_apply', 'revert_apply_by_sequence', 'revert_last_apply'];
 
 describe('tool registration', () => {
   it('registers exactly the spine surface', () => {
     expect(listTools().map((t) => t.name).sort()).toEqual(
       [
+        'apply_with_verify',
         'document_symbols',
         'find_references',
         'goto_definition',

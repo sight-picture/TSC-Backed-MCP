@@ -3,7 +3,16 @@ import { isAbsolute } from 'node:path';
 import { PathEscapeError, assertWithinRoot } from '../core/paths.js';
 import { WorkspaceRegistry, type WorkspaceEntry } from '../core/workspace-registry.js';
 import type { EditPreview } from '../core/types.js';
-import { commitEdit, revertEditBySequence, revertLastEdit, stagePreview, type ApplyDeps, type ApplyResult } from './apply.js';
+import {
+  commitEdit,
+  commitEditWithVerify,
+  revertEditBySequence,
+  revertLastEdit,
+  stagePreview,
+  type ApplyDeps,
+  type ApplyResult,
+  type VerifyResult,
+} from './apply.js';
 import { EditStore, type EditIo } from './edit-store.js';
 import { Supervisor } from './supervisor.js';
 import { loadUndoState } from './undo-store.js';
@@ -162,6 +171,10 @@ export class Runtime {
 
   async renameApply(args: { workspaceId?: string; editId: string }): Promise<ApplyResult> {
     return commitEdit(this.#mutating(args.workspaceId), args.editId);
+  }
+
+  async renameApplyWithVerify(args: { workspaceId?: string; editId: string }): Promise<VerifyResult> {
+    return commitEditWithVerify(this.#mutating(args.workspaceId), args.editId);
   }
 
   async revertLast(args: { workspaceId?: string }): Promise<ApplyResult> {
