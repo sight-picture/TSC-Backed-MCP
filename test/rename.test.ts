@@ -169,6 +169,32 @@ describe('rename', () => {
     expect(readFileSync(other, 'utf8')).toContain('salute');
   });
 
+  it(
+    'a cheap concurrent request resolves before a multi-file rename preview finishes its diagnostics pass ' +
+      '(proves the worker yields mid-pass instead of blocking the IPC handler to completion; resolution order, not wall-clock timing, is the assertion)',
+    async () => {
+      const other = join(root, 'src/other.ts');
+      writeFileSync(other, "import { greet } from './index';\nexport const s: string = greet('a');\n");
+      const order: string[] = [];
+      // Fire both requests back-to-back, in the same synchronous turn, before either can reply:
+      // the rename's diagnostics pass now touches 2 files (index.ts + other.ts), giving the
+      // per-file yield in diagnosticsByOwner two chances to let the queued 'ping' interleave.
+      const renamePromise = rename(idx(), 'greet', 'salute').then((p) => {
+        order.push('rename');
+        return p;
+      });
+      const pingPromise = rt.supervisor.request(W, { kind: 'ping' }).then((r) => {
+        order.push('ping');
+        return r;
+      });
+      await Promise.all([renamePromise, pingPromise]);
+      // Before the fix, `handle`/`diagnosticsByOwner` ran fully synchronously: a queued 'ping'
+      // could not even be dispatched until the rename's IPC handler returned, so 'rename' would
+      // always resolve first. The yield makes 'ping' win the race deterministically.
+      expect(order).toEqual(['ping', 'rename']);
+    },
+  );
+
   // Integer seconds are exactly representable, so a pinned mtime is reproducible bit-for-bit
   // (restoring a fractional mtimeMs from statSync is not).
   const PINNED_S = 1_700_000_000;
