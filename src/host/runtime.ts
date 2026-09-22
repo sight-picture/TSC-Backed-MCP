@@ -110,7 +110,35 @@ export class Runtime {
     const { workspaceId, ...rest } = args;
     const entry = this.registry.resolve(workspaceId, { mutating: false });
     this.#requireRunning(entry);
-    return this.supervisor.request<T>(entry.id, { kind, ...rest });
+    const result = await this.supervisor.request<Record<string, unknown>>(entry.id, { kind, ...rest });
+    return this.#flagExternal(result, rest.file, entry.rootDir) as T;
+  }
+
+  // Reads, unlike writes, are ANSWERED for files outside the workspace root (a legitimate
+  // monorepo-leaf sibling-include shape, e.g. a leaf tsconfig `include: ["src", "../shared"]`) but
+  // flagged, so a caller can tell the difference: `queriedFileExternal` for the file the caller
+  // asked about (document_symbols/find_references/goto_definition all take `file`), and
+  // per-item `external` for any `items[].file` the worker returned (find_references/goto_definition
+  // hits, which may resolve into a sibling project outside root). Same containment rule as writes
+  // (assertWithinRoot/PathEscapeError); only the miss action differs (flag here, refuse for writes).
+  #flagExternal(result: Record<string, unknown>, queriedFile: unknown, rootDir: string): Record<string, unknown> {
+    const isExternal = (f: string): boolean => {
+      try {
+        assertWithinRoot(f, rootDir);
+        return false;
+      } catch (e) {
+        if (e instanceof PathEscapeError) return true;
+        throw e;
+      }
+    };
+    const out: Record<string, unknown> = { ...result };
+    if (typeof queriedFile === 'string') out.queriedFileExternal = isExternal(queriedFile);
+    if (Array.isArray(out.items)) {
+      out.items = (out.items as Record<string, unknown>[]).map((item) =>
+        typeof item.file === 'string' ? { ...item, external: isExternal(item.file) } : item,
+      );
+    }
+    return out;
   }
 
   async renamePreview(args: { workspaceId?: string; file: string; position: number; newName: string }): Promise<EditPreview> {

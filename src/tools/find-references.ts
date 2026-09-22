@@ -5,7 +5,8 @@ export const findReferencesTool = {
   name: 'find_references',
   readOnly: true,
   description:
-    'References to the symbol at a position, searched across every project that can see the file (its owner plus any sibling whose program imports it), reported as "projects". Results are capped; "total" is the true count.',
+    'References to the symbol at a position, searched across every project that can see the file (its owner plus any sibling whose program imports it), reported as "projects". Results are capped; "total" is the true count. ' +
+    '"queriedFileExternal" is true when `file` lies outside the workspace root; each item carries "external" when its own file does, too (e.g. a sibling-include path) — such items are still answered, not refused.',
   workerKind: 'findReferences',
   inputSchema: {
     workspaceId: z.string().optional().describe('Omit only when exactly one workspace is loaded.'),

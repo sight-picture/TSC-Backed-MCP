@@ -61,3 +61,67 @@ describe('rename_preview containment (I3)', () => {
     expect(readFileSync(consumer(), 'utf8')).toContain('export const double');
   });
 });
+
+// Read-tool containment: unlike rename_preview/FileWriter (which REFUSE a file outside the
+// workspace root), the three read tools ANSWER for it and flag the miss instead — a read has no
+// follow-on disk mutation to protect against, and refusing would break this exact sibling-include
+// fixture. Reuses the app/shared fixture above.
+describe('read-tool containment (queriedFileExternal / external)', () => {
+  it('document_symbols on an outside-root file still answers, flagged queriedFileExternal: true', async () => {
+    const { workspaceId } = await rt.load(join(app, 'tsconfig.json'));
+    const r = await rt.read<{ symbols: { name: string }[]; queriedFileExternal: boolean }>('documentSymbols', {
+      workspaceId,
+      file: lib(),
+    });
+    expect(r.queriedFileExternal).toBe(true);
+    expect(r.symbols.map((s) => s.name)).toContain('sharedValue');
+  });
+
+  it('document_symbols on an in-root file is flagged queriedFileExternal: false', async () => {
+    const { workspaceId } = await rt.load(join(app, 'tsconfig.json'));
+    const r = await rt.read<{ symbols: { name: string }[]; queriedFileExternal: boolean }>('documentSymbols', {
+      workspaceId,
+      file: consumer(),
+    });
+    expect(r.queriedFileExternal).toBe(false);
+  });
+
+  it('find_references queried from in-root still answers hits in the outside-root sibling, each flagged external', async () => {
+    const { workspaceId } = await rt.load(join(app, 'tsconfig.json'));
+    const text = readFileSync(consumer(), 'utf8');
+    const r = await rt.read<{
+      items: { file: string; external?: boolean }[];
+      queriedFileExternal: boolean;
+    }>('findReferences', { workspaceId, file: consumer(), position: text.indexOf('sharedValue') });
+    expect(r.queriedFileExternal).toBe(false);
+    expect(r.items.length).toBeGreaterThan(1); // the import use in consumer + the declaration in lib
+    const inLib = r.items.find((i) => normalizePath(i.file) === normalizePath(lib()));
+    const inConsumer = r.items.find((i) => normalizePath(i.file) === normalizePath(consumer()));
+    expect(inLib?.external).toBe(true);
+    expect(inConsumer?.external).toBe(false);
+  });
+
+  it('goto_definition queried from in-root still answers a definition in the outside-root sibling, flagged external', async () => {
+    const { workspaceId } = await rt.load(join(app, 'tsconfig.json'));
+    const text = readFileSync(consumer(), 'utf8');
+    const r = await rt.read<{
+      items: { file: string; external?: boolean }[];
+      queriedFileExternal: boolean;
+    }>('gotoDefinition', { workspaceId, file: consumer(), position: text.indexOf('sharedValue') });
+    expect(r.queriedFileExternal).toBe(false);
+    expect(r.items).toHaveLength(1);
+    expect(normalizePath(r.items[0]!.file)).toBe(normalizePath(lib()));
+    expect(r.items[0]!.external).toBe(true);
+  });
+
+  it('goto_definition queried directly on the outside-root file is flagged queriedFileExternal: true', async () => {
+    const { workspaceId } = await rt.load(join(app, 'tsconfig.json'));
+    const text = readFileSync(lib(), 'utf8');
+    const r = await rt.read<{ items: unknown[]; queriedFileExternal: boolean }>('gotoDefinition', {
+      workspaceId,
+      file: lib(),
+      position: text.indexOf('sharedValue'),
+    });
+    expect(r.queriedFileExternal).toBe(true);
+  });
+});
