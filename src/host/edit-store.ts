@@ -76,8 +76,23 @@ export class RevertFailedError extends Error {
   }
 }
 
-/** Staged-but-never-applied previews kept per store; the oldest is evicted first. (Undo history is NOT bounded here.) */
+/** Staged-but-never-applied previews kept per store; the oldest is evicted first. */
 export const MAX_STAGED_PREVIEWS = 25;
+
+/**
+ * Undo records kept per store, and the cap on their total retained text (`before` + `after` for
+ * every file, summed across every record). Whichever cap is hit first evicts the oldest record(s)
+ * on the next `commit()`; the eviction count is reported via `commit()`'s `evicted` field. Generous
+ * defaults: evicting a still-wanted undo record is a worse failure mode than a slightly larger
+ * memory footprint.
+ */
+export const MAX_UNDO_RECORDS = 50;
+export const MAX_UNDO_BYTES = 20 * 1024 * 1024; // 20 MB of before+after text, summed across all records
+
+/** Sum of before+after text length for every file in one undo record. */
+function recordBytes(r: UndoRecord): number {
+  return r.files.reduce((sum, f) => sum + f.before.length + f.after.length, 0);
+}
 
 export class EditStore {
   #staged = new Map<string, EditPreview>();
@@ -136,8 +151,25 @@ export class EditStore {
     while (this.#staged.size > MAX_STAGED_PREVIEWS) this.#staged.delete(this.#staged.keys().next().value!);
   }
 
-  /** `diagnosticsBefore` is the staged preview's, returned here because the editId is consumed by the commit. */
-  commit(editId: string, io: EditIo): { sequence: number; files: string[]; diagnosticsBefore: Diagnostic[] } {
+  /** Direct reference to the most recent undo record (no clone); callers must not mutate it. */
+  peekLast(): UndoRecord | undefined {
+    return this.#undo[this.#undo.length - 1];
+  }
+
+  /** Direct reference to the undo record for a given sequence (no clone); callers must not mutate it. */
+  peekBySequence(sequence: number): UndoRecord | undefined {
+    return this.#undo.find((r) => r.sequence === sequence);
+  }
+
+  /**
+   * `diagnosticsBefore` is the staged preview's, returned here because the editId is consumed by
+   * the commit. `evicted` is the number of oldest undo records dropped to stay within
+   * `MAX_UNDO_RECORDS`/`MAX_UNDO_BYTES` (0 when nothing was evicted).
+   */
+  commit(
+    editId: string,
+    io: EditIo,
+  ): { sequence: number; files: string[]; diagnosticsBefore: Diagnostic[]; evicted: number } {
     const p = this.#staged.get(editId);
     if (!p) throw new Error(`unknown editId: ${editId}`);
     // Every outcome below consumes the editId: a preview that no longer describes reality must not be retried.
@@ -208,7 +240,17 @@ export class EditStore {
       sequence,
       files: plan.map((s) => ({ fileName: s.fileName, before: s.before, after: s.next })),
     });
-    return { sequence, files: wrote, diagnosticsBefore: p.diagnosticsBefore };
+
+    let evicted = 0;
+    let totalBytes = this.#undo.reduce((sum, r) => sum + recordBytes(r), 0);
+    while (this.#undo.length > MAX_UNDO_RECORDS || totalBytes > MAX_UNDO_BYTES) {
+      const oldest = this.#undo.shift();
+      if (!oldest) break; // never true in practice (we just pushed one), but keeps this loop provably terminating
+      totalBytes -= recordBytes(oldest);
+      evicted++;
+    }
+
+    return { sequence, files: wrote, diagnosticsBefore: p.diagnosticsBefore, evicted };
   }
 
   revertLast(io: EditIo): number {
