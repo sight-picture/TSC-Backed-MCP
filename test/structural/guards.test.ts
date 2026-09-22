@@ -57,9 +57,20 @@ describe('scanner sanity: the rules see real violations (a guard never seen to f
     "import { FileWriter } from '../host/file-writer.js';",
     "import { FileWriter } from './file-writer';",
     "const m = await import('./file-writer.js');",
+    "import { FileWriter } from '../host/file-writer.ts';", // an explicit .ts extension
+    "import { FileWriter } from '../host/file-writer.mts';",
+    "const { FileWriter } = require('../host/file-writer');",
+    "import fw = require('./file-writer.js');",
   ])('flags a FileWriter import: %j', (src) => {
     expect(importsFileWriter(src)).toBe(true);
   });
+
+  it.each(["import { x } from './file-writer-utils.js';", "import { x } from './my-file-writers';"])(
+    'does not flag an unrelated module name: %j',
+    (src) => {
+      expect(importsFileWriter(src)).toBe(false);
+    },
+  );
 
   it.each([
     "import { writeFileSync } from 'node:fs';",
@@ -69,6 +80,24 @@ describe('scanner sanity: the rules see real violations (a guard never seen to f
     "import { promises as fs } from 'node:fs';\nawait fs.writeFile(p, x);",
     "import { writeFile } from 'node:fs/promises';",
     "const fs = require('node:fs');\nfs.unlinkSync(p);",
+    // aliased bindings of the fs module (the alias is arbitrary, so it cannot be a name list)
+    "import * as nodeFs from 'node:fs';\nnodeFs.writeFileSync(p, x);",
+    "import nodeFs from 'fs';\nnodeFs.rmSync(p);",
+    "import * as F from 'node:fs';\nF.promises.writeFile(p, x);",
+    "import { promises as p } from 'node:fs';\nawait p.unlink(x);",
+    "import fsx = require('node:fs');\nfsx.writeFileSync(p, x);",
+    "const nfs = require('node:fs');\nnfs.mkdirSync(d);",
+    // no binding at all: the call is made on the require()/import() result
+    "require('node:fs').writeFileSync(p, x);",
+    "(await import('node:fs/promises')).writeFile(p, x);",
+    // destructured out of the module or out of a binding
+    "const { writeFileSync } = require('node:fs');",
+    "const { writeFile } = await import('node:fs/promises');",
+    "import { promises } from 'node:fs';\nconst { writeFile } = promises;",
+    // open may write depending on flags, so it is treated as a write API
+    "import { openSync } from 'node:fs';",
+    "import * as fs from 'node:fs';\nfs.openSync(p, 'w');",
+    "import { promises as fsp } from 'node:fs';\nawait fsp.open(p, 'w');",
   ])('flags an fs write API: %j', (src) => {
     expect(usesFsWriteApi(src)).toBe(true);
   });
@@ -78,8 +107,17 @@ describe('scanner sanity: the rules see real violations (a guard never seen to f
     "import * as fs from 'node:fs';\nfs.realpathSync.native(p);",
     "import { writeFileSync } from './my-fake-module.js';",
     'const writeFileSync = 1;',
+    "import * as nodeFs from 'node:fs';\nnodeFs.readFileSync(p);",
+    "import { readFileSync } from 'node:fs';\nconst other = { writeFileSync() {} };\nother.writeFileSync();",
+    "require('node:fs').readFileSync(p);",
+    "const { readFileSync } = require('node:fs');",
   ])('does not flag %j', (src) => {
     expect(usesFsWriteApi(src)).toBe(false);
+  });
+
+  it('discovers a tool declared outside src/tools (discovery is by shape, not by directory)', () => {
+    const src = "export const rogue = { name: 'rogue_apply', readOnly: true };";
+    expect(discoverTools('src/host/rogue.ts', src)).toEqual([{ file: 'src/host/rogue.ts', name: 'rogue_apply', readOnly: true }]);
   });
 
   it('discovers tool declarations and their readOnly flag', () => {
@@ -121,6 +159,8 @@ describe('structural: FileWriter is the only write chokepoint', () => {
     expect(importers).toContain('src/tools/apply-io.ts');
   });
 
+  // file-writer.ts is the documented exemption: it writes, and its diskHasBom opens read-only
+  // (`open`/`openSync` count as write APIs because the flags are not decidable from text).
   it('no module other than file-writer.ts uses a node:fs write API', () => {
     const offenders = files.filter((f) => usesFsWriteApi(f.code)).map((f) => f.file);
     expect(offenders).toEqual(['src/host/file-writer.ts']);
@@ -128,7 +168,8 @@ describe('structural: FileWriter is the only write chokepoint', () => {
 });
 
 describe('structural: read-only annotations', () => {
-  const tools = files.filter((f) => f.file.startsWith('src/tools/')).flatMap((f) => discoverTools(f.file, f.code));
+  // ALL of src, not just src/tools: a tool declared anywhere must still be seen by these rules.
+  const tools = files.flatMap((f) => discoverTools(f.file, f.code));
 
   it('discovers the shipped tools (the guard is not vacuous)', () => {
     const names = tools.map((t) => t.name);
@@ -137,8 +178,8 @@ describe('structural: read-only annotations', () => {
     }
   });
 
-  it('every file in src/tools that declares tools declares readOnly explicitly on each', () => {
-    for (const f of files.filter((x) => x.file.startsWith('src/tools/'))) {
+  it('every file in src that declares tools declares readOnly explicitly on each', () => {
+    for (const f of files) {
       const declared = [...f.code.matchAll(/\bname:\s*['"]([a-z0-9_]+)['"]/g)].map((m) => m[1]);
       const withFlag = discoverTools(f.file, f.code).map((t) => t.name);
       expect(withFlag.sort(), f.file).toEqual(declared.sort());

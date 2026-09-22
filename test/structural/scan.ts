@@ -57,23 +57,55 @@ export function hasNumericSyntaxKind(code: string): boolean {
 // --- rule: FileWriter is the only thing that touches the disk for writing --------------------
 
 export function importsFileWriter(code: string): boolean {
-  return /\bfrom\s+['"][^'"]*file-writer(?:\.js)?['"]/.test(code) || /\bimport\(\s*['"][^'"]*file-writer/.test(code);
+  return (
+    /\bfrom\s+['"][^'"]*file-writer(?:\.[cm]?[jt]s)?['"]/.test(code) ||
+    /\b(?:import|require)\(\s*['"][^'"]*file-writer/.test(code) ||
+    /\bimport\s+[\w$]+\s*=\s*require\(\s*['"][^'"]*file-writer/.test(code)
+  );
 }
 
 const FS_SPECIFIER = /['"](?:node:)?fs(?:\/promises)?['"]/;
+const FS_MODULE = String.raw`['"](?:node:)?fs(?:/promises)?['"]`;
+// `open`/`openSync` are included although a read-only open is legitimate: whether the flags write
+// is not decidable here, so the ONE module allowed to touch the disk (file-writer.ts, which opens
+// read-only to sniff a BOM) is the documented exemption.
 const WRITE_MEMBERS = [
   'writeFile', 'writeFileSync', 'appendFile', 'appendFileSync', 'createWriteStream', 'unlink', 'unlinkSync',
   'rm', 'rmSync', 'rmdir', 'rmdirSync', 'rename', 'renameSync', 'mkdir', 'mkdirSync', 'copyFile', 'copyFileSync',
   'cp', 'cpSync', 'truncate', 'truncateSync', 'ftruncate', 'ftruncateSync', 'symlink', 'symlinkSync', 'link',
-  'linkSync', 'chmod', 'chmodSync', 'utimes', 'utimesSync', 'writeSync', 'write',
+  'linkSync', 'chmod', 'chmodSync', 'utimes', 'utimesSync', 'writeSync', 'write', 'open', 'openSync',
 ];
+
+// Every identifier the file binds to the fs module or its `promises` namespace, whatever the
+// spelling: `import * as nodeFs`, `import fs`, `import { promises as p }`, `const x = require(...)`,
+// `import x = require(...)`, `const x = await import(...)`. fs/fsp/promises are always assumed.
+function fsBindings(code: string): string[] {
+  const out = new Set(['fs', 'fsp', 'promises']);
+  const add = (re: RegExp) => {
+    for (const m of code.matchAll(re)) out.add(m[1]!);
+  };
+  add(new RegExp(String.raw`\bimport\s*\*\s*as\s+([\w$]+)\s+from\s*${FS_MODULE}`, 'g'));
+  add(new RegExp(String.raw`\bimport\s+([\w$]+)\s*(?:,\s*\{[^}]*\})?\s*from\s*${FS_MODULE}`, 'g'));
+  add(new RegExp(String.raw`\bimport\s*\{[^}]*\b(?:promises|default)\s+as\s+([\w$]+)[^}]*\}\s*from\s*${FS_MODULE}`, 'g'));
+  add(new RegExp(String.raw`\bimport\s+([\w$]+)\s*=\s*require\(\s*${FS_MODULE}`, 'g'));
+  add(new RegExp(String.raw`\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:await\s+)?(?:require|import)\(\s*${FS_MODULE}`, 'g'));
+  return [...out];
+}
+
 export function usesFsWriteApi(code: string): boolean {
   if (!(FS_SPECIFIER.test(code) || /\brequire\(\s*['"](?:node:)?fs/.test(code))) return false;
   const names = WRITE_MEMBERS.join('|');
-  // Either `fs.writeFileSync(...)` style, or a named import of one of the write members.
+  const ids = fsBindings(code).join('|');
+  const test = (re: string) => new RegExp(re).test(code);
   return (
-    new RegExp(String.raw`\b(?:fs|fsp|promises)\s*\.\s*(?:${names})\b`).test(code) ||
-    new RegExp(String.raw`\bimport\s*\{[^}]*\b(?:${names})\b[^}]*\}\s*from\s*['"](?:node:)?fs`).test(code)
+    // `fs.writeFileSync(...)` / `nodeFs.promises.writeFile(...)` through any bound name
+    test(String.raw`\b(?:${ids})\s*(?:\.\s*promises\s*)?\.\s*(?:${names})\b`) ||
+    // `require('node:fs').writeFileSync(...)` / `(await import('fs/promises')).writeFile(...)` used inline
+    test(String.raw`\b(?:require|import)\(\s*${FS_MODULE}\s*\)\s*\)?\s*(?:\.\s*promises\s*)?\.\s*(?:${names})\b`) ||
+    // a named import of a write member
+    test(String.raw`\bimport\s*\{[^}]*\b(?:${names})\b[^}]*\}\s*from\s*${FS_MODULE}`) ||
+    // destructuring one out of the module (`const { writeFile } = require('fs')`) or out of a bound name
+    test(String.raw`\{[^}]*\b(?:${names})\b[^}]*\}\s*=\s*(?:await\s+)?(?:(?:require|import)\(\s*${FS_MODULE}\s*\)|(?:${ids})\b)`)
   );
 }
 
