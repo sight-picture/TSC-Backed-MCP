@@ -179,7 +179,7 @@
     {
       "id": "read-path-containment",
       "order": 5,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "read-path-containment"
       ],
@@ -208,10 +208,10 @@
         "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/read-path-containment",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/9",
+      "mergedAt": "2026-09-22T12:58:05Z",
       "notes": null,
       "fileSetHash": "53b1d56b91359995277325a9f665e040bfd2c2f584db5e39fed2a74a77954a24",
       "stanzaHash": "6064a6e0e1107ee962e25233b43c9c55dc98cf64562df1a8f5ba7dae55b44262",
@@ -220,7 +220,7 @@
     {
       "id": "undo-history-bounds",
       "order": 6,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "undo-history-bounds"
       ],
@@ -247,10 +247,10 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/undo-history-bounds",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/10",
+      "mergedAt": "2026-09-22T12:59:30Z",
       "notes": null,
       "fileSetHash": "1cc16056eece4bc0bf5ca8ca2c2f038b23c648665fb1eec289d80752809c8622",
       "stanzaHash": "09627d52300d57a1607cf7292f2740f2076098777a4065924aeddede0b9a4147",
@@ -259,7 +259,7 @@
     {
       "id": "diagnostics-worker-blocking",
       "order": 7,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "diagnostics-worker-blocking"
       ],
@@ -288,10 +288,10 @@
         "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/diagnostics-worker-blocking",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/11",
+      "mergedAt": "2026-09-22T13:10:24Z",
       "notes": null,
       "fileSetHash": "7fc4eb7d641fb5d3c2a37e32135d983b52a3405638ddeb3c0de534a7cd560c00",
       "stanzaHash": "8822a8d38d3dd86af12422f62adc20d06ffccfbe19e409585abdf9105d63019f",
@@ -379,7 +379,7 @@
     {
       "id": "readonly-env-strictness",
       "order": 10,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "readonly-env-strictness"
       ],
@@ -408,10 +408,10 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/readonly-env-strictness",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/8",
+      "mergedAt": "2026-09-22T13:00:47Z",
       "notes": null,
       "fileSetHash": "c7171a363e0bb97e11d13b110cd354f15808211fd8f1b668d8da0090a5867428",
       "stanzaHash": "b87681cef07ffdfbe111c1bd1c48480813dbf01541dfc7653e1250580c727091",

@@ -6,6 +6,10 @@
 
 - Fixed: undo records now persist to a session scratchpad outside the repo and survive a server restart, with the sequence counter itself restored so a fresh store never reissues one already handed out.
 - Fixed: `FileWriter` writes are now atomic (temp file + rename), so a failed write can no longer truncate the target file.
+- Fixed: `document_symbols`, `find_references`, and `goto_definition` now flag files outside the workspace root (`external`/`queriedFileExternal`) instead of silently answering for them with no containment signal.
+- Fixed: undo history is now bounded (record count + byte cap, oldest evicted first, evictions reported as a warning) and reverting no longer clones the whole undo stack to read one record.
+- Fixed: `rename_preview`'s diagnostics pass no longer blocks other requests to the same workspace's worker — the per-file diagnostics loop now yields to the event loop between files.
+- Fixed: `TS_MCP_READONLY` now fails closed — any value other than `0`/`false`/`no`/`off` enables read-only mode, decided by one shared predicate instead of two independent literal comparisons.
 
 ### Changed
 
