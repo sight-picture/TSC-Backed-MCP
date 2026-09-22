@@ -5,7 +5,7 @@ export const findReferencesTool = {
   name: 'find_references',
   readOnly: true,
   description:
-    'References to the symbol at a position, from the project that owns the file (reported as "project"). Results are capped; "total" is the true count.',
+    'References to the symbol at a position, searched across every project that can see the file (its owner plus any sibling whose program imports it), reported as "projects". Results are capped; "total" is the true count.',
   workerKind: 'findReferences',
   inputSchema: {
     workspaceId: z.string().optional().describe('Omit only when exactly one workspace is loaded.'),

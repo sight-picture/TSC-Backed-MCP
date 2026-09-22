@@ -1,7 +1,7 @@
 import { dirname, resolve } from 'node:path';
 import { ScriptVersions, createHostConfig } from './snapshot-host.js';
 import { resolveGraph, type ConfigNode } from '../core/tsconfig-graph.js';
-import { normalizePath } from '../core/paths.js';
+import { normalizePath, pathKey } from '../core/paths.js';
 
 type Ts = any; // the dynamically loaded instance; shape is guarded by TsApi
 
@@ -87,4 +87,17 @@ export function readConfigWith(ts: Ts) {
 
 export function buildProjects(ts: Ts, rootTsconfig: string): ProjectHost[] {
   return resolveGraph(normalizePath(rootTsconfig), readConfigWith(ts)).map((n) => new ProjectHost(ts, n));
+}
+
+// Every project whose CURRENT Program contains `file` — the owner (file is one of its config
+// roots) plus any sibling that pulls it in transitively via import. Program membership, not
+// `ts.Symbol` identity: an imported file appears in `getSourceFiles()` even when it is not a
+// config root of that project (test/project.test.ts:12-25), so this is the correct correlation
+// for "which other projects already see this file", not "which one project owns it". The owner
+// is always included by construction: its own fileNames are config roots of its own Program.
+export function projectsSeeing(projects: ProjectHost[], file: string): ProjectHost[] {
+  const want = pathKey(file);
+  return projects.filter((p) =>
+    (p.getProgram().getSourceFiles() as { fileName: string }[]).some((sf) => pathKey(sf.fileName) === want),
+  );
 }

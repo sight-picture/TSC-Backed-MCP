@@ -111,11 +111,12 @@ describe.each(REPOS)('$name', ({ tsconfig, solution }) => {
       kind: 'findReferences',
       file: withSymbol!.file,
       position: withSymbol!.sym.start,
-    })) as { total: number; truncated: boolean; items: unknown[]; project: string };
+    })) as { total: number; truncated: boolean; items: unknown[]; projects: string[] };
     // The declaration is always one of its own references.
     expect(refs.total).toBeGreaterThanOrEqual(1);
     expect(refs.items.length).toBeLessThanOrEqual(refs.total);
-    expect(projects.map((p) => normalizePath(p.path))).toContain(normalizePath(refs.project));
+    expect(refs.projects.length).toBeGreaterThanOrEqual(1);
+    for (const p of refs.projects) expect(projects.map((q) => normalizePath(q.path))).toContain(normalizePath(p));
   }, 120_000);
 
   it.runIf(present)('left the repository byte-for-byte untouched (git status identical)', () => {
