@@ -76,4 +76,29 @@ describe('tool registration', () => {
     delete process.env.TS_MCP_READONLY;
     expect(listTools().length).toBe(before);
   });
+
+  it.each(['true', 'TRUE', 'yes', 'on', 'garbage'])(
+    'treats TS_MCP_READONLY=%s as read-only (fail closed on unrecognized truthy spellings)',
+    (value) => {
+      process.env.TS_MCP_READONLY = value;
+      const names = listTools().map((t) => t.name);
+      for (const w of WRITERS) expect(names).not.toContain(w);
+      expect(names).toContain('rename_preview');
+    },
+  );
+
+  it.each(['0', 'false', 'FALSE', 'no', 'off'])(
+    'treats TS_MCP_READONLY=%s as NOT read-only (explicit falsy spellings opt out)',
+    (value) => {
+      process.env.TS_MCP_READONLY = value;
+      const names = listTools().map((t) => t.name);
+      for (const w of WRITERS) expect(names).toContain(w);
+    },
+  );
+
+  it('treats TS_MCP_READONLY unset as NOT read-only', () => {
+    delete process.env.TS_MCP_READONLY;
+    const names = listTools().map((t) => t.name);
+    for (const w of WRITERS) expect(names).toContain(w);
+  });
 });
