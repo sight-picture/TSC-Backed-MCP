@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   EditStore,
   MAX_STAGED_PREVIEWS,
+  MAX_UNDO_BYTES,
+  MAX_UNDO_RECORDS,
   PartialWriteError,
   PreconditionDriftError,
   RevertConflictError,
@@ -574,5 +576,60 @@ describe('EditStore staged-preview bound (I6)', () => {
     for (let i = 0; i < MAX_STAGED_PREVIEWS; i++) store.stage(preview(files, `e${i}`));
     store.stage(preview(files, 'e0')); // same id again: still 25 distinct previews
     expect(store.commit('e1', memIo(files)).files).toEqual(['a.ts']);
+  });
+});
+
+describe('EditStore undo-history bound (bl: undo-history-bounds)', () => {
+  it('a commit past MAX_UNDO_RECORDS evicts the oldest record and reports the count', () => {
+    const files = { 'a.ts': 'a'.repeat(MAX_UNDO_RECORDS + 2) };
+    const store = new EditStore('ws_1');
+    const sequences: number[] = [];
+    for (let i = 0; i <= MAX_UNDO_RECORDS; i++) {
+      store.stage(preview(files, `e${i}`, i, 'Z'));
+      const r = store.commit(`e${i}`, memIo(files));
+      sequences.push(r.sequence);
+      expect(r.evicted).toBe(i === MAX_UNDO_RECORDS ? 1 : 0);
+    }
+
+    // the oldest sequence was evicted: reverting it fails with the SAME error as an unknown sequence
+    expect(() => store.revertBySequence(sequences[0]!, memIo(files))).toThrowError(
+      new RegExp(`No applied edit with sequence ${sequences[0]}\\b`),
+    );
+    // a surviving mid-stack record is still tracked (not evicted, unlike sequences[0])
+    expect(store.peekBySequence(sequences[10]!)?.sequence).toBe(sequences[10]);
+    // the newest is still revertible after the eviction cycle
+    expect(store.peekLast()?.sequence).toBe(sequences[sequences.length - 1]);
+    expect(store.revertLast(memIo(files))).toBe(sequences[sequences.length - 1]);
+  });
+
+  it('a single record whose text exceeds MAX_UNDO_BYTES is evicted immediately, reported by the same commit', () => {
+    // before+after for one file is ~2x its length; size this so the sum alone exceeds the byte cap.
+    const big = 'x'.repeat(Math.ceil(MAX_UNDO_BYTES / 2) + 1024);
+    const files = { 'a.ts': big };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files));
+    const r = store.commit('e1', memIo(files));
+    expect(r.evicted).toBe(1);
+    expect(store.peekLast()).toBeUndefined();
+    expect(() => store.revertLast(memIo(files))).toThrowError(/nothing to revert/i);
+  });
+
+  it('peekLast/peekBySequence return the record directly without consuming or mutating the undo stack', () => {
+    const files = { 'a.ts': 'abc', 'b.ts': 'xyz' };
+    const store = new EditStore('ws_1');
+    store.stage(preview({ 'a.ts': 'abc' }, 'e1'));
+    const first = store.commit('e1', memIo(files));
+    store.stage(preview({ 'b.ts': 'xyz' }, 'e2'));
+    const second = store.commit('e2', memIo(files));
+
+    expect(store.peekLast()?.sequence).toBe(second.sequence);
+    expect(store.peekBySequence(first.sequence)?.sequence).toBe(first.sequence);
+    expect(store.peekBySequence(first.sequence)?.files.map((f) => f.fileName)).toEqual(['a.ts']);
+    expect(store.peekBySequence(999)).toBeUndefined();
+
+    // repeated peeking is read-only: both records are still independently revertible afterwards
+    expect(store.snapshotUndo()).toHaveLength(2);
+    store.revertBySequence(first.sequence, memIo(files));
+    expect(store.revertLast(memIo(files))).toBe(second.sequence);
   });
 });

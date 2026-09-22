@@ -83,13 +83,16 @@ export async function commitEdit(deps: ApplyDeps, editId: string): Promise<Apply
   // Refuse BEFORE the store touches anything: the editId stays staged and no file is read or written.
   refuseIfReadOnly(deps, `edit ${editId}`);
   try {
-    const { diagnosticsBefore, ...r } = deps.store.commit(editId, deps.io);
+    const { diagnosticsBefore, evicted, ...r } = deps.store.commit(editId, deps.io);
     persistUndoState(deps);
-    const warnings = await invalidate(deps, r.files); // the worker must see the new text BEFORE it is asked about it
+    const evictionWarning = evicted > 0 ? [`evicted ${evicted} undo record(s) to stay within the undo cap`] : [];
+    const invalidateWarnings = await invalidate(deps, r.files); // the worker must see the new text BEFORE it is asked about it
     // A worker that could not be told about the write may serve pre-edit text: no delta beats a wrong one.
-    if (warnings.length > 0) return { ...r, warnings, diagnosticsDelta: null };
+    if (invalidateWarnings.length > 0) {
+      return { ...r, warnings: [...evictionWarning, ...invalidateWarnings], diagnosticsDelta: null };
+    }
     const { delta, warnings: deltaWarnings } = await deltaAgainst(deps, r.files, diagnosticsBefore);
-    return { ...r, warnings: [...warnings, ...deltaWarnings], diagnosticsDelta: delta };
+    return { ...r, warnings: [...evictionWarning, ...invalidateWarnings, ...deltaWarnings], diagnosticsDelta: delta };
   } catch (e) {
     // A partial write touched files (then restored them): the worker must not keep pre-restore versions.
     if (e instanceof PartialWriteError) await invalidate(deps, [...e.wrote, e.failedAt]);
@@ -97,19 +100,19 @@ export async function commitEdit(deps: ApplyDeps, editId: string): Promise<Apply
   }
 }
 
-function recordFiles(records: UndoRecord[], pick: (r: UndoRecord[]) => UndoRecord | undefined): string[] {
-  return pick(records)?.files.map((f) => f.fileName) ?? [];
+function recordFileNames(rec: UndoRecord | undefined): string[] {
+  return rec?.files.map((f) => f.fileName) ?? [];
 }
 
 export async function revertLastEdit(deps: ApplyDeps): Promise<ApplyResult> {
   refuseIfReadOnly(deps, 'the last apply (revert)');
-  const files = recordFiles(deps.store.snapshotUndo(), (r) => r[r.length - 1]);
+  const files = recordFileNames(deps.store.peekLast());
   return revertWith(deps, files, () => deps.store.revertLast(deps.io));
 }
 
 export async function revertEditBySequence(deps: ApplyDeps, sequence: number): Promise<ApplyResult> {
   refuseIfReadOnly(deps, `apply #${sequence} (revert)`);
-  const files = recordFiles(deps.store.snapshotUndo(), (r) => r.find((x) => x.sequence === sequence));
+  const files = recordFileNames(deps.store.peekBySequence(sequence));
   return revertWith(deps, files, () => deps.store.revertBySequence(sequence, deps.io));
 }
 
