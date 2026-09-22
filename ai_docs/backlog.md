@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-22T13:36:07Z
+**updated_at:** 2026-09-22T13:47:55Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -57,7 +57,8 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `load-cleanup-on-projects-failure` | Medium | — | **Unregister a workspace whose first project listing fails** — Runtime.load sends the projects request outside the try that removes a new workspace on failure, so a broken child tsconfig leaves it registered with a live worker. [type: defect] [source: inline-fix-rereview-20260921] | S | items/load-cleanup-on-projects-failure.md |
+| `undo-persist-surface-warnings` | Medium | — | **Surface undo-state persist failures as ApplyResult warnings** — saveUndoState swallows failures silently instead of mirroring invalidate()'s warning pattern. [type: defect] [source: backlog-remediate-20260922T115026Z] | M | items/undo-persist-surface-warnings.md |
+| `undo-restore-integration-test` | Medium | — | **Add a Runtime-level integration test for undo-state restore-across-restart** — the load()/apply.ts persistence wiring has no end-to-end regression coverage. [type: chore] [source: backlog-remediate-20260922T115026Z] | S | items/undo-restore-integration-test.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
@@ -81,6 +82,8 @@
 | `broken-tsconfig-policy` | Low | — | **Attribute and unify broken-tsconfig behaviour** — a config that stops parsing mid-session makes find_references/rename_preview throw a bare compiler message while other reads answer from the stale set. [type: defect] [source: inline-fix-rereview-20260921] | M | items/broken-tsconfig-policy.md |
 | `evicted-editid-message` | Low | — | **Say why an editId is unknown** — an id evicted by the 25-preview cap, consumed by an apply, or never issued all read "unknown editId". [type: enhancement] [source: inline-fix-rereview-20260921] | S | items/evicted-editid-message.md |
 | `preview-diff-limit-units` | Low | — | **Make diffLimit and diffBytes comparable and surrogate-safe** — diffLimit counts UTF-16 characters, diffBytes counts UTF-8 bytes, and the slice can cut a surrogate pair. [type: defect] [source: inline-fix-rereview-20260921] | S | items/preview-diff-limit-units.md |
+| `agents-md-known-limits-stale` | Low | — | **Fix stale Known-limits line in AGENTS.md** — still claims references/rename are owner-only after cross-project-refs-rename shipped cross-project search. [type: docs] [source: backlog-remediate-20260922T115026Z] | S | items/agents-md-known-limits-stale.md |
+| `runtime-duplication-cleanup` | Low | — | **Extract two shared helpers in Runtime** — assertWithinRoot/PathEscapeError check and workspace-teardown sequence are each duplicated once. [type: cleanup] [source: backlog-remediate-20260922T115026Z] | S | items/runtime-duplication-cleanup.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer
