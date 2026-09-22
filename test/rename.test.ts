@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { Supervisor } from '../src/host/supervisor.js';
 import { EditStore, PreconditionDriftError } from '../src/host/edit-store.js';
+import { Runtime } from '../src/host/runtime.js';
 import { ReadOnlyViolationError } from '../src/core/read-only.js';
-import { commitEdit, revertLastEdit, type ApplyDeps } from '../src/host/apply.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
-import { renameApply, renamePreview } from '../src/tools/rename.js';
 import { resolveTypeScript } from '../src/compiler/resolve-typescript.js';
 import { buildProjects } from '../src/compiler/project.js';
 import { InvalidIdentifierError } from '../src/compiler/edits.js';
@@ -14,19 +12,19 @@ import { normalizePath } from '../src/core/paths.js';
 
 // Copies live under test/fixtures so `typescript` resolves from test/fixtures/node_modules.
 let root: string;
-let sup: Supervisor;
-let deps: ApplyDeps;
+// Everything goes through Runtime — the path the server actually takes (containment check included).
+let rt: Runtime;
+const W = 'ws_1';
 
 beforeEach(async () => {
   root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-rn-'));
   cpSync(resolve('test/fixtures/flat'), root, { recursive: true });
   delete process.env.TS_MCP_READONLY;
-  sup = new Supervisor();
-  await sup.spawn('ws_1', join(root, 'tsconfig.json'));
-  deps = { workspaceId: 'ws_1', supervisor: sup, store: new EditStore('ws_1'), io: createApplyIo(root) };
+  rt = new Runtime(createApplyIo);
+  await rt.load(join(root, 'tsconfig.json'));
 });
 afterEach(() => {
-  sup?.killAll();
+  rt?.dispose();
   rmSync(root, { recursive: true, force: true });
   delete process.env.TS_MCP_READONLY;
 });
@@ -34,10 +32,10 @@ afterEach(() => {
 const idx = () => join(root, 'src/index.ts');
 const posOf = (file: string, needle: string) => readFileSync(file, 'utf8').indexOf(needle);
 const rename = (file: string, needle: string, newName: string) =>
-  renamePreview(deps, { file, position: posOf(file, needle), newName });
+  rt.renamePreview({ workspaceId: W, file, position: posOf(file, needle), newName });
 
 async function symbolNames(file: string): Promise<string[]> {
-  const r = (await sup.request('ws_1', { kind: 'documentSymbols', file })) as { symbols: { name: string }[] };
+  const r = (await rt.supervisor.request(W, { kind: 'documentSymbols', file })) as { symbols: { name: string }[] };
   return r.symbols.map((s) => s.name);
 }
 
@@ -53,7 +51,7 @@ describe('rename', () => {
 
   it('applies the preview and renames both declaration and call site', async () => {
     const p = await rename(idx(), 'greet', 'salute');
-    const r = await renameApply(deps, p.editId);
+    const r = await rt.renameApply({ workspaceId: W, editId: p.editId });
     expect(r.sequence).toBe(1);
     expect(r.files).toEqual([normalizePath(idx())]);
     expect(r.warnings).toEqual([]);
@@ -67,7 +65,7 @@ describe('rename', () => {
   it('preserves surrounding formatting exactly (including CRLF)', async () => {
     writeFileSync(idx(), 'export function greet( who : string ) : string {\r\n  return who;\r\n}\r\n');
     const p = await rename(idx(), 'greet', 'salute');
-    await renameApply(deps, p.editId);
+    await rt.renameApply({ workspaceId: W, editId: p.editId });
     expect(readFileSync(idx(), 'utf8')).toBe('export function salute( who : string ) : string {\r\n  return who;\r\n}\r\n');
   });
 
@@ -78,7 +76,7 @@ describe('rename', () => {
     ]);
     writeFileSync(idx(), bytes);
     const p = await rename(idx(), 'greet', 'salute');
-    await renameApply(deps, p.editId);
+    await rt.renameApply({ workspaceId: W, editId: p.editId });
     const after = readFileSync(idx());
     expect(after.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))).toBe(true);
     expect(after.subarray(3).toString('utf8')).toBe(
@@ -89,19 +87,19 @@ describe('rename', () => {
   it('refuses to apply after the file drifts, changing nothing, and consumes the editId', async () => {
     const p = await rename(idx(), 'greet', 'salute');
     writeFileSync(idx(), '// clobbered by a peer\n');
-    await expect(renameApply(deps, p.editId)).rejects.toThrowError(PreconditionDriftError);
+    await expect(rt.renameApply({ workspaceId: W, editId: p.editId })).rejects.toThrowError(PreconditionDriftError);
     expect(readFileSync(idx(), 'utf8')).toBe('// clobbered by a peer\n');
-    await expect(renameApply(deps, p.editId)).rejects.toThrowError(/unknown editId/);
+    await expect(rt.renameApply({ workspaceId: W, editId: p.editId })).rejects.toThrowError(/unknown editId/);
   });
 
   it('TS_MCP_READONLY=1 refuses with a read-only error, touches nothing, and keeps the edit applicable afterwards', async () => {
     const p = await rename(idx(), 'greet', 'salute');
     const before = readFileSync(idx(), 'utf8');
     process.env.TS_MCP_READONLY = '1';
-    await expect(renameApply(deps, p.editId)).rejects.toThrowError(ReadOnlyViolationError);
+    await expect(rt.renameApply({ workspaceId: W, editId: p.editId })).rejects.toThrowError(ReadOnlyViolationError);
     expect(readFileSync(idx(), 'utf8')).toBe(before);
     delete process.env.TS_MCP_READONLY;
-    await expect(renameApply(deps, p.editId)).resolves.toMatchObject({ sequence: 1 });
+    await expect(rt.renameApply({ workspaceId: W, editId: p.editId })).resolves.toMatchObject({ sequence: 1 });
   });
 
   it('reports a non-renameable position cleanly instead of an empty edit set', async () => {
@@ -135,7 +133,7 @@ describe('rename', () => {
     // both the import specifier and the call site resolve to the node_modules declaration
     const userText = readFileSync(user, 'utf8');
     for (const at of [userText.indexOf('pkgFn'), userText.lastIndexOf('pkgFn')]) {
-      await expect(renamePreview(deps, { file: user, position: at, newName: 'renamed' })).rejects.toThrowError(
+      await expect(rt.renamePreview({ workspaceId: W, file: user, position: at, newName: 'renamed' })).rejects.toThrowError(
         /not renameable.*node_modules/is,
       );
     }
@@ -152,7 +150,7 @@ describe('rename', () => {
     const f = join(root, 'src/short.ts');
     writeFileSync(f, 'export const greet2 = 1;\nexport const o = { greet2 };\n');
     const p = await rename(f, 'greet2', 'renamed');
-    await renameApply(deps, p.editId);
+    await rt.renameApply({ workspaceId: W, editId: p.editId });
     expect(readFileSync(f, 'utf8')).toBe('export const renamed = 1;\nexport const o = { greet2: renamed };\n');
   });
 
@@ -161,7 +159,7 @@ describe('rename', () => {
     writeFileSync(other, "import { greet } from './index';\nexport const s: string = greet('a');\n");
     const p = await rename(idx(), 'greet', 'salute');
     expect(p.affectedFiles.length).toBe(2);
-    await renameApply(deps, p.editId);
+    await rt.renameApply({ workspaceId: W, editId: p.editId });
     // Semantic check with a fresh in-process compiler: no diagnostics anywhere after the rename.
     const ts = resolveTypeScript(root).ts;
     const project = buildProjects(ts, join(root, 'tsconfig.json'))[0]!;
@@ -181,7 +179,7 @@ describe('rename', () => {
     const before = statSync(idx());
     expect(await symbolNames(idx())).toContain('greet'); // materialize + cache the old snapshot
     const p = await rename(idx(), 'greet', 'hello'); // same length: 5 -> 5
-    await renameApply(deps, p.editId);
+    await rt.renameApply({ workspaceId: W, editId: p.editId });
     pin(idx()); // now indistinguishable from the old file by mtime+size
     expect(statSync(idx()).mtimeMs).toBe(before.mtimeMs);
     expect(statSync(idx()).size).toBe(before.size);
@@ -193,11 +191,11 @@ describe('rename', () => {
     pin(idx());
     const original = readFileSync(idx());
     const p = await rename(idx(), 'greet', 'hello');
-    await renameApply(deps, p.editId);
+    await rt.renameApply({ workspaceId: W, editId: p.editId });
     pin(idx());
     const renamed = statSync(idx());
     expect(await symbolNames(idx())).toContain('hello');
-    const r = await revertLastEdit(deps);
+    const r = await rt.revertLast({ workspaceId: W });
     expect(r.files).toEqual([normalizePath(idx())]);
     expect(readFileSync(idx()).equals(original)).toBe(true);
     pin(idx()); // same size+mtime as the renamed version the worker last saw
@@ -210,8 +208,8 @@ describe('rename', () => {
     const bytes = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('export function greet(): void {}\r\n')]);
     writeFileSync(idx(), bytes);
     const p = await rename(idx(), 'greet', 'salute');
-    await renameApply(deps, p.editId);
-    await revertLastEdit(deps);
+    await rt.renameApply({ workspaceId: W, editId: p.editId });
+    await rt.revertLast({ workspaceId: W });
     expect(readFileSync(idx()).equals(bytes)).toBe(true);
   });
 
@@ -223,7 +221,7 @@ describe('rename', () => {
 
   it('commitEdit on an unknown editId is an error and writes nothing', async () => {
     const before = readFileSync(idx(), 'utf8');
-    await expect(commitEdit(deps, 'nope')).rejects.toThrowError(/unknown editId/);
+    await expect(rt.renameApply({ workspaceId: W, editId: 'nope' })).rejects.toThrowError(/unknown editId/);
     expect(readFileSync(idx(), 'utf8')).toBe(before);
     expect(existsSync(idx())).toBe(true);
   });

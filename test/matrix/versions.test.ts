@@ -2,10 +2,8 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Supervisor } from '../../src/host/supervisor.js';
-import { EditStore } from '../../src/host/edit-store.js';
-import { commitEdit, revertLastEdit, type ApplyDeps } from '../../src/host/apply.js';
+import { Runtime } from '../../src/host/runtime.js';
 import { createApplyIo } from '../../src/tools/apply-io.js';
-import { renamePreview } from '../../src/tools/rename.js';
 import { resolveTypeScript } from '../../src/compiler/resolve-typescript.js';
 import { buildProjects } from '../../src/compiler/project.js';
 import { normalizePath } from '../../src/core/paths.js';
@@ -13,8 +11,10 @@ import { normalizePath } from '../../src/core/paths.js';
 const VERSIONS = ['5.6.3', '5.9.3', '6.0.3'] as const;
 const scratch: string[] = [];
 let sup: Supervisor;
+const runtimes: Runtime[] = [];
 afterEach(() => {
   sup?.killAll();
+  for (const r of runtimes.splice(0)) r.dispose();
   for (const d of scratch.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -66,16 +66,18 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     writeFileSync(other, "import { greet } from './index';\nexport const o = { greet };\nexport const s: string = greet('a');\n");
     const originals = new Map([index, other].map((f) => [f, readFileSync(f)]));
 
-    sup = new Supervisor();
-    await sup.spawn('ws_1', join(dir, 'tsconfig.json'));
-    const deps: ApplyDeps = { workspaceId: 'ws_1', supervisor: sup, store: new EditStore('ws_1'), io: createApplyIo(dir) };
-    const p = await renamePreview(deps, {
+    // Through Runtime: the path the server actually takes (containment check included).
+    const rt = new Runtime(createApplyIo);
+    runtimes.push(rt);
+    const { workspaceId } = await rt.load(join(dir, 'tsconfig.json'));
+    const p = await rt.renamePreview({
+      workspaceId,
       file: index,
       position: readFileSync(index, 'utf8').indexOf('greet'),
       newName: 'salute',
     });
     expect(p.affectedFiles.length).toBe(2);
-    await commitEdit(deps, p.editId);
+    await rt.renameApply({ workspaceId, editId: p.editId });
 
     // The object key survives the rename ({ greet } -> { greet: salute }) and everything still type-checks.
     expect(readFileSync(other, 'utf8')).toContain('{ greet: salute }');
@@ -84,7 +86,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       expect(project.getLanguageService().getSemanticDiagnostics(normalizePath(f))).toEqual([]);
     }
 
-    await revertLastEdit(deps);
+    await rt.revertLast({ workspaceId });
     for (const [f, bytes] of originals) expect(readFileSync(f).equals(bytes)).toBe(true);
   });
 
