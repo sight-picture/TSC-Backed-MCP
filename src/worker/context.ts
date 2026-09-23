@@ -4,6 +4,7 @@ import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { collectDiagnostics } from '../compiler/diagnostics.js';
 import { NoOwnerError, resolveOwner } from '../core/ownership.js';
 import { normalizePath } from '../core/paths.js';
+import type { FailedProject } from '../core/results.js';
 import { InvalidArgumentError, InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
 import type { Diagnostic } from '../core/types.js';
 
@@ -40,7 +41,7 @@ export function projectsOf(state: WorkerState): ProjectHost[] {
 // A project whose config cannot be read keeps its last-good node (its program stays queryable),
 // is remembered in `state.broken`, and is reported by every fan-out via `failed`. The entry
 // clears the next time the config reads cleanly.
-export type FailedProject = { project: string; code: 'InvalidTsconfig'; message: string };
+export type { FailedProject };
 
 export function refreshProjects(state: WorkerState): { projects: ProjectHost[]; failed: FailedProject[] } {
   if (!state.projects) return { projects: projectsOf(state), failed: [] }; // the build itself reads current disk state

@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 import { PathEscapeError, assertWithinRoot } from '../core/paths.js';
 import { WorkspaceRegistry, type WorkspaceEntry } from '../core/workspace-registry.js';
 import type { EditPreview } from '../core/types.js';
-import type { FailedProject } from '../worker/context.js';
+import type { FailedProject } from '../core/results.js';
 import {
   commitEdit,
   commitEditWithVerify,
