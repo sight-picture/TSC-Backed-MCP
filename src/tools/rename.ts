@@ -91,7 +91,7 @@ export const applyWithVerifyTool = {
   name: 'apply_with_verify',
   readOnly: false,
   description:
-    'Apply a previewed rename by editId, then verify it: if the edit introduces a new diagnostic (compared against the preview), it is automatically reverted and reported as a no-op (reverted: true, with addedDiagnostics) instead of left applied. A clean rename stays applied (reverted: false). When the after-diagnostics could not be computed, verification is skipped and the edit stays applied (reverted: false, with a warning) — no delta beats a wrong one.',
+    'Apply a previewed rename by editId, then verify: if the edit adds a new diagnostic (vs the preview) it is automatically reverted and reported as reverted:true with addedDiagnostics; a clean rename stays applied (reverted:false). If after-diagnostics cannot be computed, verification is skipped (reverted:false + warning).',
   inputSchema: {
     workspaceId: z.string().describe('Required: mutating tools never guess the workspace.'),
     editId: z.string(),
