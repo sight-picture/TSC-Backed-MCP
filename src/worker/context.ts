@@ -28,9 +28,15 @@ export function initState(tsconfigPath: string, workspaceId: string): WorkerStat
 }
 
 // Config is read lazily on first use; each project's LanguageService is materialized
-// lazily on top of that (ProjectHost.materialize).
+// lazily on top of that (ProjectHost.materialize). A build starts the broken set afresh: a sibling
+// whose tsconfig cannot be read is skipped (it has no host) and remembered in `state.broken`, so it
+// is reported in `failed` and retried by refreshProjects; only a root failure makes the build throw.
 export function projectsOf(state: WorkerState): ProjectHost[] {
-  state.projects ??= buildProjects(state.ts, state.tsconfigPath);
+  if (!state.projects) {
+    const broken = new Map<string, string>();
+    state.projects = buildProjects(state.ts, state.tsconfigPath, (path, detail) => broken.set(path, detail));
+    state.broken = broken;
+  }
   return state.projects;
 }
 
@@ -42,12 +48,15 @@ export function projectsOf(state: WorkerState): ProjectHost[] {
 // A project whose config cannot be read keeps its last-good node (its program stays queryable),
 // is remembered in `state.broken`, and is reported by every fan-out via `failed`. The entry
 // clears the next time the config reads cleanly.
+// A broken project with NO host (it was already broken when the graph was built) is re-read too;
+// once it parses, the graph is rebuilt from disk so the project (and whatever it references) joins.
 export type { FailedProject };
 
 export function refreshProjects(state: WorkerState): { projects: ProjectHost[]; failed: FailedProject[] } {
-  if (!state.projects) return { projects: projectsOf(state), failed: [] }; // the build itself reads current disk state
+  if (!state.projects) return { projects: projectsOf(state), failed: failedOf(state) }; // the build itself reads current disk state
   const read = readConfigWith(state.ts);
   const broken = (state.broken ??= new Map<string, string>());
+  const hosted = new Set(state.projects.map((p) => pathKey(p.node.path)));
   for (const p of state.projects) {
     try {
       p.refresh(read(p.node.path));
@@ -55,6 +64,29 @@ export function refreshProjects(state: WorkerState): { projects: ProjectHost[]; 
     } catch (e) {
       if (!(e instanceof InvalidTsconfigError)) throw e;
       broken.set(p.node.path, e.detail);
+    }
+  }
+  for (const [path] of broken) {
+    if (hosted.has(pathKey(path))) continue;
+    try {
+      read(path);
+    } catch (e) {
+      if (!(e instanceof InvalidTsconfigError)) throw e;
+      broken.set(path, e.detail);
+      continue;
+    }
+    // repaired: rebuild the graph. Should the rebuild itself fail (the root broke meanwhile), keep
+    // answering from the current table rather than leave the worker with none.
+    const current = state.projects;
+    const currentBroken = broken;
+    state.projects = undefined;
+    try {
+      return { projects: projectsOf(state), failed: failedOf(state) };
+    } catch (e) {
+      state.projects = current;
+      state.broken = currentBroken;
+      if (!(e instanceof InvalidTsconfigError)) throw e; // e.g. the repair introduced a reference cycle: say so
+      break;
     }
   }
   return { projects: state.projects, failed: failedOf(state) };

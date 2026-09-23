@@ -134,6 +134,21 @@ describe('a tsconfig that stops parsing after load', () => {
     }
   });
 
+  it('a repeat workspace_load WHILE a sibling is broken keeps healthy files answerable and reports the broken one', async () => {
+    writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
+    const loaded = await rt.load(join(root, 'tsconfig.json')); // same path: reload + rebuild from disk
+    expect(loaded.failed?.map((f) => f.project)).toEqual([expect.stringMatching(/tsconfig\.c\.json$/)]);
+    const r = await rt.read<{ symbols: unknown[] }>('documentSymbols', { workspaceId: ws, file: join(root, 'src/a/lib.ts') });
+    expect(r.symbols).toHaveLength(1);
+    const refs = await rt.read<{ items: unknown[]; failed?: unknown[] }>('findReferences', {
+      workspaceId: ws,
+      file: join(root, 'src/a/lib.ts'),
+      position: libPos(),
+    });
+    expect(refs.items.length).toBeGreaterThanOrEqual(2);
+    expect(refs.failed).toHaveLength(1);
+  });
+
   it('a repeat workspace_load after repairing the config clears the remembered breakage', async () => {
     const good = readFileSync(join(root, 'tsconfig.c.json'), 'utf8');
     writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
@@ -142,5 +157,57 @@ describe('a tsconfig that stops parsing after load', () => {
     await rt.load(join(root, 'tsconfig.json')); // same path: the worker reloads its project table
     const r = await rt.read<{ symbols: unknown[] }>('documentSymbols', { workspaceId: ws, file: join(root, 'src/c/other.ts') });
     expect(r.symbols).toHaveLength(1);
+  });
+});
+
+// The partial-results promise must also hold when the breakage exists BEFORE the first build: the
+// broken sibling has no last-good node, so it is skipped and reported, never fatal to the others.
+describe('a sibling tsconfig that is broken when the workspace is first loaded', () => {
+  let fresh: Runtime;
+  let id: string;
+  const load = async () => {
+    fresh = new Runtime(createApplyIo);
+    return fresh.load(join(root, 'tsconfig.json'));
+  };
+  afterEach(() => fresh?.dispose());
+
+  it('workspace_load answers, lists the broken project in `failed`, and the healthy projects answer', async () => {
+    writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
+    const loaded = await load();
+    id = loaded.workspaceId;
+    expect(loaded.projects.map((p) => p.path)).toEqual([expect.stringMatching(/tsconfig\.a\.json$/), expect.stringMatching(/tsconfig\.b\.json$/)]);
+    expect(loaded.failed).toHaveLength(1);
+    expect(loaded.failed![0]).toMatchObject({ code: 'InvalidTsconfig', project: expect.stringMatching(/tsconfig\.c\.json$/) });
+    const refs = await fresh.read<{ items: unknown[]; failed?: { project: string }[] }>('findReferences', {
+      workspaceId: id,
+      file: join(root, 'src/a/lib.ts'),
+      position: libPos(),
+    });
+    expect(refs.items.length).toBeGreaterThanOrEqual(2);
+    expect(refs.failed).toHaveLength(1);
+  });
+
+  it('a stale `references` entry (a tsconfig that does not exist) is reported, not fatal', async () => {
+    rmSync(join(root, 'tsconfig.c.json'));
+    const loaded = await load();
+    expect(loaded.failed?.map((f) => f.project)).toEqual([expect.stringMatching(/tsconfig\.c\.json$/)]);
+    expect(loaded.projects).toHaveLength(2);
+  });
+
+  it('repairing the sibling brings it back on the next project-wide request', async () => {
+    const good = readFileSync(join(root, 'tsconfig.c.json'), 'utf8');
+    writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
+    id = (await load()).workspaceId;
+    writeFileSync(join(root, 'tsconfig.c.json'), good);
+    const s = await fresh.status(id);
+    expect(s.failed).toBeUndefined();
+    expect(s.projects).toHaveLength(3);
+    const r = await fresh.read<{ symbols: unknown[] }>('documentSymbols', { workspaceId: id, file: join(root, 'src/c/other.ts') });
+    expect(r.symbols).toHaveLength(1);
+  });
+
+  it('when EVERY referenced project is broken the load fails with the attributed error, not "zero projects"', async () => {
+    for (const d of ['a', 'b', 'c']) writeFileSync(join(root, `tsconfig.${d}.json`), '{ this is not json');
+    await expect(load()).rejects.toThrowError(/Invalid tsconfig .*tsconfig\.a\.json/);
   });
 });

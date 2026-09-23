@@ -54,7 +54,7 @@ export class Runtime {
     this.supervisor = supervisor;
   }
 
-  async load(path: string): Promise<WorkspaceSummary & { version: string; projects: ProjectInfo[] }> {
+  async load(path: string): Promise<WorkspaceSummary & { version: string; projects: ProjectInfo[]; failed?: FailedProject[] }> {
     if (typeof path !== 'string' || !isAbsolute(path)) {
       throw new WorkspaceLoadError(`workspace_load needs an ABSOLUTE path to a tsconfig.json; got ${JSON.stringify(path)}`);
     }
@@ -89,9 +89,11 @@ export class Runtime {
       this.#stores.set(id, new EditStore(id, restored?.records, restored?.seq));
     }
     if (!this.#ios.has(id)) this.#ios.set(id, this.ioFactory(entry.rootDir));
-    let projects: ProjectInfo[];
+    // `failed`: a sibling project whose tsconfig cannot be read is skipped, not fatal; the caller
+    // learns about it here rather than from the first fan-out.
+    let listed: { projects: ProjectInfo[]; failed?: FailedProject[] };
     try {
-      projects = (await this.supervisor.request<{ projects: ProjectInfo[] }>(id, { kind: 'projects' })).projects;
+      listed = await this.supervisor.request<{ projects: ProjectInfo[]; failed?: FailedProject[] }>(id, { kind: 'projects' });
     } catch (e) {
       // Unlike the spawn/reload failure above (no worker to kill), the worker DID spawn here: a
       // brand-new workspace whose first project listing throws (e.g. a broken tsconfig reference)
@@ -105,7 +107,7 @@ export class Runtime {
       }
       throw e;
     }
-    return { ...this.#summary(entry), version, projects };
+    return { ...this.#summary(entry), version, projects: listed.projects, ...(listed.failed ? { failed: listed.failed } : {}) };
   }
 
   list(): WorkspaceSummary[] {

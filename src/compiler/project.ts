@@ -1,6 +1,6 @@
 import { dirname, resolve } from 'node:path';
 import { ScriptVersions, createHostConfig } from './snapshot-host.js';
-import { resolveGraph, type ConfigNode } from '../core/tsconfig-graph.js';
+import { EmptyGraphError, resolveGraph, type ConfigNode } from '../core/tsconfig-graph.js';
 import { normalizePath, pathKey } from '../core/paths.js';
 import { InvalidTsconfigError } from '../core/request-errors.js';
 
@@ -88,8 +88,36 @@ export function readConfigWith(ts: Ts) {
   };
 }
 
-export function buildProjects(ts: Ts, rootTsconfig: string): ProjectHost[] {
-  return resolveGraph(normalizePath(rootTsconfig), readConfigWith(ts)).map((n) => new ProjectHost(ts, n));
+/**
+ * Build the workspace's projects from disk. A NON-root tsconfig that cannot be read or parsed (a
+ * syntax error, a stale `references` entry naming a missing file) is reported through `onBroken`
+ * and skipped, so the rest of the graph still answers (spec: partial results); what it would have
+ * referenced is unknown until it parses again. Without `onBroken` every failure throws. The ROOT
+ * failing still throws, and so does a graph left with no file-bearing project because its projects
+ * are broken (their error, not "zero projects").
+ */
+export function buildProjects(ts: Ts, rootTsconfig: string, onBroken?: (configPath: string, detail: string) => void): ProjectHost[] {
+  const root = normalizePath(rootTsconfig);
+  const read = readConfigWith(ts);
+  const broken: InvalidTsconfigError[] = [];
+  const tolerant = (p: string): ConfigNode => {
+    try {
+      return read(p);
+    } catch (e) {
+      if (!onBroken || !(e instanceof InvalidTsconfigError) || pathKey(p) === pathKey(root)) throw e;
+      broken.push(e);
+      return { path: normalizePath(p), references: [], fileNames: [] }; // no files: resolveGraph skips it
+    }
+  };
+  let nodes: ConfigNode[];
+  try {
+    nodes = resolveGraph(root, tolerant);
+  } catch (e) {
+    if (e instanceof EmptyGraphError && broken[0]) throw broken[0];
+    throw e;
+  }
+  for (const e of broken) onBroken?.(e.configPath, e.detail);
+  return nodes.map((n) => new ProjectHost(ts, n));
 }
 
 // Every project whose CURRENT Program contains `file` — the owner (file is one of its config
