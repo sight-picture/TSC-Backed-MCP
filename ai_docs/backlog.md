@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-23T03:23:35Z
+**updated_at:** 2026-09-23T05:08:22Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -57,26 +57,16 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `undo-persist-surface-warnings` | Medium | — | **Surface undo-state persist failures as ApplyResult warnings** — saveUndoState swallows failures silently instead of mirroring invalidate()'s warning pattern. [type: defect] [source: backlog-remediate-20260922T115026Z] | M | items/undo-persist-surface-warnings.md |
-| `undo-restore-integration-test` | Medium | — | **Add a Runtime-level integration test for undo-state restore-across-restart** — the load()/apply.ts persistence wiring has no end-to-end regression coverage. [type: chore] [source: backlog-remediate-20260922T115026Z] | S | items/undo-restore-integration-test.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `paths-normalize-edge-cases` | Low | — | **Fix normalizePath edge cases** — UNC roots lose a leading slash, C:/../x becomes a relative path, add(C:/tsconfig.json) yields rootDir C:. [type: defect] [source: whole-branch-review-20260921] | M | items/paths-normalize-edge-cases.md |
-| `splice-numeric-validation` | Low | — | **Validate finite integer spans in applyChanges** — NaN/Infinity/fractional start or length pass the bounds check and corrupt the sort. [type: defect] [source: whole-branch-review-20260921] | S | items/splice-numeric-validation.md |
-| `diagnostics-delta-duplicate-start` | Low | — | **Report the right instance for duplicated diagnostics** — diagnosticsDelta reports an arbitrary occurrence (its start) when the same diagnostic occurs several times. [type: defect] [source: whole-branch-review-20260921] | S | items/diagnostics-delta-duplicate-start.md |
-| `caps-hardening` | Low | — | **Harden capList** — untested cap validation (negative, fractional, NaN, Infinity), the untruncated path returns the same array reference, and the result carries no cap or omitted count. [type: defect] [source: whole-branch-review-20260921] | S | items/caps-hardening.md |
-| `edit-store-cleanup` | Low | — | **Tidy EditStore** — remove the remaining non-null assertions in commit, cover the retry-scan corner (file at before content produced by a later apply) and assert which cause each revert-failure key carries. [type: defect] [source: whole-branch-review-20260921] | S | items/edit-store-cleanup.md |
 | `utf16-source-text` | Low | — | **Decide UTF-16 source support** — FileWriter.read decodes as UTF-8 while ts.sys.readFile decodes UTF-16; such files fail closed as drift, and source-text.ts claims parity. [type: defect] [source: whole-branch-review-20260921] | M | items/utf16-source-text.md |
-| `worker-error-codes-over-ipc` | Low | — | **Carry structured error codes across the worker IPC** — worker-side errors reach the host as plain Error with a [ws] prefix, so clients cannot distinguish NotRenameable, InvalidIdentifier, NoOwner or TS-refused. [type: enhancement] [source: whole-branch-review-20260921] | M | items/worker-error-codes-over-ipc.md |
-| `structural-guard-remainder` | Low | — | **Close the remaining structural-guard gaps** — writes through child_process, FileHandle.write, barrel re-exports of FileWriter from an allowed module, and tools declared through a helper rather than a literal name/readOnly pair. [type: defect] [source: inline-phase-review-20260921] | S | items/structural-guard-remainder.md |
 | `workspace-close-annotation` | Low | — | **Decide workspace_close's annotation** — it is advertised readOnlyHint true while killing a worker and discarding staged edits and undo history; making it a writer would hide it in read-only mode. [type: defect] [source: inline-phase-review-20260921] | S | items/workspace-close-annotation.md |
 | `document-symbols-shape` | Low | — | **Cap document_symbols and drop import bindings** — the result is uncapped and includes import specifiers as top-level symbols. [type: enhancement] [source: inline-phase-review-20260921] | S | items/document-symbols-shape.md |
 | `position-check-cost` | Low | — | **Stop re-reading the file for every position check** — checkedPosition reads the whole file from disk per read call and reports an unreadable file as range [0, 0]. [type: defect] [source: inline-phase-review-20260921] | S | items/position-check-cost.md |
-| `server-info-indirection` | Low | — | **Remove server_info's dead handler indirection** — run() only calls handler(), and one test uses handler directly. [type: cleanup] [source: inline-phase-review-20260921] | S | items/server-info-indirection.md |
 | `package-engines` | Low | — | **Declare supported Node in package.json** — README says developed on Node 24 but nothing declares or enforces it. [type: docs] [source: inline-phase-review-20260921] | S | items/package-engines.md |
 | `broken-tsconfig-policy` | Low | — | **Attribute and unify broken-tsconfig behaviour** — a config that stops parsing mid-session makes find_references/rename_preview throw a bare compiler message while other reads answer from the stale set. [type: defect] [source: inline-fix-rereview-20260921] | M | items/broken-tsconfig-policy.md |
 | `evicted-editid-message` | Low | — | **Say why an editId is unknown** — an id evicted by the 25-preview cap, consumed by an apply, or never issued all read "unknown editId". [type: enhancement] [source: inline-fix-rereview-20260921] | S | items/evicted-editid-message.md |
