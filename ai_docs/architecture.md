@@ -44,7 +44,7 @@ Mutating tool (rename_apply, revert_*) additionally routes through:
 | `Supervisor` | `src/host/supervisor.ts` | Forks and supervises one worker process per workspace (`child_process.fork`, not `worker_threads` — isolates OOM) |
 | `WorkspaceRegistry` | `src/core/workspace-registry.ts` | `WorkspaceEntry = { id, configPath, rootDir }`; `resolve()` enforces mutating-tools-require-`workspaceId` |
 | `EditStore` | `src/host/edit-store.ts` | Per-workspace (`new EditStore(workspaceId)`); stages a preview, commits with sha256 precondition check, undo/revert |
-| `FileWriter` | `src/host/file-writer.ts` | The only module permitted to write to disk (enforced by `test/structural/`); one BOM-stripped text source shared with the compiler adapter |
+| `FileWriter` | `src/host/file-writer.ts` | The only module permitted to write to disk (enforced by `test/structural/`); one BOM-stripped UTF-8 text source shared with the compiler adapter; refuses UTF-16-BOM files with `UnsupportedEncodingError` |
 | `applyChanges` | `src/core/splice.ts` | Ascending-sort + running-max-end overlap sweep; throws `OverlappingChangeError` rather than corrupting text |
 
 ## Known Gaps
