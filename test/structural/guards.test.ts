@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
+import { SPINE_TOOLS } from '../../src/tools/catalog.js';
 import {
   discoverTools,
   hasNumericSyntaxKind,
   importsFileWriter,
   importsTypescriptStatically,
+  reExportsFileWriter,
   srcFiles,
   stripComments,
+  usesChildProcessApi,
   usesFsWriteApi,
+  usesInjectedWriteHandle,
 } from './scan.js';
 
 const files = srcFiles();
@@ -115,6 +119,76 @@ describe('scanner sanity: the rules see real violations (a guard never seen to f
     expect(usesFsWriteApi(src)).toBe(false);
   });
 
+  it.each([
+    "export { FileWriter } from '../host/file-writer.js';",
+    "export * from './file-writer.js';",
+    'export { FileWriter as W } from "../host/file-writer";',
+    "export type { FileWriter } from '../host/file-writer.ts';",
+    "export import fw = require('./file-writer.js');",
+  ])('flags a FileWriter re-export (an allowed importer turned into a barrel): %j', (src) => {
+    expect(reExportsFileWriter(src)).toBe(true);
+    // a re-export is also an import of the module, so the importer allow-list still sees it
+    expect(importsFileWriter(src)).toBe(true);
+  });
+
+  it.each([
+    "import { FileWriter } from '../host/file-writer.js';",
+    "export { createApplyIo } from './apply-io.js';",
+    "export * from './file-writer-utils.js';",
+  ])('does not flag %j as a FileWriter re-export', (src) => {
+    expect(reExportsFileWriter(src)).toBe(false);
+  });
+
+  it.each([
+    "import { execSync } from 'node:child_process';",
+    "import { fork } from 'node:child_process';",
+    "import * as cp from 'node:child_process';\ncp.execFileSync('sh', args);",
+    "import * as proc from 'child_process';\nproc.spawn('sh', args);",
+    "import cp from 'node:child_process';\ncp.exec(cmd, cb);",
+    "import cpx = require('node:child_process');\ncpx.execSync(cmd);",
+    "const cpm = require('node:child_process');\ncpm.spawnSync('sh', args);",
+    "require('node:child_process').execSync(cmd);",
+    "(await import('node:child_process')).execFile(bin, args, cb);",
+    "const { execSync } = require('child_process');",
+    "const { spawn } = await import('node:child_process');",
+    "import * as cpn from 'node:child_process';\nconst { execFile } = cpn;",
+  ])('flags shelling out: %j', (src) => {
+    expect(usesChildProcessApi(stripComments(src))).toBe(true);
+  });
+
+  it.each([
+    "import { readFileSync } from 'node:fs';",
+    "// import { execSync } from 'node:child_process';",
+    "const s = 'child_process is not imported here';",
+    "import { exec } from './my-task-runner.js';",
+    "import * as cp from 'node:child_process';\ncp.ChildProcess;", // the type, not a spawn call
+  ])('does not flag %j as shelling out', (src) => {
+    expect(usesChildProcessApi(stripComments(src))).toBe(false);
+  });
+
+  it.each([
+    'async function f(fh: FileHandle) { await fh.write(buf); }',
+    'function f(out: WriteStream) { out.write(chunk); }',
+    'class C { private fh!: FileHandle; save() { this.fh.writeFile(x); } }',
+    'constructor(private readonly sink: WriteStream) {}\nrun() { this.sink.write(x); }',
+    'const h: import("node:fs/promises").FileHandle = io.handle;\nawait h.truncate(0);',
+    'const h = io.grab() as FileHandle;\nawait h.writev(bufs);',
+    'function f(fh?: FileHandle) { fh.write(buf); }',
+  ])('flags a write through an injected handle, with no fs import in the module: %j', (src) => {
+    expect(usesFsWriteApi(stripComments(src))).toBe(false); // the existing rule is blind to it
+    expect(usesInjectedWriteHandle(stripComments(src))).toBe(true);
+  });
+
+  it.each([
+    'async function f(fh: FileHandle) { const b = await fh.read(buf); }',
+    'function f(src: ReadStream) { src.pipe(dest); }',
+    'const io: EditIo = deps.io;\nio.write(file, text);', // EditIo is the sanctioned seam, not a raw handle
+    'function f(fh: FileHandle) { return fh.close(); }',
+    'const name = "WriteStream";',
+  ])('does not flag %j as an injected-handle write', (src) => {
+    expect(usesInjectedWriteHandle(stripComments(src))).toBe(false);
+  });
+
   it('discovers a tool declared outside src/tools (discovery is by shape, not by directory)', () => {
     const src = "export const rogue = { name: 'rogue_apply', readOnly: true };";
     expect(discoverTools('src/host/rogue.ts', src)).toEqual([{ file: 'src/host/rogue.ts', name: 'rogue_apply', readOnly: true }]);
@@ -170,6 +244,34 @@ describe('structural: FileWriter is the only write chokepoint', () => {
     const offenders = files.filter((f) => usesFsWriteApi(f.code)).map((f) => f.file);
     expect(offenders.sort()).toEqual(['src/host/file-writer.ts', 'src/host/undo-store.ts']);
   });
+
+  // An allow-listed importer that re-exports FileWriter stops being a chokepoint and becomes a
+  // barrel: every module could then reach the writer through `./apply-io.js`, a specifier no rule
+  // here keys on. The allow-list is only meaningful while the import graph fans IN to it.
+  it('no module re-exports FileWriter (an allowed importer must stay a chokepoint, not a barrel)', () => {
+    expect(files.filter((f) => reExportsFileWriter(f.code)).map((f) => f.file)).toEqual([]);
+  });
+
+  // The fs rules all short-circuit unless the module names an `fs` specifier, so a handle or
+  // stream received by injection would slip past every one of them.
+  it('no module writes through an injected FileHandle or WriteStream', () => {
+    expect(files.filter((f) => usesInjectedWriteHandle(f.code)).map((f) => f.file)).toEqual([]);
+  });
+});
+
+describe('structural: nothing shells out', () => {
+  // A spawned process can write anywhere, and the fs rules cannot see it do so. supervisor.ts is
+  // the one documented exemption: it forks the WORKER (src/host/supervisor.ts:36 explains why
+  // child_process.fork and not worker_threads — the worker must be killable and heap-isolated).
+  // It passes no command and no shell; the forked module is this package's own worker entry.
+  const ALLOWED_SPAWNERS = ['src/host/supervisor.ts'];
+
+  it('no module other than the worker supervisor touches node:child_process', () => {
+    const spawners = files.filter((f) => usesChildProcessApi(f.code)).map((f) => f.file);
+    expect(spawners.filter((f) => !ALLOWED_SPAWNERS.includes(f))).toEqual([]);
+    // ... and the exemption is not stale: the supervisor really does fork.
+    expect(spawners).toContain('src/host/supervisor.ts');
+  });
 });
 
 describe('structural: read-only annotations', () => {
@@ -181,6 +283,17 @@ describe('structural: read-only annotations', () => {
     for (const n of ['server_info', 'document_symbols', 'find_references', 'goto_definition', 'rename_preview', 'rename_apply']) {
       expect(names).toContain(n);
     }
+  });
+
+  // Every other test in this block reads the SAME literal `name: '...'` shape it validates, on
+  // both sides of the comparison — so a descriptor built by a helper (`makeTool('foo_apply')`)
+  // is absent from both and every assertion here passes vacuously about it. Reconciling the text
+  // scan against the live catalog is what makes that impossible: a tool that ships must be a tool
+  // these rules can see.
+  it('every registered tool is visible to the text scan, with the same readOnly value', () => {
+    const scanned = new Map(tools.map((t) => [t.name, t.readOnly]));
+    expect(SPINE_TOOLS.map((t) => t.name).filter((n) => !scanned.has(n))).toEqual([]);
+    expect(SPINE_TOOLS.filter((t) => scanned.get(t.name) !== t.readOnly).map((t) => t.name)).toEqual([]);
   });
 
   it('every file in src that declares tools declares readOnly explicitly on each', () => {
