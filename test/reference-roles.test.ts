@@ -24,6 +24,8 @@ describe('isTypePosition: the closed list of type usages', () => {
     ['a `satisfies` check', 'const b = x satisfies Base;'],
     ['the right side of a qualified type name', 'let x: ns.Base;'],
     ['a `new` through a namespace', 'const b = new ns.Base();'],
+    ['an interface `extends`', 'interface I extends Base {}'],
+    ['a class `extends` through a namespace', 'class D extends ns.Base {}'],
   ])('is a type position: %s', (_label, code) => {
     expect(classify(code)).toBe(true);
   });
@@ -34,6 +36,13 @@ describe('isTypePosition: the closed list of type usages', () => {
     ['an import specifier', "import { Base } from './x';"],
     ['a `typeof` query', 'let t: typeof Base;'],
     ['a property access', 'const v = obj.Base;'],
+    ['a property access passed as a `new` argument', 'const b = new Foo(obj.Base);'],
+    ['a property access with a member access on it', 'const v = obj.Base.x;'],
+    ['an export specifier', 'export { Base };'],
+    // `Base<string>` parses as ExpressionWithTypeArguments but is a VALUE use: only a heritage clause makes one a type usage.
+    ['an instantiation expression', 'const g = Base<string>;'],
+    // Not on the closed list: `Base` here is an argument of a call inside a heritage clause, so it is excluded.
+    ['a mixin argument inside `extends`', 'class X extends Mixin(Base) {}'],
   ])('is NOT a type position: %s', (_label, code) => {
     expect(classify(code)).toBe(false);
   });

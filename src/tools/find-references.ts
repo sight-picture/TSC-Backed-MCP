@@ -7,12 +7,17 @@ export const findReferencesTool = {
   name: 'find_references',
   readOnly: true,
   description:
-    'References to the symbol at file:line (identifier `text`), searched across every project that can see the file. Grouped by file as {line, text, src}; w:true marks writes. `only`: "writes" keeps write accesses, "type-positions" keeps type usages (annotation, extends/implements, type argument, new, as/satisfies). `projects` lists projects consulted.',
+    'References to the symbol at file:line (identifier `text`), across every project that can see the file. Grouped by file as {line, text, src}. w:true marks TypeScript write accesses: assignments, ++/+=, and also declarations, initializers, import/export specifiers. `only` filters to those or to type usages; `total` counts after filtering. `projects` lists those consulted.',
   workerKind: 'findReferences',
   inputSchema: {
     workspaceId: workspaceIdField,
     ...positionFields,
-    only: z.enum(['writes', 'type-positions']).optional().describe('Filter the references.'),
+    only: z
+      .enum(['writes', 'type-positions'])
+      .optional()
+      .describe(
+        '"writes": only w:true hits, i.e. TypeScript write accesses, which include declarations, initializers and import/export specifiers, not just assignments. "type-positions": only type usages (annotation, extends/implements, type argument, new, as/satisfies). total/omitted/truncated are computed after the filter.',
+      ),
     cap: capField,
   },
   run: async (

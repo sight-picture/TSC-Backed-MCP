@@ -27,7 +27,7 @@ export function nodeAt(ts: Ts, sf: Node, pos: number): Node | undefined {
 export function isTypePosition(ts: Ts, sf: Node, start: number): boolean {
   let cur = nodeAt(ts, sf, start);
   if (!cur || !ts.isIdentifier(cur)) return false;
-  // climb `ns.Base` (a qualified type name) and `ns.Base` (a property access used with `new`)
+  // climb to the whole name: `ns.Base` as a QualifiedName (type position) or as a PropertyAccessExpression (`new ns.Base()`, `extends ns.Base`)
   for (;;) {
     const p = cur.parent;
     if (p && ts.isQualifiedName(p) && p.right === cur) cur = p;
@@ -36,5 +36,8 @@ export function isTypePosition(ts: Ts, sf: Node, start: number): boolean {
   }
   const p = cur.parent;
   if (!p) return false;
-  return ts.isTypeReferenceNode(p) || ts.isExpressionWithTypeArguments(p) || (ts.isNewExpression(p) && p.expression === cur);
+  // ExpressionWithTypeArguments is a type usage only as a heritage-clause element (`extends X` / `implements X`);
+  // elsewhere it is an instantiation expression (`Base<string>`), a value use.
+  if (ts.isExpressionWithTypeArguments(p)) return p.parent !== undefined && ts.isHeritageClause(p.parent);
+  return ts.isTypeReferenceNode(p) || (ts.isNewExpression(p) && p.expression === cur);
 }
