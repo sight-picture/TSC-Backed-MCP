@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-22T13:47:55Z
+**updated_at:** 2026-09-23T03:23:35Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -69,7 +69,6 @@
 | `splice-numeric-validation` | Low | — | **Validate finite integer spans in applyChanges** — NaN/Infinity/fractional start or length pass the bounds check and corrupt the sort. [type: defect] [source: whole-branch-review-20260921] | S | items/splice-numeric-validation.md |
 | `diagnostics-delta-duplicate-start` | Low | — | **Report the right instance for duplicated diagnostics** — diagnosticsDelta reports an arbitrary occurrence (its start) when the same diagnostic occurs several times. [type: defect] [source: whole-branch-review-20260921] | S | items/diagnostics-delta-duplicate-start.md |
 | `caps-hardening` | Low | — | **Harden capList** — untested cap validation (negative, fractional, NaN, Infinity), the untruncated path returns the same array reference, and the result carries no cap or omitted count. [type: defect] [source: whole-branch-review-20260921] | S | items/caps-hardening.md |
-| `graph-and-ownership-hardening` | Low | — | **Harden tsconfig graph, ownership and registry** — cycle-test gaps, O(n^2) onPath scan, unsorted ownership candidates, POSIX branch untested, registry errors that are plain Error subclasses. [type: defect] [source: whole-branch-review-20260921] | M | items/graph-and-ownership-hardening.md |
 | `edit-store-cleanup` | Low | — | **Tidy EditStore** — remove the remaining non-null assertions in commit, cover the retry-scan corner (file at before content produced by a later apply) and assert which cause each revert-failure key carries. [type: defect] [source: whole-branch-review-20260921] | S | items/edit-store-cleanup.md |
 | `utf16-source-text` | Low | — | **Decide UTF-16 source support** — FileWriter.read decodes as UTF-8 while ts.sys.readFile decodes UTF-16; such files fail closed as drift, and source-text.ts claims parity. [type: defect] [source: whole-branch-review-20260921] | M | items/utf16-source-text.md |
 | `worker-error-codes-over-ipc` | Low | — | **Carry structured error codes across the worker IPC** — worker-side errors reach the host as plain Error with a [ws] prefix, so clients cannot distinguish NotRenameable, InvalidIdentifier, NoOwner or TS-refused. [type: enhancement] [source: whole-branch-review-20260921] | M | items/worker-error-codes-over-ipc.md |
@@ -84,6 +83,9 @@
 | `preview-diff-limit-units` | Low | — | **Make diffLimit and diffBytes comparable and surrogate-safe** — diffLimit counts UTF-16 characters, diffBytes counts UTF-8 bytes, and the slice can cut a surrogate pair. [type: defect] [source: inline-fix-rereview-20260921] | S | items/preview-diff-limit-units.md |
 | `agents-md-known-limits-stale` | Low | — | **Fix stale Known-limits line in AGENTS.md** — still claims references/rename are owner-only after cross-project-refs-rename shipped cross-project search. [type: docs] [source: backlog-remediate-20260922T115026Z] | S | items/agents-md-known-limits-stale.md |
 | `runtime-duplication-cleanup` | Low | — | **Extract two shared helpers in Runtime** — assertWithinRoot/PathEscapeError check and workspace-teardown sequence are each duplicated once. [type: cleanup] [source: backlog-remediate-20260922T115026Z] | S | items/runtime-duplication-cleanup.md |
+| `tsconfig-graph-cycle-coverage` | Low | — | **Cover tsconfig reference cycles and use a Set for onPath** — self, mutual and long cycles are untested and the onPath membership scan is O(n^2) in graph depth. [type: defect] [source: graph-and-ownership-hardening] | S | items/tsconfig-graph-cycle-coverage.md |
+| `ownership-deterministic-candidates` | Low | — | **Sort AmbiguousOwnerError candidates deterministically** — the candidate list is emitted in owner-scan order, so the error message varies with project order. [type: defect] [source: graph-and-ownership-hardening] | S | items/ownership-deterministic-candidates.md |
+| `registry-error-codes` | Low | — | **Give workspace-registry errors tool-layer codes** — WorkspaceIdRequiredError and AmbiguousWorkspaceError are plain Error subclasses with no code to branch on. [type: defect] [source: graph-and-ownership-hardening] | S | items/registry-error-codes.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer
