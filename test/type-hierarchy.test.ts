@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { Supervisor } from '../src/host/supervisor.js';
 import { at } from './helpers/at.js';
@@ -69,5 +69,60 @@ describe('typeHierarchy', () => {
     const h = await hierarchy(join(dir, 'tsconfig.json'), { ...at(join(src, 'cyc.ts'), 'X'), file: join(src, 'cyc.ts') });
     expect(supers(h)).toEqual(['Y(interface,extends,d1)']);
     expect(basename(h.supers[0]!.file)).toBe('cyc.ts');
+  });
+});
+
+// A throwaway project (removed by afterEach) so shapes the oop fixture must not carry can be tested.
+function tmpProject(files: Record<string, string>): { tsconfig: string; src: string } {
+  const dir = mkdtempSync(join(resolve('test/fixtures'), '.tmp-hier-'));
+  scratch.push(dir);
+  writeFileSync(join(dir, 'tsconfig.json'), '{ "compilerOptions": { "strict": true, "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "noEmit": true }, "include": ["src"] }');
+  const src = join(dir, 'src');
+  mkdirSync(src);
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(src, name), text);
+  return { tsconfig: join(dir, 'tsconfig.json'), src };
+}
+
+describe('typeHierarchy: nearest-first depth (breadth-first walk)', () => {
+  it('a diamond: a direct `implements I` is depth 1 even when I is also reachable through a deeper base', async () => {
+    const p = tmpProject({
+      'd.ts': 'export interface I {}\nexport class C implements I {}\nexport class B extends C {}\nexport class D extends B implements I {}\n',
+    });
+    const file = join(p.src, 'd.ts');
+    const h = await hierarchy(p.tsconfig, at(file, 'D extends'));
+    expect(supers(h)).toEqual(['B(class,extends,d1)', 'I(interface,implements,d1)', 'C(class,extends,d2)']);
+  });
+
+  it('a deep base does not outrank a sibling: every depth-1 entry precedes any depth-2 entry', async () => {
+    const p = tmpProject({
+      'd.ts':
+        'export interface I {}\nexport interface J {}\nexport class Base implements J {}\nexport class Mid extends Base {}\nexport class Leaf extends Mid implements I {}\n',
+    });
+    const file = join(p.src, 'd.ts');
+    const h = await hierarchy(p.tsconfig, at(file, 'Leaf'));
+    expect(supers(h)).toEqual(['Mid(class,extends,d1)', 'I(interface,implements,d1)', 'Base(class,extends,d2)', 'J(interface,implements,d3)']);
+  });
+});
+
+describe('typeHierarchy: queried type at a usage site', () => {
+  it('is never among its own subs when asked at `extends Multi` rather than at the declaration', async () => {
+    const h = await hierarchy(oop, at(hier, 'Multi', 2));
+    expect(supers(h)).toEqual(['Generic(class,extends,d1)', 'A(interface,implements,d1)', 'B(interface,implements,d1)']);
+    expect(subs(h)).toEqual(['Deep']);
+  });
+});
+
+describe('typeHierarchy: anonymous default-class ancestors', () => {
+  it('does not fail the request, and does not list the nameless class, but still reports its named ancestors', async () => {
+    const p = tmpProject({
+      'base.ts': 'export class Root {}\nexport default class extends Root {}\n',
+      'plain.ts': 'export default class {}\n',
+      'd.ts': "import Base from './base.js';\nimport Plain from './plain.js';\nexport class D extends Base {}\nexport class E extends Plain {}\n",
+    });
+    const file = join(p.src, 'd.ts');
+    const d = await hierarchy(p.tsconfig, at(file, 'D extends'));
+    expect(supers(d)).toEqual(['Root(class,extends,d2)']);
+    const e = await hierarchy(p.tsconfig, at(file, 'E extends'));
+    expect(supers(e)).toEqual([]);
   });
 });

@@ -23,21 +23,30 @@ export type SuperRef = RawHit & { kind: 'class' | 'interface'; rel: 'extends' | 
 
 const isTypeDecl = (ts: Ts, d: Node): boolean => ts.isClassDeclaration(d) || ts.isInterfaceDeclaration(d);
 
-// Depth-first over heritage clauses: every class/interface declaration reached appears ONCE
-// (`seen` also breaks reference cycles), nearest ancestors before their own ancestors' siblings.
-// Expressions that do not resolve to a named class/interface (mixins) are skipped.
-function walkSupers(ts: Ts, checker: Node, decl: Node, depth: number, seen: Set<Node>, out: { decl: Node; rel: 'extends' | 'implements'; depth: number }[]): void {
-  for (const clause of decl.heritageClauses ?? []) {
-    const rel = clause.token === ts.SyntaxKind.ImplementsKeyword ? 'implements' : 'extends';
-    for (const typeNode of clause.types) {
-      const type = checker.getTypeAtLocation(typeNode);
-      for (const d of (type.symbol?.declarations ?? []).filter((x: Node) => isTypeDecl(ts, x))) {
-        if (seen.has(d)) continue;
-        seen.add(d);
-        out.push({ decl: d, rel, depth });
-        walkSupers(ts, checker, d, depth + 1, seen, out);
+// Breadth-first over heritage clauses, so results are nearest first and each declaration carries
+// its SHORTEST depth. Every class/interface declaration appears ONCE: `seen` is marked on enqueue
+// (and seeded with the roots), which also breaks reference cycles. Expressions that do not resolve
+// to a class/interface (mixins) are skipped. A nameless declaration (`export default class {}`)
+// cannot be reported, but the walk still passes through it so its named ancestors keep true depths.
+function walkSupers(ts: Ts, checker: Node, roots: Node[], seen: Set<Node>, out: { decl: Node; rel: 'extends' | 'implements'; depth: number }[]): void {
+  let level: Node[] = roots;
+  for (let depth = 1; level.length > 0; depth++) {
+    const next: Node[] = [];
+    for (const decl of level) {
+      for (const clause of decl.heritageClauses ?? []) {
+        const rel = clause.token === ts.SyntaxKind.ImplementsKeyword ? 'implements' : 'extends';
+        for (const typeNode of clause.types) {
+          const type = checker.getTypeAtLocation(typeNode);
+          for (const d of (type.symbol?.declarations ?? []).filter((x: Node) => isTypeDecl(ts, x))) {
+            if (seen.has(d)) continue;
+            seen.add(d);
+            if (d.name) out.push({ decl: d, rel, depth });
+            next.push(d);
+          }
+        }
       }
     }
+    level = next;
   }
 }
 
@@ -62,7 +71,7 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       // supers: transitive heritage walk, owner-scoped (the answer does not depend on who asks)
       const seen = new Set<Node>(roots);
       const found: { decl: Node; rel: 'extends' | 'implements'; depth: number }[] = [];
-      for (const r of roots) walkSupers(ts, checker, r, 1, seen, found);
+      walkSupers(ts, checker, roots, seen, found);
       const supers: SuperRef[] = found.map(({ decl, rel, depth }) => {
         const name = decl.name;
         const start = name.getStart(decl.getSourceFile());
@@ -77,6 +86,12 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       // subs: everything that derives from / implements it, across every project that sees the file
       const seeing = projectsSeeing(healthy(state, all), file);
       const subHits: RawHit[] = [];
+      // The queried type's own name spans: asked from a USAGE site (`extends Multi`) the compiler
+      // still lists the type itself among its implementations, and the position-inside-span check
+      // below only catches a query made at the declaration.
+      const rootNames = roots
+        .filter((d) => d.name)
+        .map((d) => ({ file: normalizePath(d.getSourceFile().fileName), start: d.name.getStart(d.getSourceFile()) }));
       for (const p of seeing) {
         const impls = (p.getLanguageService().getImplementationAtPosition(file, loc.position) ?? []) as {
           fileName: string;
@@ -87,6 +102,7 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
           const self =
             normalizePath(i.fileName) === file && loc.position >= i.textSpan.start && loc.position <= i.textSpan.start + i.textSpan.length;
           if (self) continue;
+          if (rootNames.some((r) => r.file === normalizePath(i.fileName) && r.start === i.textSpan.start)) continue;
           const hit = { ...mk(p, i.fileName, i.textSpan.start, i.textSpan.length), ...(i.kind ? { kind: i.kind } : {}) };
           if (isIdentifierText(hit.text)) subHits.push(hit);
         }
