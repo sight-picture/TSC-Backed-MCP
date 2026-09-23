@@ -1,0 +1,111 @@
+import { dirname } from 'node:path';
+import { buildProjects, readConfigWith, type ProjectHost } from '../compiler/project.js';
+import { resolveTypeScript } from '../compiler/resolve-typescript.js';
+import { collectDiagnostics } from '../compiler/diagnostics.js';
+import { NoOwnerError, resolveOwner } from '../core/ownership.js';
+import { normalizePath } from '../core/paths.js';
+import type { Diagnostic } from '../core/types.js';
+
+export type WorkerState = {
+  workspaceId: string;
+  tsconfigPath: string;
+  version: string;
+  resolvedFrom: string;
+  ts: unknown;
+  projects?: ProjectHost[];
+};
+
+export type WorkerRequest = { kind: string; [k: string]: unknown };
+export type Handler = (state: WorkerState, req: WorkerRequest) => unknown | Promise<unknown>;
+
+export function initState(tsconfigPath: string, workspaceId: string): WorkerState {
+  const r = resolveTypeScript(dirname(tsconfigPath));
+  return { workspaceId, tsconfigPath, version: r.version, resolvedFrom: r.resolvedFrom, ts: r.ts };
+}
+
+// Config is read lazily on first use; each project's LanguageService is materialized
+// lazily on top of that (ProjectHost.materialize).
+export function projectsOf(state: WorkerState): ProjectHost[] {
+  state.projects ??= buildProjects(state.ts, state.tsconfigPath);
+  return state.projects;
+}
+
+// The file set is NOT frozen at load: files created or deleted since then must be seen. Re-read
+// every project's tsconfig (same paths) and swap the new fileNames/options into the live
+// ProjectHosts; their LanguageServices read those on each program sync. A changed reference
+// graph is a different shape: that is what the `reload` request is for.
+export function refreshProjects(state: WorkerState): ProjectHost[] {
+  if (!state.projects) return projectsOf(state); // not built yet: the build itself reads current disk state
+  const read = readConfigWith(state.ts);
+  for (const p of state.projects) p.refresh(read(p.node.path));
+  return state.projects;
+}
+
+export function resolveIn(ps: ProjectHost[], file: string): ProjectHost {
+  const node = resolveOwner(normalizePath(file), ps.map((p) => p.node));
+  return ps.find((p) => p.node.path === node.path)!;
+}
+
+// Cheap per-file requests: try the current set; only when NO project owns the file (it may have
+// been created since load) refresh once and retry.
+export function ownerOf(state: WorkerState, file: string): ProjectHost {
+  try {
+    return resolveIn(projectsOf(state), file);
+  } catch (e) {
+    if (!(e instanceof NoOwnerError)) throw e;
+    return resolveIn(refreshProjects(state), file);
+  }
+}
+
+// The compiler asserts (or answers nonsense) on out-of-range offsets; reject them here with an
+// attributable error instead. Bounds come from the OWNER's program source file, not a fresh disk
+// read: `getProgram()` synchronizes host data first, so `sf.text` is exactly the snapshot the
+// language-service call that follows will index. Amendment A1 (ts.sys.readFile is the one
+// BOM-stripped text source) makes the two offset SPACES identical, but only reading through the
+// program makes it the same text INSTANT — between an `invalidate` bump and the next sync, disk
+// and snapshot can differ. It also costs no extra work: all call sites already force
+// `getProgram()` (projectsSeeing, or the language-service entry point).
+// A missing source file means the owner lists `file` as a config root but its getScriptSnapshot
+// returned undefined (unreadable/absent). Say so, rather than folding it into `len = 0` where
+// `position: 0` silently passes and everything else is rejected against the bogus range [0, 0].
+// The wording deliberately avoids the word "position" so the range assertions in
+// test/read-tools.test.ts cannot absorb it.
+export function checkedPosition(owner: ProjectHost, file: string, raw: unknown): number {
+  const sf = owner.getProgram().getSourceFile(file) as { text: string } | undefined;
+  if (sf === undefined) {
+    throw new Error(`cannot read ${file}: project ${owner.node.path} lists it but no source text is available`);
+  }
+  const len = sf.text.length;
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0 || raw > len) {
+    throw new Error(`position must be an integer offset in [0, ${len}] for ${file}; got ${String(raw)}`);
+  }
+  return raw;
+}
+
+// Each file is answered by the project that OWNS it; a file no project owns is reported as
+// `unchecked` rather than silently treated as clean. Used for BOTH halves of diagnosticsDelta so
+// before and after are computed under the same compiler options.
+// Yields to the event loop after each file (a large preview's diagnostics pass otherwise runs to
+// completion synchronously, starving every other request queued to this workspace's worker).
+export async function diagnosticsByOwner(
+  state: WorkerState,
+  files: string[],
+): Promise<{ diagnostics: Diagnostic[]; unchecked: string[] }> {
+  const diagnostics: Diagnostic[] = [];
+  const unchecked: string[] = [];
+  for (const f of files) {
+    let owner: ProjectHost;
+    try {
+      owner = ownerOf(state, f);
+    } catch (e) {
+      if (e instanceof NoOwnerError) {
+        unchecked.push(f);
+        continue;
+      }
+      throw e;
+    }
+    diagnostics.push(...collectDiagnostics(owner.getLanguageService(), state.ts, [f]));
+    await new Promise<void>((r) => setImmediate(r));
+  }
+  return { diagnostics, unchecked };
+}
