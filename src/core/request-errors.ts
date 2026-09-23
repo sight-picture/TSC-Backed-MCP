@@ -36,3 +36,32 @@ export class InvalidTsconfigError extends Error {
     this.name = 'InvalidTsconfigError';
   }
 }
+
+/** `text` does not occur (that many times) as a code token on the line. `candidates` are the tokens that do. */
+export class SymbolNotOnLineError extends Error {
+  constructor(
+    readonly line: number,
+    readonly text: string,
+    readonly candidates: string[],
+    readonly found: number,
+    occurrence: number,
+  ) {
+    super(
+      found > 0
+        ? `only ${found} occurrence(s) of "${text}" on line ${line}, but occurrence ${occurrence} was requested`
+        : `"${text}" is not a code token on line ${line}; tokens on that line: ${candidates.join(', ') || '(none)'}`,
+    );
+    this.name = 'SymbolNotOnLineError';
+  }
+}
+
+/** `line` is not a line of the file. */
+export class LineOutOfRangeError extends Error {
+  constructor(
+    readonly line: number,
+    readonly lineCount: number,
+  ) {
+    super(`line ${String(line)} is outside the file (it has ${lineCount} line(s); lines are 1-based)`);
+    this.name = 'LineOutOfRangeError';
+  }
+}
