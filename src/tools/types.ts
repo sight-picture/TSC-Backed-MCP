@@ -5,9 +5,12 @@ import type { Runtime } from '../host/runtime.js';
 // guard (test/structural) discovers tools by scanning src/tools for exactly that pair.
 export type ToolDescriptor = {
   name: string;
-  // `readOnly` means exactly one thing: the tool writes no file in the workspace tree. It is the
-  // single predicate behind both the TS_MCP_READONLY listTools() filter (tools/catalog.ts) and the
-  // write refusal (core/read-only.ts), and it is what server.ts maps onto the MCP `readOnlyHint`.
+  // `readOnly` means exactly one thing: the tool writes no file in the workspace tree. It has two
+  // consumers, both advertisement rather than enforcement — listTools() hides non-read-only tools
+  // when isReadOnlyEnv() says so (tools/catalog.ts), and server.ts maps it onto the MCP
+  // `readOnlyHint`/`destructiveHint`. It does NOT gate writing: the refusal lives at the FileWriter
+  // chokepoint (host/file-writer.ts -> isReadOnlyEnv(), core/read-only.ts) and never consults a
+  // descriptor, so mislabelling a tool here cannot make a write succeed that would otherwise fail.
   // Session-state setup and teardown are deliberately read-only under that definition:
   // `workspace_load` spawns a worker and mutates the registry, `workspace_close` kills one and
   // deletes the in-memory EditStore — neither touches a file on disk, and marking either one a
