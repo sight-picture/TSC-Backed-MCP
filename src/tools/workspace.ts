@@ -21,7 +21,8 @@ export const workspaceListTool = {
 export const workspaceStatusTool = {
   name: 'workspace_status',
   readOnly: true,
-  description: 'TypeScript version, where it was resolved from, and the file-bearing projects of a workspace.',
+  description:
+    'Workspace health in one call: worker liveness, queued requests, the TypeScript version and where it was resolved from, and the file-bearing projects (fileCount is refreshed; projects whose tsconfig stopped parsing are listed in `failed`).',
   inputSchema: { workspaceId: z.string().optional().describe('Omit only when exactly one workspace is loaded.') },
   run: (rt, args: { workspaceId?: string }) => rt.status(args.workspaceId),
 } satisfies ToolDescriptor;

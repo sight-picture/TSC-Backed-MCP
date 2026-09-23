@@ -114,7 +114,15 @@ export class Runtime {
 
   async status(
     workspaceId?: string,
-  ): Promise<WorkspaceSummary & { version?: string; resolvedFrom?: string; projects?: ProjectInfo[]; failed?: FailedProject[] }> {
+  ): Promise<
+    WorkspaceSummary & {
+      pendingRequests?: number;
+      version?: string;
+      resolvedFrom?: string;
+      projects?: ProjectInfo[];
+      failed?: FailedProject[];
+    }
+  > {
     const entry = this.registry.resolve(workspaceId, { mutating: false });
     const base = this.#summary(entry);
     if (!base.running) return base;
@@ -122,6 +130,7 @@ export class Runtime {
     const listed = await this.supervisor.request<{ projects: ProjectInfo[]; failed?: FailedProject[] }>(entry.id, { kind: 'projects' });
     return {
       ...base,
+      pendingRequests: this.supervisor.pendingCount(entry.id),
       version: info.version,
       resolvedFrom: info.resolvedFrom,
       projects: listed.projects,
