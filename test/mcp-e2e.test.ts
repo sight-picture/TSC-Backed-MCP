@@ -104,8 +104,10 @@ describe('MCP server over stdio', () => {
     expect(refs.json.total).toBe(2);
     const capped = await call(client, 'find_references', { file, position: text.indexOf('greet'), cap: 1 });
     expect(capped.json).toMatchObject({ truncated: true, total: 2 });
-    const def = await call(client, 'goto_definition', { file, position: text.indexOf("greet('world')") });
-    expect(def.json.items).toHaveLength(1);
+    const def = await call(client, 'goto_definition', { file, line: 4, text: 'greet' });
+    expect(def.isError, def.text).toBe(false);
+    expect(def.json.total).toBe(1);
+    expect(def.json.results['src/index.ts']).toHaveLength(1);
 
     const preview = await call(client, 'rename_preview', { file, position: text.indexOf('greet'), newName: 'salute' });
     expect(preview.isError, preview.text).toBe(false);

@@ -1,0 +1,70 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { resolve } from 'node:path';
+import { Runtime } from '../src/host/runtime.js';
+import { WorkerRemoteError } from '../src/host/supervisor.js';
+import { createApplyIo } from '../src/tools/apply-io.js';
+import { documentSymbolsTool } from '../src/tools/document-symbols.js';
+import { gotoDefinitionTool } from '../src/tools/goto-definition.js';
+
+// Reads the flat fixture in place (read tools write nothing), through the same descriptors the
+// MCP server registers.
+const flatTsconfig = resolve('test/fixtures/flat/tsconfig.json');
+const idx = resolve('test/fixtures/flat/src/index.ts');
+
+let rt: Runtime;
+beforeEach(async () => {
+  rt = new Runtime(createApplyIo);
+  await rt.load(flatTsconfig);
+});
+afterEach(() => rt.dispose());
+
+describe('document_symbols (agent-facing)', () => {
+  it('takes a workspace-relative file and returns re-addressable symbols without internal offsets', async () => {
+    const r = (await documentSymbolsTool.run(rt, { file: 'src/index.ts' })) as {
+      symbols: { name: string; kind: string; line: number; text: string }[];
+      total: number;
+      omitted: number;
+      truncated: boolean;
+    };
+    expect(r.symbols).toEqual([
+      { name: 'greet', kind: 'function', line: 1, text: 'greet' },
+      { name: 'greeting', kind: 'const', line: 4, text: 'greeting' },
+    ]);
+    expect(r).toMatchObject({ total: 2, omitted: 0, truncated: false });
+    expect(r).not.toHaveProperty('queriedFileExternal');
+  });
+
+  it('accepts the same file as an absolute path', async () => {
+    const rel = await documentSymbolsTool.run(rt, { file: 'src/index.ts' });
+    const abs = await documentSymbolsTool.run(rt, { file: idx });
+    expect(abs).toEqual(rel);
+  });
+});
+
+describe('goto_definition (agent-facing)', () => {
+  it('addresses the symbol by line+text and answers grouped, with the resolved position echoed', async () => {
+    const r = (await gotoDefinitionTool.run(rt, { file: 'src/index.ts', line: 4, text: 'greet' })) as {
+      results: Record<string, { line: number; text: string; src: string }[]>;
+      total: number;
+      at: { line: number; character: number };
+      projects: string[];
+    };
+    expect(r.results).toEqual({
+      'src/index.ts': [{ line: 1, text: 'greet', src: 'export function greet(who: string): string {' }],
+    });
+    expect(r.total).toBe(1);
+    expect(r.at).toEqual({ line: 4, character: 25 });
+    expect(r.projects).toEqual(['tsconfig.json']);
+  });
+
+  it('a name that is not on the line fails with a code and a hint listing what is', async () => {
+    const err = (await gotoDefinitionTool.run(rt, { file: 'src/index.ts', line: 4, text: 'nope' }).catch((e: unknown) => e)) as WorkerRemoteError;
+    expect(err.code).toBe('SymbolNotOnLine');
+    expect(err.message).toMatch(/tokens on that line: export, const, greeting, greet/);
+  });
+
+  it('a workspace-relative file that no project owns is an attributed NoOwner error', async () => {
+    const err = (await gotoDefinitionTool.run(rt, { file: 'src/missing.ts', line: 1, text: 'x' }).catch((e: unknown) => e)) as WorkerRemoteError;
+    expect(err.code).toBe('NoOwner');
+  });
+});

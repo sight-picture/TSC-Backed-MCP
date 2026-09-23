@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
-import { PathEscapeError, assertWithinRoot } from '../core/paths.js';
+import { isAbsolute, resolve } from 'node:path';
+import { PathEscapeError, assertWithinRoot, normalizePath } from '../core/paths.js';
 import { WorkspaceRegistry, type WorkspaceEntry } from '../core/workspace-registry.js';
 import type { EditPreview } from '../core/types.js';
 import type { FailedProject } from '../core/results.js';
@@ -145,6 +145,26 @@ export class Runtime {
     this.#requireRunning(entry);
     const result = await this.supervisor.request<Record<string, unknown>>(entry.id, { kind, ...rest });
     return this.#flagExternal(result, rest.file, entry.rootDir) as T;
+  }
+
+  /**
+   * A read-only compiler question by AGENT-facing arguments: `file` may be workspace-relative
+   * (resolved against the workspace root). Returns the worker's raw answer plus what the tool layer
+   * needs to shape it. `read` (raw pass-through) stays for internal callers and tests.
+   */
+  async query<T>(
+    kind: string,
+    args: { workspaceId?: string; file?: string } & Record<string, unknown>,
+  ): Promise<{ result: T; rootDir: string; file?: string }> {
+    const { workspaceId, ...rest } = args;
+    const entry = this.registry.resolve(workspaceId, { mutating: false });
+    this.#requireRunning(entry);
+    const file =
+      typeof rest.file === 'string'
+        ? normalizePath(isAbsolute(rest.file) ? rest.file : resolve(entry.rootDir, rest.file))
+        : undefined;
+    const result = await this.supervisor.request<T>(entry.id, { kind, ...rest, ...(file !== undefined ? { file } : {}) });
+    return { result, rootDir: entry.rootDir, ...(file !== undefined ? { file } : {}) };
   }
 
   // Reads, unlike writes, are ANSWERED for files outside the workspace root (a legitimate
