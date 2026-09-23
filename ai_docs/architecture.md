@@ -49,4 +49,4 @@ Mutating tool (rename_apply, revert_*) additionally routes through:
 
 ## Known Gaps
 
-References/rename are answered by the ONE project that owns the file — cross-project use in solution-style workspaces is not searched. Undo history is in-memory only and unbounded (persistence is a tracked backlog item, not shipped). Reads are not confined to `rootDir`. No file operations (move/create/delete). No `apply_with_verify` (the diagnostics delta reports; nothing auto-reverts). Every one of these has a row in `ai_docs/backlog.md`.
+`goto_definition` and rename's renameability check (`canRename`) are answered by the ONE project that owns the file — `find_references` and rename's location search now cross every project that sees the file (`projectsSeeing`, Program membership). Reads are not confined to `rootDir`; an external file is still answered, flagged via `queriedFileExternal`/`external` rather than refused. No file operations (move/create/delete). See `ai_docs/backlog.md` for tracked follow-ons.

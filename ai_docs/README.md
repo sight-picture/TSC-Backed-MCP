@@ -14,7 +14,6 @@ Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` â
 | Open work / deferred items | `backlog.md` |
 | Design authority / binding spec | `design/2026-09-21-tsc-mcp-design.md` |
 | Implementation plan + binding amendments | `plans/2026-09-21-tsc-mcp-spine.md` |
-| Prior session handoff notes | `handoff/` |
 
 ## Top-level anchors
 
@@ -31,7 +30,6 @@ Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` â
 |----------|---------|
 | [design/2026-09-21-tsc-mcp-design.md](design/2026-09-21-tsc-mcp-design.md) | Binding design authority (`AGENTS.md` Â§Canonical Rule Sources) |
 | [plans/2026-09-21-tsc-mcp-spine.md](plans/2026-09-21-tsc-mcp-spine.md) | Spine implementation plan, Tasks 1â€“20; **Amendments** table overrides task snippets |
-| [handoff/](handoff/) | Prior-session ledger + resume notes for the spine implementation |
 
 ## Reusable prompts
 
