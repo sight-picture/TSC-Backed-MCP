@@ -9,10 +9,70 @@ export class PathEscapeError extends Error {
   }
 }
 
+/**
+ * The root prefix of a slashed path, and everything after it.
+ *
+ * `posix.normalize` knows nothing about Windows roots: it eats one slash off a UNC path
+ * (`//srv/share/x` -> `/srv/share/x`) and lets a leading `..` escape a drive root
+ * (`C:/../x` -> `x`, turning an absolute path into a relative one). Splitting the root off
+ * first lets `posix.normalize` do what it is good at -- collapsing `.`/`..` inside the tree --
+ * while the root is preserved verbatim and traversal is clamped at it.
+ *
+ * `prefix` is `''` for a genuinely relative path; otherwise it always ends at the root boundary
+ * (`//srv/share/`, `C:/`, `/`) except for the drive-relative form `C:` (`C:foo`), which is
+ * relative to the drive's current directory and so must NOT clamp `..`.
+ */
+function splitRoot(slashed: string): { prefix: string; rest: string } {
+  // UNC: //server/share (both components required; a bare //server is not a root)
+  const unc = /^\/\/([^/]+)\/([^/]+)(?:\/|$)/.exec(slashed);
+  if (unc) return { prefix: `//${unc[1]}/${unc[2]}/`, rest: slashed.slice(unc[0].length) };
+
+  const drive = /^([a-zA-Z]:)(\/?)/.exec(slashed);
+  // Drive-absolute (C:/...) roots and clamps; drive-relative (C:...) does not.
+  if (drive) return { prefix: drive[1]! + drive[2]!, rest: slashed.slice(drive[0].length) };
+
+  if (slashed.startsWith('/')) return { prefix: '/', rest: slashed.slice(1) };
+  return { prefix: '', rest: slashed };
+}
+
+/** Normalize the below-root remainder, clamping leading `..` at the root as `path.win32.resolve` does. */
+function normalizeBelowRoot(rest: string): string {
+  const n = posix.normalize('/' + rest.replace(/^\/+/, ''));
+  return n === '/' ? '' : n.slice(1);
+}
+
 export function normalizePath(p: string): string {
   const slashed = p.replace(/\\/g, '/');
-  const norm = posix.normalize(slashed);
+  const { prefix, rest } = splitRoot(slashed);
+
+  let norm: string;
+  if (prefix === '' || !prefix.endsWith('/')) {
+    // Relative, or drive-relative (`C:foo`): `..` is meaningful, so do not clamp it.
+    norm = prefix + (rest === '' ? '' : posix.normalize(rest));
+    if (norm === '') norm = posix.normalize(slashed);
+  } else {
+    // Rooted: the root is preserved verbatim and a bare root keeps its trailing slash.
+    norm = prefix + normalizeBelowRoot(rest);
+  }
+
   return norm.replace(/^([a-zA-Z]):/, (_m, d: string) => `${d.toUpperCase()}:`);
+}
+
+/**
+ * The containing directory of a path, root-aware.
+ *
+ * `posix.dirname` returns `"C:"` for `C:/tsconfig.json` and drops the trailing slash of a UNC
+ * root -- and a bare `"C:"` realpaths to the process cwd, which would silently re-root
+ * containment (see `assertWithinRoot`). A path that IS a root is its own parent.
+ */
+export function parentDir(p: string): string {
+  const n = normalizePath(p);
+  const { prefix, rest } = splitRoot(n);
+  if (prefix === '' || !prefix.endsWith('/')) return posix.dirname(n);
+  const below = rest.replace(/\/+$/, '');
+  if (below === '') return prefix; // already a root
+  const idx = below.lastIndexOf('/');
+  return idx < 0 ? prefix : prefix + below.slice(0, idx);
 }
 
 /**
