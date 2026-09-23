@@ -9,6 +9,7 @@ import { createApplyIo } from '../src/tools/apply-io.js';
 import { resolveTypeScript } from '../src/compiler/resolve-typescript.js';
 import { buildProjects } from '../src/compiler/project.js';
 import { InvalidIdentifierError } from '../src/compiler/edits.js';
+import { WorkerRemoteError } from '../src/host/supervisor.js';
 import { normalizePath } from '../src/core/paths.js';
 
 // Copies live under test/fixtures so `typescript` resolves from test/fixtures/node_modules.
@@ -116,10 +117,13 @@ describe('rename', () => {
     ['a-b', 'not an identifier'],
     ['x;y', 'not an identifier'],
   ])('rejects the invalid new name %j before any compiler work, with exactly that error', async (bad, reason) => {
-    // Worker errors cross IPC as plain messages prefixed with the workspace id (the class name does not survive).
-    await expect(rename(idx(), 'greet', bad)).rejects.toThrowError(
-      new Error(`[ws_1] ${new InvalidIdentifierError(bad, reason).message}`),
-    );
+    // Worker errors cross IPC as WorkerRemoteError: the message keeps the `[ws] ...` prefix and the
+    // class identity survives as `name` + a structured `code`.
+    const e = (await rename(idx(), 'greet', bad).catch((x: unknown) => x)) as WorkerRemoteError;
+    expect(e).toBeInstanceOf(WorkerRemoteError);
+    expect(e.message).toBe(`[ws_1] ${new InvalidIdentifierError(bad, reason).message}`);
+    expect(e.name).toBe('InvalidIdentifierError');
+    expect(e.code).toBe('InvalidIdentifier');
     expect(readFileSync(idx(), 'utf8')).toContain('greet');
   });
 

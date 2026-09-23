@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
-import { Supervisor, WorkerCrashError } from '../src/host/supervisor.js';
+import { Supervisor, WorkerCrashError, WorkerRemoteError } from '../src/host/supervisor.js';
 
 const flat = resolve('test/fixtures/flat/tsconfig.json');
 let sup: Supervisor;
@@ -27,6 +27,32 @@ describe('Supervisor', () => {
     await sup.spawn('ws_1', flat);
     await expect(sup.request('ws_1', { kind: 'boom' })).rejects.toThrowError(/ws_1/);
     await expect(sup.request('ws_1', { kind: 'ping' })).resolves.toEqual({ ok: true });
+  });
+
+  it('a worker error keeps its class identity and code across IPC (the raw seam)', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    // NoOwnerError: a real file the flat fixture's project does not own.
+    const unowned = (await sup
+      .request('ws_1', { kind: 'documentSymbols', file: resolve('package.json') })
+      .catch((x: unknown) => x)) as WorkerRemoteError;
+    expect(unowned).toBeInstanceOf(WorkerRemoteError);
+    expect(unowned.name).toBe('NoOwnerError');
+    expect(unowned.remoteName).toBe('NoOwnerError');
+    expect(unowned.code).toBe('NoOwner');
+    expect(unowned.workspaceId).toBe('ws_1');
+    // The message is unchanged: `[ws] <original>` — message-shaped callers are unaffected.
+    expect(unowned.message).toMatch(/^\[ws_1\] No registered project owns /);
+
+    // A TypeScript-internal assertion has no class of its own, so it is recognised by shape.
+    const internal = (await sup.request('ws_1', { kind: 'boom' }).catch((x: unknown) => x)) as WorkerRemoteError;
+    expect(internal).toBeInstanceOf(WorkerRemoteError);
+    expect(internal.code).toBe('TsInternal');
+
+    // Anything we cannot classify is explicitly Unknown, never silently mislabelled.
+    const unknown = (await sup.request('ws_1', { kind: 'nope' }).catch((x: unknown) => x)) as WorkerRemoteError;
+    expect(unknown.code).toBe('Unknown');
+    expect(unknown.name).toBe('Error');
   });
 
   it('isolates a hard crash to the crashing workspace', async () => {

@@ -152,6 +152,11 @@ describe('MCP server over stdio', () => {
     const seven = await call(client, 'workspace_load', { path: resolve('tsconfig.json') });
     expect(seven.isError).toBe(true);
     expect(seven.text).toMatch(/supported range/); // worker-side errors cross IPC as attributable messages ([ws_1] ...)
+    // ...and carry their class name plus a structured code, so a client can branch on the failure.
+    expect(seven.text).toMatch(/^TsResolutionError: \[ws_\d+\] /);
+    expect(seven.text).toMatch(/\[TsResolution\]$/);
+    // A host-thrown error has no code and keeps its previous text exactly.
+    expect(rel.text).not.toMatch(/\]$/);
     expect((await call(client, 'server_info')).isError).toBe(false); // still alive
   });
 
