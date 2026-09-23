@@ -3,12 +3,12 @@
   "generatedAt": "2026-09-23T03:22:23.457Z",
   "backlogSnapshot": "2026-09-22T13:47:55Z",
   "addendaLoaded": true,
-  "phase": "skeleton",
+  "phase": "complete",
   "cycleCount": 0,
   "maxCycles": 2,
   "completed": false,
-  "reviewStatus": "pending",
-  "readyForExecute": false,
+  "reviewStatus": "passed-with-warnings",
+  "readyForExecute": true,
   "initiatives": [
     {
       "id": "undo-persist-surface-warnings",
@@ -44,7 +44,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "e1956bf5f9ad39c4bb7c3096b6760523cf6f1be1a6fb54c69b8fc49e30ded925",
+      "stanzaHash": "5875b0b6199a68bdd5e582c94af07819f12fb0852ffb378970a64691e1731114",
+      "reviewedStanzaHash": "5875b0b6199a68bdd5e582c94af07819f12fb0852ffb378970a64691e1731114"
     },
     {
       "id": "undo-restore-integration-test",
@@ -77,7 +80,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "5a4ff146b0c222232701e21079f8d8ee946f94c1878020419cdd336ce94fb016",
+      "stanzaHash": "9ca6a7ad616a9bc1bb258f891caeb17e0d5fc0936c5a36db7f9db218042dabe0",
+      "reviewedStanzaHash": "9ca6a7ad616a9bc1bb258f891caeb17e0d5fc0936c5a36db7f9db218042dabe0"
     },
     {
       "id": "paths-normalize-edge-cases",
@@ -114,7 +120,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "b714d403f24f5bc7a68e108335dde025b5bebe058ba98f813f403d88055f8c8a",
+      "stanzaHash": "a2c8e930f193b520b5a76c14c25ce521145a844813bd6c6766a1acaa23644498",
+      "reviewedStanzaHash": "a2c8e930f193b520b5a76c14c25ce521145a844813bd6c6766a1acaa23644498"
     },
     {
       "id": "splice-numeric-validation",
@@ -149,7 +158,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "8bbc07c6701ccacc43301eae630934d15b6a12bd8595251db7b39f694f295cc6",
+      "stanzaHash": "ca096aeabb754884134db080e8f452ee7ea03eb9f2f75de7a15c2784e867c40f",
+      "reviewedStanzaHash": "ca096aeabb754884134db080e8f452ee7ea03eb9f2f75de7a15c2784e867c40f"
     },
     {
       "id": "diagnostics-delta-duplicate-start",
@@ -184,7 +196,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "fc391ec4a5f8da9065cf4b0a8ee38b3cdffcd4d3ec1a34c1e4ba1ba41589c51e",
+      "stanzaHash": "c44b7170b10b49b0fd634c5dc02d9b178869add70a397875c4c6515238844968",
+      "reviewedStanzaHash": "c44b7170b10b49b0fd634c5dc02d9b178869add70a397875c4c6515238844968"
     },
     {
       "id": "caps-hardening",
@@ -221,7 +236,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "dee3fb8250a147c3b1af75fc55df099265ecd70144f88aef8d867dee10a5ea5d",
+      "stanzaHash": "23013251f4bdb5698cea5b01205f0485b27306f82fea68b3087f38d9b8b32e07",
+      "reviewedStanzaHash": "23013251f4bdb5698cea5b01205f0485b27306f82fea68b3087f38d9b8b32e07"
     },
     {
       "id": "edit-store-cleanup",
@@ -256,7 +274,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "979eebf912f412bce5d6dcf46a67d8aa3ac31ea7105335a87507c004f9178cb6",
+      "stanzaHash": "288a89291877e7c131b6cdf579f36f107c7fe9862993e82960bba5fd6bf6a70c",
+      "reviewedStanzaHash": "288a89291877e7c131b6cdf579f36f107c7fe9862993e82960bba5fd6bf6a70c"
     },
     {
       "id": "utf16-source-text",
@@ -296,7 +317,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "051cfc0fd3e6a898d07149a4cfbf09e29c50fc27550bb8c32c7c7c69da4a521d",
+      "stanzaHash": "81d46a2a336973e3216f53efa19a1ae3cfbd97e04fb2a7c739d0b99cdce5d515",
+      "reviewedStanzaHash": "81d46a2a336973e3216f53efa19a1ae3cfbd97e04fb2a7c739d0b99cdce5d515"
     },
     {
       "id": "worker-error-codes-over-ipc",
@@ -336,7 +360,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "9588ba4ca0d8c7b336721494af9b535f32b9d69ec97ff4014438d9c5f8813286",
+      "stanzaHash": "e5685cc4df155d2621a93450256e4eaade673d6c6ab08b1c6d67c34f834af064",
+      "reviewedStanzaHash": "e5685cc4df155d2621a93450256e4eaade673d6c6ab08b1c6d67c34f834af064"
     },
     {
       "id": "structural-guard-remainder",
@@ -370,7 +397,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "f85909393da06441d3b7a7b5922834e7d0407f9220454e0ac132f885a57f4fb1",
+      "stanzaHash": "b7bf413d8a77704cd439cf5d87a35178f25e16556506947583867d05afbbfe0b",
+      "reviewedStanzaHash": "b7bf413d8a77704cd439cf5d87a35178f25e16556506947583867d05afbbfe0b"
     },
     {
       "id": "workspace-close-annotation",
@@ -406,7 +436,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "2847c599ce89833b920b11111a22139e16bfd9be01b1a78b7dbbe0a054c2f3f0",
+      "stanzaHash": "3b467d93f6e573a4811c3a7aa3c2a869f4beed73b0abd5326b73f2c7eff74631",
+      "reviewedStanzaHash": "3b467d93f6e573a4811c3a7aa3c2a869f4beed73b0abd5326b73f2c7eff74631"
     },
     {
       "id": "document-symbols-shape",
@@ -446,7 +479,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "0cfd84741d6dd199996fd7a36b6289b1d001805362396e5659f537c6bcb59536",
+      "stanzaHash": "e99074623e1ce2914feb07d9f5a1ed99d23b78b9912a7ca5a33fe7a1a3deb902",
+      "reviewedStanzaHash": "e99074623e1ce2914feb07d9f5a1ed99d23b78b9912a7ca5a33fe7a1a3deb902"
     },
     {
       "id": "position-check-cost",
@@ -481,7 +517,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "b4449c2dc3c86c822561709cb68abac29addd1b0d87b0893eb0bf91529701789",
+      "stanzaHash": "c495b6fb1f79128970cfc4a4a80469c6ffc065f4177a8e7a415f861d2742d58f",
+      "reviewedStanzaHash": "c495b6fb1f79128970cfc4a4a80469c6ffc065f4177a8e7a415f861d2742d58f"
     },
     {
       "id": "server-info-indirection",
@@ -516,10 +555,13 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "8f9f2341b342005ddd5318a88462ee6d8828d5a029381729c3419452f705c855",
+      "stanzaHash": "67df5e2180a4a84843c13657dfe4f5952886b4a00c948b484333373cd4fed5e7",
+      "reviewedStanzaHash": "67df5e2180a4a84843c13657dfe4f5952886b4a00c948b484333373cd4fed5e7"
     }
   ],
-  "anchorVerification": "pending",
+  "anchorVerification": "performed",
   "conflictGraph": {
     "edges": [
       {
@@ -591,5 +633,81 @@
         ]
       }
     ]
-  }
+  },
+  "reviewFindings": {
+    "block": 0,
+    "warn": 4,
+    "info": 4
+  },
+  "lastReviewFindings": [
+    {
+      "initiativeId": "structural-guard-remainder",
+      "severity": "warn",
+      "rule": "4",
+      "evidence": "Two regression shapes confirmed live - gaps 1-3 defend the write-chokepoint invariant (test/structural/guards.test.ts:150 describe), gap 4 the tool-descriptor/readOnly invariant (:175 describe); the detail file carries one Acceptance bullet that understates it.",
+      "resolved": false,
+      "resolution": "ACCEPTED, not remediated. The reviewer itself recommends against splitting: both shapes edit the identical two test files, productionFiles is empty, Rule 4's file target holds undivided, and RULES section 2's one-split budget for this run was already spent on graph-and-ownership-hardening. Surfaced per warn semantics (proceed, recorded). The detail file's single Acceptance bullet is the inaccurate artefact, not the initiative."
+    },
+    {
+      "initiativeId": "edit-store-cleanup",
+      "severity": "warn",
+      "rule": "4",
+      "evidence": "Detail file carries two Acceptance bullets = two regression shapes in different functions ('No non-null assertions remain in commit' at src/host/edit-store.ts:151,198,215,216,235 vs 'out-of-order retry corner' in #revert at :275-287); Scope claims no Rule 4 exemption needed without addressing the question.",
+      "resolved": false,
+      "resolution": "ACCEPTED, not remediated. Same disposition as structural-guard-remainder: one production file, one test file, both shapes inside the Rule 3/4 targets, split budget spent. The stanza's Scope understates the question rather than mis-scoping the work."
+    },
+    {
+      "initiativeId": "utf16-source-text",
+      "severity": "warn",
+      "rule": "C2",
+      "evidence": "C2-wave-conflict: orders 8 (edit-store-cleanup) and 9 (utf16-source-text) are consecutive in the order-sorted sequence and both edit src/host/edit-store.ts.",
+      "resolved": true,
+      "resolution": "Resolved by the generation partition before set-review: order 8 is in generation 1 and order 9 in generation 2, so the shared file is never co-scheduled. Verified against the live bsweep-state.mjs generations output."
+    },
+    {
+      "initiativeId": "position-check-cost",
+      "severity": "warn",
+      "rule": "C2",
+      "evidence": "C2-wave-conflict: orders 13 (document-symbols-shape) and 14 (position-check-cost) are consecutive and both edit src/worker/handlers.ts (disjoint regions :158-169 vs :89-96/:172/:196/:208).",
+      "resolved": true,
+      "resolution": "Resolved by the generation partition before set-review: order 13 is in generation 2 and order 14 in generation 3. Verified against the live bsweep-state.mjs generations output."
+    },
+    {
+      "initiativeId": "position-check-cost",
+      "severity": "info",
+      "rule": "C2",
+      "evidence": "Degree 2 (edges to orders 6 and 13) with scheduleHint: null and no heroic-last.",
+      "resolved": true,
+      "resolution": "Partition places it alone in generation 3, after both neighbours."
+    },
+    {
+      "initiativeId": "structural-guard-remainder",
+      "severity": "info",
+      "rule": "C2",
+      "evidence": "Gate coupling invisible to the file-overlap graph: it hardens test/structural/*, the addenda fast_cross_cutting_gates every initiative runs, and is co-scheduled in generation 1 with caps-hardening and server-info-indirection, which both edit tool-descriptor files its new SPINE_TOOLS parity guard constrains.",
+      "resolved": false,
+      "resolution": "Carried into landing policy, not into the plan: the current-main integration gate re-runs the full ci_equivalent against freshly fetched main for every PR before it lands, so whichever of the coupled PRs merges second is gated against the other's merged change by construction."
+    },
+    {
+      "initiativeId": "edit-store-cleanup",
+      "severity": "info",
+      "rule": "hotspot",
+      "evidence": "Addenda LOC figures stale - re-derived live: src/host/edit-store.ts 261 -> 313, test/edit-store.test.ts 546 -> 635; largest tree file 635 vs the 1000 LOC threshold, so hotspot_files: [] still holds and no adjacency check fires.",
+      "resolved": false,
+      "resolution": "No planning impact. Filed as a spin-off backlog row at closeout (addenda LOC drift)."
+    },
+    {
+      "initiativeId": "worker-error-codes-over-ipc",
+      "severity": "info",
+      "rule": "anchor",
+      "evidence": "Systematic +/-1 citation drift with every construct resolving: test/rename.test.ts:118 cited for a comment at :119; src/worker/handlers.ts:210 cited for resolveIn at :211; AGENTS.md:94 cited for a row at :93; src/host/apply.ts:42-44 cited for a doc comment at :41-44.",
+      "resolved": false,
+      "resolution": "No stanza edit. Executors locate by construct, not by line number; every cited construct was re-derived as present by the reviewer."
+    }
+  ],
+  "conflictGraphInputHash": "6a007cad6fff766af6c65a153480f94d784fcb716e36e21521374398ad666f6b",
+  "planHash": "542194c64c58d36cc3c4ccccc8be162239476f1f7365678ce4c8968f470c775a",
+  "backlogSnapshotHash": "8d77bd298d401c12b7450567b557bb8b5f0f3d1ada8a1728d76378df02831f5a",
+  "reviewedPlanHash": "542194c64c58d36cc3c4ccccc8be162239476f1f7365678ce4c8968f470c775a",
+  "reviewedBacklogSnapshotHash": "8d77bd298d401c12b7450567b557bb8b5f0f3d1ada8a1728d76378df02831f5a"
 }
