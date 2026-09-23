@@ -5,6 +5,7 @@ import { gotoDefinitionTool } from './goto-definition.js';
 import { findImplementationsTool } from './find-implementations.js';
 import { gotoTypeDefinitionTool } from './goto-type-definition.js';
 import { symbolInfoTool } from './symbol-info.js';
+import { typeHierarchyTool } from './type-hierarchy.js';
 import { applyWithVerifyTool, renameApplyTool, renamePreviewTool } from './rename.js';
 import { revertApplyBySequenceTool, revertLastApplyTool } from './revert.js';
 import { serverInfoTool } from './server-info.js';
@@ -23,6 +24,7 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   findImplementationsTool,
   gotoTypeDefinitionTool,
   symbolInfoTool,
+  typeHierarchyTool,
   renamePreviewTool,
   renameApplyTool,
   applyWithVerifyTool,

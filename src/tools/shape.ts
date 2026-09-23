@@ -7,6 +7,7 @@ import {
   type Relativizer,
   type UsageEnvelope,
 } from '../core/results.js';
+import type { SuperRef } from '../worker/handlers/hierarchy.js';
 
 // Host-side shaping: turns the worker's raw answers into the agent-facing envelope. The worker
 // holds the source text and returns absolute paths; only here is the workspace root known.
@@ -105,6 +106,40 @@ export function symbolInfoResult(raw: RawSymbolInfo, rootDir: string, queriedFil
     ...(declared ? { declaredAt: declared } : {}),
     at: raw.at,
     ...(raw.occurrences ? { occurrences: raw.occurrences } : {}),
+    ...(queriedFile !== undefined && rel(queriedFile).external ? { queriedFileExternal: true as const } : {}),
+  };
+}
+
+export type RawHierarchy = {
+  at: At;
+  occurrences?: number;
+  supers: SuperRef[];
+  subs: Capped<RawHit>;
+  projects: string[];
+  failed?: FailedProject[];
+};
+
+export function typeHierarchyResult(raw: RawHierarchy, rootDir: string, queriedFile?: string) {
+  const rel = relativizer(rootDir);
+  const ref = (h: RawHit) => {
+    const r = rel(h.file);
+    return {
+      name: h.text,
+      kind: h.kind ?? '',
+      file: r.path,
+      line: h.line,
+      ...(h.occ !== undefined && h.occ > 1 ? { occ: h.occ } : {}),
+      ...(r.external ? { external: true as const } : {}),
+    };
+  };
+  return {
+    supers: raw.supers.map((s) => ({ ...ref(s), rel: s.rel, depth: s.depth })),
+    subs: raw.subs.items.map(ref),
+    ...(raw.subs.truncated ? { subsTotal: raw.subs.total, subsOmitted: raw.subs.omitted, truncated: true as const } : {}),
+    at: raw.at,
+    ...(raw.occurrences ? { occurrences: raw.occurrences } : {}),
+    projects: raw.projects.map((p) => rel(p).path),
+    ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
     ...(queriedFile !== undefined && rel(queriedFile).external ? { queriedFileExternal: true as const } : {}),
   };
 }

@@ -5,12 +5,14 @@ import { createApplyIo } from '../src/tools/apply-io.js';
 import { findImplementationsTool } from '../src/tools/find-implementations.js';
 import { gotoTypeDefinitionTool } from '../src/tools/goto-type-definition.js';
 import { symbolInfoTool } from '../src/tools/symbol-info.js';
+import { typeHierarchyTool } from '../src/tools/type-hierarchy.js';
 import { at } from './helpers/at.js';
 
 // The oop fixture is read in place (read tools write nothing), through the registered descriptors.
 const oopTsconfig = resolve('test/fixtures/oop/tsconfig.json');
 const shapes = resolve('test/fixtures/oop/src/shapes.ts');
 const use = resolve('test/fixtures/oop/src/use.ts');
+const hier = resolve('test/fixtures/oop/src/hier.ts');
 
 let rt: Runtime;
 beforeEach(async () => {
@@ -65,5 +67,18 @@ describe('symbol_info (agent-facing)', () => {
     const a = at(use, 'n: string');
     const r = (await symbolInfoTool.run(rt, { file: 'src/use.ts', line: a.line, text: a.text })) as Record<string, unknown>;
     expect(r).not.toHaveProperty('signatures');
+  });
+});
+
+describe('type_hierarchy (agent-facing)', () => {
+  it('returns compact supers and subs with relative files, chainable as line+text', async () => {
+    const a = at(hier, 'Deep');
+    const r = (await typeHierarchyTool.run(rt, { file: 'src/hier.ts', line: a.line, text: a.text })) as {
+      supers: { name: string; kind: string; file: string; line: number; rel: string; depth: number }[];
+      subs: { name: string; file: string }[];
+    };
+    expect(r.supers.map((s) => `${s.name}:${s.rel}:${s.depth}`)).toEqual(['Multi:extends:1', 'Generic:extends:2', 'A:implements:2', 'B:implements:2']);
+    expect(r.supers[0]).toMatchObject({ kind: 'class', file: 'src/hier.ts', line: at(hier, 'Multi').line });
+    expect(r.subs).toEqual([]);
   });
 });
