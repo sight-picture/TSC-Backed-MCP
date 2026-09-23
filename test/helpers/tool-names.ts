@@ -4,6 +4,7 @@ export const EXPECTED_TOOLS = [
   'apply_with_verify',
   'callers_callees',
   'document_symbols',
+  'enclosing_symbol',
   'find_implementations',
   'find_references',
   'goto_definition',

@@ -134,3 +134,102 @@ describe('symbolInfo on type-only symbols', () => {
     });
   });
 });
+
+type Chain = { at: { line: number; character: number }; chain: { name: string; kind: string; line: number; endLine: number }[] };
+
+describe('enclosingSymbol', () => {
+  it('a line inside a class member: the class then the member', async () => {
+    sup ??= new Supervisor();
+    if (!sup.has('ws_1')) await sup.spawn('ws_1', oop);
+    const r = (await sup.request('ws_1', { kind: 'enclosingSymbol', file: shapes, line: at(shapes, "name = 'base'").line })) as unknown as Chain;
+    expect(r.chain.map((c) => c.name)).toEqual(['Base', 'name']);
+  });
+
+  it('with `text`, the chain is taken at that token, not at the start of the line', async () => {
+    sup ??= new Supervisor();
+    if (!sup.has('ws_1')) await sup.spawn('ws_1', oop);
+    // `run(): void {}` sits inside class Impl; `Impl` itself is on the line above
+    const a = at(shapes, 'run', 2);
+    const r = (await sup.request('ws_1', { kind: 'enclosingSymbol', file: shapes, line: a.line, text: 'run' })) as unknown as Chain;
+    expect(r.chain.map((c) => c.name)).toEqual(['Impl', 'run']);
+  });
+
+  it('a line beyond the file is LineOutOfRange', async () => {
+    sup ??= new Supervisor();
+    if (!sup.has('ws_1')) await sup.spawn('ws_1', oop);
+    const err = (await sup.request('ws_1', { kind: 'enclosingSymbol', file: shapes, line: 999 }).catch((e: unknown) => e)) as { code: string };
+    expect(err.code).toBe('LineOutOfRange');
+  });
+
+  describe('at any position on a line', () => {
+    let root: string;
+    let file: string;
+    const LINES = [
+      'export default class {', // 1: anonymous class
+      '  m() {}', // 2
+      '}', // 3
+      'export const f = () => { return 1; };', // 4: arrow assigned to a variable
+      'class One { p() {} q() {} }', // 5: several symbols on one line
+      'class Two {', // 6
+      '   ', // 7: whitespace-only line inside a class body
+      '', // 8: blank line inside a class body
+      '  // note', // 9: comment line inside a class body
+      '  x = 1;', // 10
+      '}', // 11
+      '', // 12: end of file
+    ];
+    const chainAt = async (line: number, text?: string): Promise<Chain> => {
+      sup ??= new Supervisor();
+      if (!sup.has('ws_1')) await sup.spawn('ws_1', join(root, 'tsconfig.json'));
+      return (await sup.request('ws_1', { kind: 'enclosingSymbol', file, line, ...(text ? { text } : {}) })) as unknown as Chain;
+    };
+    const names = async (line: number, text?: string) => (await chainAt(line, text)).chain.map((c) => c.name);
+
+    beforeAll(() => {
+      root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-enclosing-'));
+      mkdirSync(join(root, 'src'));
+      writeFileSync(
+        join(root, 'tsconfig.json'),
+        '{ "compilerOptions": { "strict": true, "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "noEmit": true }, "include": ["src"] }',
+      );
+      file = join(root, 'src/enc.ts').replace(/\\/g, '/');
+      writeFileSync(file, LINES.join('\n'));
+    });
+    afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+    it('an anonymous class still yields a named chain to its member', async () => {
+      const chain = await names(2);
+      expect(chain).toHaveLength(2);
+      expect(chain.every((n) => typeof n === 'string' && n.length > 0)).toBe(true);
+      expect(chain[1]).toBe('m');
+    });
+
+    it('an arrow function assigned to a variable is reported under the variable', async () => {
+      expect((await names(4))[0]).toBe('f');
+    });
+
+    it('a multi-symbol line: without `text` the enclosing type only, with `text` the exact member', async () => {
+      expect(await names(5)).toEqual(['One']);
+      expect(await names(5, 'p')).toEqual(['One', 'p']);
+      expect(await names(5, 'q')).toEqual(['One', 'q']);
+    });
+
+    it('whitespace-only, blank and comment lines inside a class body are inside that class', async () => {
+      expect(await names(7)).toEqual(['Two']);
+      expect(await names(8)).toEqual(['Two']);
+      expect(await names(9)).toEqual(['Two']);
+      expect(await names(10)).toEqual(['Two', 'x']);
+    });
+
+    it('the empty last line of the file has an empty chain, not an error', async () => {
+      expect(await names(12)).toEqual([]);
+    });
+
+    it('`text` that is not on the line is SymbolNotOnLine, not an empty answer', async () => {
+      sup ??= new Supervisor();
+      if (!sup.has('ws_1')) await sup.spawn('ws_1', join(root, 'tsconfig.json'));
+      const err = (await sup.request('ws_1', { kind: 'enclosingSymbol', file, line: 5, text: 'nope' }).catch((e: unknown) => e)) as { code: string };
+      expect(err.code).toBe('SymbolNotOnLine');
+    });
+  });
+});

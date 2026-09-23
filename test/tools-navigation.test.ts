@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { Runtime } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { callersCalleesTool } from '../src/tools/callers-callees.js';
+import { enclosingSymbolTool } from '../src/tools/enclosing-symbol.js';
 import { findImplementationsTool } from '../src/tools/find-implementations.js';
 import { gotoTypeDefinitionTool } from '../src/tools/goto-type-definition.js';
 import { symbolInfoTool } from '../src/tools/symbol-info.js';
@@ -109,5 +110,16 @@ describe('symbol_search (agent-facing)', () => {
     expect(r.results.map((x) => `${x.container}.${x.name}`).sort()).toEqual(['Base.greet', 'Derived.greet']);
     expect(r.results.every((x) => x.file === 'src/shapes.ts')).toBe(true);
     expect(r).toMatchObject({ total: 2, omitted: 0, truncated: false });
+  });
+});
+
+describe('enclosing_symbol (agent-facing)', () => {
+  it('answers with the containing chain, outermost first', async () => {
+    const line = at(shapes, "name = 'base'").line;
+    const r = (await enclosingSymbolTool.run(rt, { file: 'src/shapes.ts', line })) as { chain: { name: string; kind: string }[] };
+    expect(r.chain).toEqual([
+      expect.objectContaining({ name: 'Base', kind: 'class' }),
+      expect.objectContaining({ name: 'name', kind: 'property' }),
+    ]);
   });
 });

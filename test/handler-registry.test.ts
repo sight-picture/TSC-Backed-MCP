@@ -6,6 +6,7 @@ describe('worker handler registry', () => {
     expect(registeredKinds()).toEqual([
       'callersCallees',
       'documentSymbols',
+      'enclosingSymbol',
       'findImplementations',
       'findReferences',
       'gotoDefinition',

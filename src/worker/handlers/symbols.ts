@@ -2,9 +2,11 @@ import type { ProjectHost } from '../../compiler/project.js';
 import { nodeAt } from '../../compiler/reference-roles.js';
 import { normalizePath } from '../../core/paths.js';
 import { capList } from '../../core/caps.js';
-import { InvalidArgumentError, NoSymbolError } from '../../core/request-errors.js';
+import { enclosingChain, lineAnchor, type NavNode } from '../../core/enclosing.js';
+import { LineIndex, codeIdentifiers } from '../../core/position.js';
+import { InvalidArgumentError, LineOutOfRangeError, NoSymbolError } from '../../core/request-errors.js';
 import { USAGE_DEFAULT_CAP, dedupSymbols } from '../../core/results.js';
-import { failedOf, healthy, hitFactory, locate, ownerOf, refreshProjects, type Handler } from '../context.js';
+import { failedOf, healthy, hitFactory, locate, ownerOf, refreshProjects, sourceOf, type Handler } from '../context.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Ts = any;
@@ -71,6 +73,32 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
         ...(first ? { declaredAt: mk(owner, first.fileName, first.textSpan.start, first.textSpan.length) } : {}),
         project: owner.node.path,
       };
+    },
+  ],
+  [
+    'enclosingSymbol',
+    (state, req) => {
+      const file = normalizePath(String(req.file));
+      const owner = ownerOf(state, file);
+      const index = new LineIndex(sourceOf(owner, file));
+      let offset: number;
+      let at: { line: number; character: number };
+      if (req.text !== undefined) {
+        // with `text`: the chain at that token
+        const loc = locate(owner, file, req);
+        offset = loc.position;
+        at = loc.at;
+      } else {
+        const line = Number(req.line);
+        if (!Number.isInteger(line) || line < 1 || line > index.lineCount) throw new LineOutOfRangeError(line, index.lineCount);
+        // without: the chain at the line's first non-whitespace column (a blank line: its end, which
+        // still lies inside any declaration that spans the line); leading `export const` etc. are
+        // stepped over to the declared name, whose span the navigation tree starts at
+        offset = lineAnchor(index, line, codeIdentifiers(index.text));
+        at = index.positionAt(offset);
+      }
+      const tree = owner.getLanguageService().getNavigationTree(file) as NavNode;
+      return { at, chain: enclosingChain(tree, offset, index) };
     },
   ],
   [
