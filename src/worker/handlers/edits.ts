@@ -3,9 +3,9 @@ import { projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import { normalizePath } from '../../core/paths.js';
 import {
   assertOwnerHealthy,
-  checkedPosition,
   diagnosticsByOwner,
   healthy,
+  locate,
   refreshProjects,
   resolveIn,
   type Handler,
@@ -43,16 +43,16 @@ export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Hand
       const file = normalizePath(String(req.file));
       const ts = state.ts as { sys: { readFile(f: string): string | undefined } };
       const { projects: all } = refreshProjects(state);
-      const owner = resolveIn(all, file); // owner first: checkedPosition takes its bounds from it
+      const owner = resolveIn(all, file); // owner first: locate takes its text from it
       assertOwnerHealthy(state, owner);
-      const position = checkedPosition(owner, file, req.position);
+      const loc = locate(owner, file, req);
       const seeing = projectsSeeing(healthy(state, all), file);
       return await buildRenamePreview(
         mergedRenameLs(owner, seeing),
         state.ts,
         state.workspaceId,
         file,
-        position,
+        loc.position,
         req.newName as string,
         (p) => ts.sys.readFile(p) ?? '',
         async (files) => (await diagnosticsByOwner(state, files)).diagnostics,

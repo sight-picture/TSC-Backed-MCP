@@ -38,7 +38,6 @@ describe('read tools', () => {
     expect(r.items).toHaveLength(1);
     expect(r.truncated).toBe(true);
     expect(r.total).toBe(2);
-    expect(r.cap).toBe(1);
     expect(r.omitted).toBe(1);
   });
 

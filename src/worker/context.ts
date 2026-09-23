@@ -3,8 +3,9 @@ import { buildProjects, readConfigWith, type ProjectHost } from '../compiler/pro
 import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { collectDiagnostics } from '../compiler/diagnostics.js';
 import { NoOwnerError, resolveOwner } from '../core/ownership.js';
-import { normalizePath } from '../core/paths.js';
-import type { FailedProject } from '../core/results.js';
+import { normalizePath, pathKey } from '../core/paths.js';
+import { LineIndex, codeIdentifiers, describeSpan, resolveToken, type Token } from '../core/position.js';
+import type { FailedProject, RawHit } from '../core/results.js';
 import { InvalidArgumentError, InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
 import type { Diagnostic } from '../core/types.js';
 
@@ -110,16 +111,80 @@ export function ownerOf(state: WorkerState, file: string): ProjectHost {
 // `position: 0` silently passes and everything else is rejected against the bogus range [0, 0].
 // The wording deliberately avoids the word "position" so the range assertions in
 // test/read-tools.test.ts cannot absorb it.
-export function checkedPosition(owner: ProjectHost, file: string, raw: unknown): number {
+export function sourceOf(owner: ProjectHost, file: string): string {
   const sf = owner.getProgram().getSourceFile(file) as { text: string } | undefined;
   if (sf === undefined) {
     throw new SourceUnreadableError(`cannot read ${file}: project ${owner.node.path} lists it but no source text is available`);
   }
-  const len = sf.text.length;
+  return sf.text;
+}
+
+export function checkedPosition(owner: ProjectHost, file: string, raw: unknown): number {
+  const len = sourceOf(owner, file).length;
   if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0 || raw > len) {
     throw new InvalidArgumentError(`position must be an integer offset in [0, ${len}] for ${file}; got ${String(raw)}`);
   }
   return raw;
+}
+
+export type Located = { position: number; at: { line: number; character: number }; occurrences?: number };
+
+/**
+ * Resolve the request's position against the OWNER's program text (one snapshot for the whole
+ * request). Agents send `line` + `text` (+ `occurrence`); the worker-internal offset form
+ * (`position`) stays for raw worker callers. `occurrences` is reported only when the agent did not
+ * choose one and the token repeats on the line.
+ */
+export function locate(owner: ProjectHost, file: string, req: WorkerRequest): Located {
+  const text = sourceOf(owner, file);
+  const index = new LineIndex(text);
+  if (req.line !== undefined) {
+    if (typeof req.text !== 'string' || req.text.length === 0) {
+      throw new InvalidArgumentError('`text` is required with `line`: the identifier on that line');
+    }
+    const r = resolveToken(index, {
+      line: Number(req.line),
+      text: req.text,
+      occurrence: req.occurrence === undefined ? undefined : Number(req.occurrence),
+    });
+    return {
+      position: r.offset,
+      at: { line: r.line, character: r.character },
+      ...(req.occurrence === undefined && r.occurrences > 1 ? { occurrences: r.occurrences } : {}),
+    };
+  }
+  const position = checkedPosition(owner, file, req.position);
+  return { position, at: index.positionAt(position) };
+}
+
+/**
+ * One factory per request: builds `RawHit`s from compiler spans, caching each file's line index and
+ * token list so a 500-hit answer lexes each file once.
+ */
+export function hitFactory(): (p: ProjectHost, fileName: string, start: number, length: number, w?: boolean) => RawHit {
+  const cache = new Map<string, { index: LineIndex; tokens: Token[] }>();
+  return (p, fileName, start, length, w) => {
+    const file = normalizePath(fileName);
+    const key = pathKey(file);
+    let entry = cache.get(key);
+    if (!entry) {
+      const text = sourceOf(p, fileName);
+      entry = { index: new LineIndex(text), tokens: codeIdentifiers(text) };
+      cache.set(key, entry);
+    }
+    const d = describeSpan(entry.index, entry.tokens, start, length);
+    return {
+      file,
+      start,
+      length,
+      line: d.line,
+      character: d.character,
+      text: d.text,
+      src: entry.index.lineText(d.line).trim().slice(0, 160),
+      ...(d.occ > 1 ? { occ: d.occ } : {}),
+      ...(w ? { w: true as const } : {}),
+    };
+  };
 }
 
 // Each file is answered by the project that OWNS it; a file no project owns is reported as
