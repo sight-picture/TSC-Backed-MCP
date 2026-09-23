@@ -2,6 +2,7 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { WorkerErrorCode } from '../core/error-codes.js';
 
 export class WorkerCrashError extends Error {
   constructor(
@@ -17,8 +18,29 @@ export class WorkerCrashError extends Error {
   }
 }
 
+/** The wire shape of a worker-side failure (src/worker/entry.ts). */
+export type WorkerErrorPayload = { message: string; name: string; code: WorkerErrorCode };
+
+/**
+ * A failure raised inside a worker, rebuilt host-side. `name` is the ORIGINAL class name, so
+ * `e.name === 'NoOwnerError'` and `e.code === 'NoOwner'` both identify it; `instanceof
+ * WorkerRemoteError` still says where it came from. The message is byte-identical to the
+ * `[workspaceId] message` form that preceded this class.
+ */
+export class WorkerRemoteError extends Error {
+  readonly code: WorkerErrorCode;
+  readonly remoteName: string;
+
+  constructor(readonly workspaceId: string, payload: WorkerErrorPayload) {
+    super(`[${workspaceId}] ${payload.message}`);
+    this.code = payload.code;
+    this.remoteName = payload.name;
+    this.name = payload.name;
+  }
+}
+
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
-type Reply = { id: number; result?: unknown; error?: string };
+type Reply = { id: number; result?: unknown; error?: WorkerErrorPayload };
 
 const STDERR_TAIL_BYTES = 2048;
 
@@ -59,7 +81,7 @@ export class Supervisor {
       const p = pending.get(m.id);
       if (!p) return;
       pending.delete(m.id);
-      if (m.error !== undefined) p.reject(new Error(`[${workspaceId}] ${m.error}`));
+      if (m.error !== undefined) p.reject(new WorkerRemoteError(workspaceId, m.error));
       else p.resolve(m.result);
     });
 

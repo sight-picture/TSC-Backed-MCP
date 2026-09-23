@@ -4,12 +4,17 @@ import { listTools } from '../tools/catalog.js';
 import { createApplyIo } from '../tools/apply-io.js';
 import { SERVER_NAME, SERVER_VERSION } from '../tools/server-info.js';
 import { Runtime } from './runtime.js';
+import { WorkerRemoteError } from './supervisor.js';
 
 export { listTools };
 
 function errorText(e: unknown): string {
-  if (e instanceof Error) return `${e.name}: ${e.message}`;
-  return String(e);
+  if (!(e instanceof Error)) return String(e);
+  // A worker-origin failure carries a stable code the client can branch on; host-thrown errors
+  // have none and keep their previous text exactly. Matched by class, not by a `code` property:
+  // Node's own fs/IPC errors carry an unrelated string `code` (ENOENT, EPIPE, ...).
+  const suffix = e instanceof WorkerRemoteError ? ` [${e.code}]` : '';
+  return `${e.name}: ${e.message}${suffix}`;
 }
 
 export function createServer(runtime: Runtime = new Runtime(createApplyIo)): McpServer {

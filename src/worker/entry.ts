@@ -1,3 +1,4 @@
+import { errorCodeOf } from '../core/error-codes.js';
 import { handle, initState, type WorkerState } from './handlers.js';
 
 let state: WorkerState | undefined;
@@ -19,7 +20,16 @@ process.on('message', async (msg: Msg) => {
     // here lets Node dispatch an already-queued 'message' event while this one is paused.
     reply({ result: await handle(state, msg) });
   } catch (e) {
-    reply({ error: e instanceof Error ? e.message : String(e) });
+    // Structured clone drops the prototype, so the class itself cannot cross the channel:
+    // send its identity (name + code) alongside the message and let the host rebuild a typed
+    // error. The message stays exactly what it was, so message-shaped callers are unaffected.
+    reply({
+      error: {
+        message: e instanceof Error ? e.message : String(e),
+        name: e instanceof Error ? e.name : 'Error',
+        code: errorCodeOf(e),
+      },
+    });
   }
 });
 

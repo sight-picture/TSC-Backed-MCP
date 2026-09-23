@@ -1,0 +1,42 @@
+// Stable, client-facing identity for a failure raised inside a worker. The worker's
+// error classes cannot cross the IPC boundary (structured clone drops the prototype), so
+// the identity travels as this string union alongside the class name.
+//
+// Deliberately a central name -> code map rather than a `code` field on each error class:
+// the classes live in five different modules, and a field on each would spread the change
+// across them for no extra signal. `name` is already set by every class constructor.
+export type WorkerErrorCode =
+  | 'NotRenameable'
+  | 'InvalidIdentifier'
+  | 'NoOwner'
+  | 'AmbiguousOwner'
+  | 'OverlappingChange'
+  | 'TsResolution'
+  | 'TsconfigCycle'
+  | 'TsInternal'
+  | 'Unknown';
+
+/** The worker-reachable error classes, keyed by the `name` their constructors set. */
+const CODE_BY_ERROR_NAME: Readonly<Record<string, WorkerErrorCode>> = {
+  NotRenameableError: 'NotRenameable', // compiler/edits.ts
+  InvalidIdentifierError: 'InvalidIdentifier', // compiler/edits.ts
+  NoOwnerError: 'NoOwner', // core/ownership.ts
+  AmbiguousOwnerError: 'AmbiguousOwner', // core/ownership.ts
+  OverlappingChangeError: 'OverlappingChange', // core/splice.ts
+  TsResolutionError: 'TsResolution', // compiler/resolve-typescript.ts
+  TsconfigCycleError: 'TsconfigCycle', // core/tsconfig-graph.ts
+};
+
+// TypeScript exports no class for its own internal assertions — `Debug.fail` throws a plain
+// Error whose message carries this prefix. Matching on it is the only available signal that a
+// failure came from inside the compiler rather than from our code; a heuristic, but a narrow one.
+const TS_ASSERTION_PREFIX = 'Debug Failure.';
+
+/** Classify a thrown value for transport across the worker IPC boundary. */
+export function errorCodeOf(e: unknown): WorkerErrorCode {
+  if (!(e instanceof Error)) return 'Unknown';
+  const mapped = CODE_BY_ERROR_NAME[e.name];
+  if (mapped !== undefined) return mapped;
+  if (e.message.startsWith(TS_ASSERTION_PREFIX)) return 'TsInternal';
+  return 'Unknown';
+}
