@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { Supervisor } from '../src/host/supervisor.js';
 import { normalizePath } from '../src/core/paths.js';
 
@@ -62,6 +62,44 @@ describe('read tools', () => {
     }
     // worker survived
     await expect(sup.request('ws_1', { kind: 'ping' })).resolves.toEqual({ ok: true });
+  });
+
+  // The bounds come from the owner's program snapshot. A config root the owner lists but whose
+  // snapshot is undefined used to collapse to `len = 0`, so `position: 0` silently passed and
+  // every other offset was rejected against the fabricated range [0, 0].
+  it('an owned file with no source text is a cannot-read error, not the fabricated range [0, 0]', async () => {
+    const dir = mkdtempSync(join(resolve('test/fixtures'), '.tmp-unreadable-'));
+    try {
+      const missing = join(dir, 'src/gone.ts');
+      writeFileSync(
+        join(dir, 'tsconfig.json'),
+        JSON.stringify({ compilerOptions: { strict: true, noEmit: true }, files: ['src/gone.ts'] }),
+      );
+      sup = new Supervisor();
+      await sup.spawn('ws_1', join(dir, 'tsconfig.json'));
+      for (const kind of ['findReferences', 'gotoDefinition', 'renamePreview']) {
+        await expect(sup.request('ws_1', { kind, file: missing, position: 0, newName: 'x' })).rejects.toThrowError(
+          /cannot read .*gone\.ts: project .*tsconfig\.json lists it but no source text is available/,
+        );
+      }
+      await expect(sup.request('ws_1', { kind: 'ping' })).resolves.toEqual({ ok: true });
+    } finally {
+      sup?.killAll();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // Owner resolution runs BEFORE the position check on all three read paths, so a file the
+  // workspace does not own reports that, rather than a byte range that means nothing for it.
+  it('an unowned file reports the owner error, not the position error, when both are wrong', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    const unowned = resolve('test/fixtures/solution/src/app.ts'); // exists on disk; flat owns only src/
+    for (const kind of ['findReferences', 'gotoDefinition', 'renamePreview']) {
+      await expect(sup.request('ws_1', { kind, file: unowned, position: -1, newName: 'x' })).rejects.toThrowError(
+        /No registered project owns/,
+      );
+    }
   });
 
   it('a position with no symbol under it (end of file) yields an empty, well-formed result', async () => {
