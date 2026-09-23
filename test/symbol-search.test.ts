@@ -42,9 +42,23 @@ describe('symbolSearch', () => {
     expect(r.items.map((i) => i.name)).toEqual(['Base']);
   });
 
-  it('kinds filters after the search, so a rare kind is not crowded out', async () => {
-    const r = await search(oop, { query: 'Base', kinds: ['class'] });
-    expect(r.items.map((i) => `${i.name}:${i.kind}`)).toEqual(['Base:class']);
+  it('kinds keeps only the listed compiler kinds; the same query without it returns the others too', async () => {
+    const ts = singleProject({
+      'kinds.ts': 'export class Widget {}\nexport interface WidgetOpts {}\nexport function makeWidget(): void {}\nexport const widgetCount = 1;\nexport type WidgetId = number;\n',
+    });
+    const every = await search(ts, { query: 'Widget' });
+    expect(every.items.map((i) => `${i.name}:${i.kind}`).sort()).toEqual([
+      'Widget:class',
+      'WidgetId:type',
+      'WidgetOpts:interface',
+      'makeWidget:function',
+      'widgetCount:const',
+    ]);
+    const only = await search(ts, { query: 'Widget', kinds: ['class', 'function'] });
+    expect(only.items.map((i) => `${i.name}:${i.kind}`).sort()).toEqual(['Widget:class', 'makeWidget:function']);
+    expect(only.total).toBe(2);
+    const guessed = await search(ts, { query: 'Widget', kinds: ['variable'] }); // not a compiler kind: matches nothing
+    expect(guessed.items).toEqual([]);
   });
 
   it('an empty kinds list means no filter, not "match nothing"', async () => {
@@ -71,14 +85,16 @@ describe('symbolSearch', () => {
     const ts = singleProject({ 'anon.ts': 'export default class {\n  run(): void {}\n}\nexport const keep = 1;\n' });
     const r = await search(ts, { query: 'keep' });
     expect(r.items.map((i) => i.name)).toEqual(['keep']);
+    // The compiler indexes no name for an anonymous default export: it is simply not findable by name.
     const anon = await search(ts, { query: 'default' });
-    expect(anon.items.every((i) => typeof i.name === 'string' && i.line >= 1)).toBe(true);
+    expect(anon.items).toEqual([]);
+    expect(anon.total).toBe(0);
   });
 
   it('two distinct symbols sharing a name in one file are both kept', async () => {
     const ts = singleProject({ 'dup.ts': 'export class Box {\n  size = 1;\n}\nexport interface Other {\n  size: number;\n}\n' });
     const r = await search(ts, { query: 'size' });
-    expect(r.items.map((i) => `${i.container}.${i.name}`).sort()).toEqual(['Box.size', 'Other.size']);
+    expect(r.items.map((i) => `${i.container}.${i.name}:${i.kind}`).sort()).toEqual(['Box.size:property', 'Other.size:property']);
     expect(r.total).toBe(2);
   });
 
@@ -89,6 +105,23 @@ describe('symbolSearch', () => {
     expect(r.fetchLimited).toBe(true);
     expect(r.truncated).toBe(true);
     expect(r.items).toHaveLength(5);
+  });
+
+  it('ranks across projects: an exact match in a later project beats a substring match in an earlier one under cap', async () => {
+    const root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-search-'));
+    scratch.push(root);
+    for (const d of ['a', 'b']) mkdirSync(join(root, 'src', d), { recursive: true });
+    writeFileSync(join(root, 'tsconfig.json'), '{ "files": [], "references": [{ "path": "./tsconfig.a.json" }, { "path": "./tsconfig.b.json" }] }');
+    for (const d of ['a', 'b']) writeFileSync(join(root, `tsconfig.${d}.json`), `{ "compilerOptions": ${OPTS}, "include": ["src/${d}"] }`);
+    writeFileSync(join(root, 'src/a/first.ts'), 'export const reShared = 1;\n');
+    writeFileSync(join(root, 'src/b/second.ts'), 'export const shared = 2;\n');
+    const all = await search(join(root, 'tsconfig.json'), { query: 'shared' });
+    expect(all.items.map((i) => i.name)).toEqual(['shared', 'reShared']);
+    expect(all.items[0]).not.toHaveProperty('matchKind');
+    const one = await search(join(root, 'tsconfig.json'), { query: 'shared', cap: 1 });
+    expect(one.items.map((i) => i.name)).toEqual(['shared']);
+    expect(one.total).toBe(2);
+    expect(one.truncated).toBe(true);
   });
 
   it('a symbol seen by two projects (one imports the file of the other) is reported once', async () => {

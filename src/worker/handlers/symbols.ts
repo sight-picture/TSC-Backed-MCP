@@ -1,3 +1,4 @@
+import type { ProjectHost } from '../../compiler/project.js';
 import { nodeAt } from '../../compiler/reference-roles.js';
 import { normalizePath } from '../../core/paths.js';
 import { capList } from '../../core/caps.js';
@@ -14,6 +15,17 @@ export type SymbolItem = { name: string; kind: string; container?: string; file:
 // truncate BEFORE a `kinds` filter and dedup, silently losing valid hits. A project that fills the
 // fetch limit may still be hiding matches; that is reported (`fetchLimited`), never swallowed.
 const SEARCH_FETCH_LIMIT = 1000;
+
+// The compiler's NavigateToItem.matchKind, best first. An unknown kind ranks after all of these.
+const MATCH_RANK: ReadonlyMap<string, number> = new Map([
+  ['exact', 0],
+  ['prefix', 1],
+  ['substring', 2],
+  ['camelCase', 3],
+]);
+
+// A raw sighting before dedup: rank fields drive the merged ordering and never reach the agent.
+type Found = Omit<SymbolItem, 'line' | 'occ'> & { project: ProjectHost; length: number; rank: number; caseSensitive: boolean };
 
 export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   [
@@ -74,35 +86,54 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
       const includeDeclarations = req.includeDeclarations === true;
       const { projects: all } = refreshProjects(state);
       const mk = hitFactory();
-      const items: SymbolItem[] = [];
+      const found: Found[] = [];
       let fetchLimited = false;
       for (const p of healthy(state, all)) {
-        const found = (p.getLanguageService().getNavigateToItems(query, SEARCH_FETCH_LIMIT, undefined, !includeDeclarations, true) ?? []) as {
+        const items = (p.getLanguageService().getNavigateToItems(query, SEARCH_FETCH_LIMIT, undefined, !includeDeclarations, true) ?? []) as {
           name: string;
           kind: string;
           containerName?: string;
           fileName: string;
+          matchKind: string;
+          isCaseSensitive: boolean;
           textSpan: { start: number; length: number };
         }[];
-        if (found.length >= SEARCH_FETCH_LIMIT) fetchLimited = true;
-        for (const f of found) {
+        if (items.length >= SEARCH_FETCH_LIMIT) fetchLimited = true;
+        for (const f of items) {
           if (kinds && !kinds.has(f.kind)) continue;
-          const h = mk(p, f.fileName, f.textSpan.start, f.textSpan.length);
-          items.push({
+          found.push({
+            project: p,
             name: f.name,
             kind: f.kind,
             ...(f.containerName ? { container: f.containerName } : {}),
-            file: h.file,
-            start: h.start,
-            line: h.line,
-            ...(h.occ ? { occ: h.occ } : {}),
+            file: normalizePath(f.fileName),
+            start: f.textSpan.start,
+            length: f.textSpan.length,
+            rank: MATCH_RANK.get(f.matchKind) ?? MATCH_RANK.size,
+            caseSensitive: f.isCaseSensitive === true,
           });
         }
       }
-      const capped = capList(dedupSymbols(items), (req.cap as number | undefined) ?? USAGE_DEFAULT_CAP);
+      // Each project ranks only its own hits; rank the merged list (stable: ties keep project order)
+      // BEFORE dedup (so the best-ranked sighting of a symbol wins) and cap (so it never cuts an exact
+      // match while fuzzy ones survive). Lines/sources are built only for the survivors.
+      found.sort((a, b) => a.rank - b.rank || Number(b.caseSensitive) - Number(a.caseSensitive));
+      const capped = capList(dedupSymbols(found), (req.cap as number | undefined) ?? USAGE_DEFAULT_CAP);
+      const survivors: SymbolItem[] = capped.items.map((f) => {
+        const h = mk(f.project, f.file, f.start, f.length);
+        return {
+          name: f.name,
+          kind: f.kind,
+          ...(f.container ? { container: f.container } : {}),
+          file: h.file,
+          start: h.start,
+          line: h.line,
+          ...(h.occ ? { occ: h.occ } : {}),
+        };
+      });
       const failed = failedOf(state);
       return {
-        items: capped.items,
+        items: survivors,
         total: capped.total,
         omitted: capped.omitted,
         truncated: capped.truncated || fetchLimited,
