@@ -6,6 +6,7 @@ import { callersCalleesTool } from '../src/tools/callers-callees.js';
 import { findImplementationsTool } from '../src/tools/find-implementations.js';
 import { gotoTypeDefinitionTool } from '../src/tools/goto-type-definition.js';
 import { symbolInfoTool } from '../src/tools/symbol-info.js';
+import { symbolSearchTool } from '../src/tools/symbol-search.js';
 import { typeHierarchyTool } from '../src/tools/type-hierarchy.js';
 import { at } from './helpers/at.js';
 
@@ -94,5 +95,19 @@ describe('callers_callees (agent-facing)', () => {
     expect(r.callers.results['src/use.ts']!.map((h) => h.text)).toEqual(['outer']);
     expect(r.callers.total).toBe(1);
     expect(r).not.toHaveProperty('callees');
+  });
+});
+
+describe('symbol_search (agent-facing)', () => {
+  it('returns a flat ranked list with relative files; the name doubles as the position text', async () => {
+    const r = (await symbolSearchTool.run(rt, { query: 'greet' })) as {
+      results: { name: string; kind: string; container?: string; file: string; line: number }[];
+      total: number;
+      omitted: number;
+      truncated: boolean;
+    };
+    expect(r.results.map((x) => `${x.container}.${x.name}`).sort()).toEqual(['Base.greet', 'Derived.greet']);
+    expect(r.results.every((x) => x.file === 'src/shapes.ts')).toBe(true);
+    expect(r).toMatchObject({ total: 2, omitted: 0, truncated: false });
   });
 });

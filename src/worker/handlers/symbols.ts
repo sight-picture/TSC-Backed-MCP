@@ -1,10 +1,19 @@
 import { nodeAt } from '../../compiler/reference-roles.js';
 import { normalizePath } from '../../core/paths.js';
-import { NoSymbolError } from '../../core/request-errors.js';
-import { hitFactory, locate, ownerOf, type Handler } from '../context.js';
+import { capList } from '../../core/caps.js';
+import { InvalidArgumentError, NoSymbolError } from '../../core/request-errors.js';
+import { USAGE_DEFAULT_CAP, dedupSymbols } from '../../core/results.js';
+import { failedOf, healthy, hitFactory, locate, ownerOf, refreshProjects, type Handler } from '../context.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Ts = any;
+
+export type SymbolItem = { name: string; kind: string; container?: string; file: string; start: number; line: number; occ?: number };
+
+// Ask each project for plenty, then dedup/filter/cap once: the compiler's own cap would otherwise
+// truncate BEFORE a `kinds` filter and dedup, silently losing valid hits. A project that fills the
+// fetch limit may still be hiding matches; that is reported (`fetchLimited`), never swallowed.
+const SEARCH_FETCH_LIMIT = 1000;
 
 export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   [
@@ -49,6 +58,56 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
         doc: ts.displayPartsToString(quick.documentation) as string,
         ...(first ? { declaredAt: mk(owner, first.fileName, first.textSpan.start, first.textSpan.length) } : {}),
         project: owner.node.path,
+      };
+    },
+  ],
+  [
+    'symbolSearch',
+    (state, req) => {
+      const query = req.query;
+      if (typeof query !== 'string' || query.trim() === '') {
+        throw new InvalidArgumentError('`query` is required: the symbol name or prefix to search for');
+      }
+      // An empty `kinds` list means "no filter", not "match nothing".
+      const kindList = Array.isArray(req.kinds) ? (req.kinds as unknown[]).map(String) : [];
+      const kinds = kindList.length > 0 ? new Set(kindList) : undefined;
+      const includeDeclarations = req.includeDeclarations === true;
+      const { projects: all } = refreshProjects(state);
+      const mk = hitFactory();
+      const items: SymbolItem[] = [];
+      let fetchLimited = false;
+      for (const p of healthy(state, all)) {
+        const found = (p.getLanguageService().getNavigateToItems(query, SEARCH_FETCH_LIMIT, undefined, !includeDeclarations, true) ?? []) as {
+          name: string;
+          kind: string;
+          containerName?: string;
+          fileName: string;
+          textSpan: { start: number; length: number };
+        }[];
+        if (found.length >= SEARCH_FETCH_LIMIT) fetchLimited = true;
+        for (const f of found) {
+          if (kinds && !kinds.has(f.kind)) continue;
+          const h = mk(p, f.fileName, f.textSpan.start, f.textSpan.length);
+          items.push({
+            name: f.name,
+            kind: f.kind,
+            ...(f.containerName ? { container: f.containerName } : {}),
+            file: h.file,
+            start: h.start,
+            line: h.line,
+            ...(h.occ ? { occ: h.occ } : {}),
+          });
+        }
+      }
+      const capped = capList(dedupSymbols(items), (req.cap as number | undefined) ?? USAGE_DEFAULT_CAP);
+      const failed = failedOf(state);
+      return {
+        items: capped.items,
+        total: capped.total,
+        omitted: capped.omitted,
+        truncated: capped.truncated || fetchLimited,
+        ...(fetchLimited ? { fetchLimited: true as const } : {}),
+        ...(failed.length > 0 ? { failed } : {}),
       };
     },
   ],

@@ -1,0 +1,23 @@
+import { z } from 'zod';
+import { capField, workspaceIdField } from './schema.js';
+import { symbolSearchResult, type RawSymbolSearch } from './shape.js';
+import type { ToolDescriptor } from './types.js';
+
+export const symbolSearchTool = {
+  name: 'symbol_search',
+  readOnly: true,
+  description:
+    'Find declarations by name across the whole workspace (all projects, deduped, compiler-ranked: exact, prefix, substring, camelCase). Returns {name, kind, container, file, line}; `name` is directly usable as the `text` of a position tool on that line. Library declarations are excluded unless includeDeclarations.',
+  workerKind: 'symbolSearch',
+  inputSchema: {
+    workspaceId: workspaceIdField,
+    query: z.string().min(1).describe('Symbol name or prefix (camelCase abbreviations work).'),
+    kinds: z.array(z.string()).optional().describe('Keep only these kinds, e.g. ["class","method"].'),
+    includeDeclarations: z.boolean().optional().describe('Also search .d.ts files (default false).'),
+    cap: capField,
+  },
+  run: async (rt, args: { workspaceId?: string; query: string; kinds?: string[]; includeDeclarations?: boolean; cap?: number }) => {
+    const { result, rootDir } = await rt.query<RawSymbolSearch>('symbolSearch', args);
+    return symbolSearchResult(result, rootDir);
+  },
+} satisfies ToolDescriptor & { workerKind: string };

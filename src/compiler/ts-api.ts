@@ -20,6 +20,9 @@ export const TS_API_MEMBERS = [
   'prepareCallHierarchy',
   'provideCallHierarchyIncomingCalls',
   'provideCallHierarchyOutgoingCalls',
+  'getNavigateToItems',
+  'getQuickInfoAtPosition',
+  'getImplementationAtPosition',
 ] as const;
 
 export type TsApiMember = (typeof TS_API_MEMBERS)[number];

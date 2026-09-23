@@ -8,6 +8,7 @@ import {
   type UsageEnvelope,
 } from '../core/results.js';
 import type { SuperRef } from '../worker/handlers/hierarchy.js';
+import type { SymbolItem } from '../worker/handlers/symbols.js';
 
 // Host-side shaping: turns the worker's raw answers into the agent-facing envelope. The worker
 // holds the source text and returns absolute paths; only here is the workspace root known.
@@ -164,5 +165,38 @@ export function typeHierarchyResult(raw: RawHierarchy, rootDir: string, queriedF
     projects: raw.projects.map((p) => rel(p).path),
     ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
     ...(queriedFile !== undefined && rel(queriedFile).external ? { queriedFileExternal: true as const } : {}),
+  };
+}
+
+export type RawSymbolSearch = {
+  items: SymbolItem[];
+  total: number;
+  omitted: number;
+  truncated: boolean;
+  fetchLimited?: true;
+  failed?: FailedProject[];
+};
+
+export function symbolSearchResult(raw: RawSymbolSearch, rootDir: string) {
+  const rel = relativizer(rootDir);
+  return {
+    results: raw.items.map((i) => {
+      const r = rel(i.file);
+      return {
+        name: i.name,
+        kind: i.kind,
+        ...(i.container ? { container: i.container } : {}),
+        file: r.path,
+        line: i.line,
+        ...(i.occ !== undefined && i.occ > 1 ? { occ: i.occ } : {}),
+        ...(r.external ? { external: true as const } : {}),
+      };
+    }),
+    total: raw.total,
+    omitted: raw.omitted,
+    truncated: raw.truncated,
+    // A project filled the compiler fetch limit: `total` is a lower bound, narrow the query.
+    ...(raw.fetchLimited ? { fetchLimited: true as const } : {}),
+    ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
   };
 }

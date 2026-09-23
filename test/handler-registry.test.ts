@@ -12,6 +12,7 @@ describe('worker handler registry', () => {
       'gotoTypeDefinition',
       'renamePreview',
       'symbolInfo',
+      'symbolSearch',
       'typeHierarchy',
     ]);
   });

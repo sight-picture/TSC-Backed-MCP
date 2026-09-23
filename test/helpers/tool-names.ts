@@ -14,6 +14,7 @@ export const EXPECTED_TOOLS = [
   'revert_last_apply',
   'server_info',
   'symbol_info',
+  'symbol_search',
   'type_hierarchy',
   'workspace_close',
   'workspace_list',
