@@ -84,11 +84,24 @@ function ownerOf(state: WorkerState, file: string): ProjectHost {
 }
 
 // The compiler asserts (or answers nonsense) on out-of-range offsets; reject them here with an
-// attributable error instead. Text comes from ts.sys.readFile: the same BOM-stripped source the
-// LanguageService snapshot uses (amendment A1), so the offset space is identical.
-function checkedPosition(state: WorkerState, file: string, raw: unknown): number {
-  const ts = state.ts as { sys: { readFile(f: string): string | undefined } };
-  const len = ts.sys.readFile(file)?.length ?? 0;
+// attributable error instead. Bounds come from the OWNER's program source file, not a fresh disk
+// read: `getProgram()` synchronizes host data first, so `sf.text` is exactly the snapshot the
+// language-service call that follows will index. Amendment A1 (ts.sys.readFile is the one
+// BOM-stripped text source) makes the two offset SPACES identical, but only reading through the
+// program makes it the same text INSTANT — between an `invalidate` bump and the next sync, disk
+// and snapshot can differ. It also costs no extra work: all three call sites already force
+// `getProgram()` (projectsSeeing, or the language-service entry point).
+// A missing source file means the owner lists `file` as a config root but its getScriptSnapshot
+// returned undefined (unreadable/absent). Say so, rather than folding it into `len = 0` where
+// `position: 0` silently passes and everything else is rejected against the bogus range [0, 0].
+// The wording deliberately avoids the word "position" so the range assertions in
+// test/read-tools.test.ts cannot absorb it.
+function checkedPosition(owner: ProjectHost, file: string, raw: unknown): number {
+  const sf = owner.getProgram().getSourceFile(file) as { text: string } | undefined;
+  if (sf === undefined) {
+    throw new Error(`cannot read ${file}: project ${owner.node.path} lists it but no source text is available`);
+  }
+  const len = sf.text.length;
   if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0 || raw > len) {
     throw new Error(`position must be an integer offset in [0, ${len}] for ${file}; got ${String(raw)}`);
   }
@@ -191,9 +204,12 @@ export async function handle(state: WorkerState, req: WorkerRequest): Promise<un
     }
     case 'findReferences': {
       const file = normalizePath(String(req.file));
-      const position = checkedPosition(state, file, req.position);
+      // Owner first, then the position: the bounds come from the owner's program, and a byte
+      // range for a file the workspace does not own would be meaningless anyway. This is the
+      // resolveIn call that was already here (its result was discarded).
       const all = refreshProjects(state);
-      resolveIn(all, file); // NoOwnerError if no registered project owns `file`
+      const owner = resolveIn(all, file); // NoOwnerError if no registered project owns `file`
+      const position = checkedPosition(owner, file, req.position);
       const seeing = projectsSeeing(all, file);
       // Merge hits from every project that can SEE `file` (Program membership), not just its
       // owner (mirrors the dedup key compiler/edits.ts:86 uses for rename locations).
@@ -215,8 +231,8 @@ export async function handle(state: WorkerState, req: WorkerRequest): Promise<un
     }
     case 'gotoDefinition': {
       const file = normalizePath(String(req.file));
-      const position = checkedPosition(state, file, req.position);
-      const owner = ownerOf(state, file);
+      const owner = ownerOf(state, file); // owner first: checkedPosition takes its bounds from it
+      const position = checkedPosition(owner, file, req.position);
       const items = (owner.getLanguageService().getDefinitionAtPosition(file, position) ?? []).map(
         (d: { fileName: string; textSpan: { start: number } }) => ({
           file: normalizePath(d.fileName),
@@ -227,10 +243,10 @@ export async function handle(state: WorkerState, req: WorkerRequest): Promise<un
     }
     case 'renamePreview': {
       const file = normalizePath(String(req.file));
-      const position = checkedPosition(state, file, req.position);
       const ts = state.ts as { sys: { readFile(f: string): string | undefined } };
       const all = refreshProjects(state);
-      const owner = resolveIn(all, file);
+      const owner = resolveIn(all, file); // owner first: checkedPosition takes its bounds from it
+      const position = checkedPosition(owner, file, req.position);
       const seeing = projectsSeeing(all, file);
       return await buildRenamePreview(
         mergedRenameLs(owner, seeing),
