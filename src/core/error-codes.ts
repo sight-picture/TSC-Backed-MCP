@@ -9,7 +9,6 @@ export type WorkerErrorCode =
   | 'NotRenameable'
   | 'InvalidIdentifier'
   | 'NoOwner'
-  | 'AmbiguousOwner'
   | 'OverlappingChange'
   | 'TsResolution'
   | 'TsconfigCycle'
@@ -30,7 +29,6 @@ const CODE_BY_ERROR_NAME: Readonly<Record<string, WorkerErrorCode>> = {
   NotRenameableError: 'NotRenameable', // compiler/edits.ts
   InvalidIdentifierError: 'InvalidIdentifier', // compiler/edits.ts
   NoOwnerError: 'NoOwner', // core/ownership.ts
-  AmbiguousOwnerError: 'AmbiguousOwner', // core/ownership.ts
   OverlappingChangeError: 'OverlappingChange', // core/splice.ts
   TsResolutionError: 'TsResolution', // compiler/resolve-typescript.ts
   TsconfigCycleError: 'TsconfigCycle', // core/tsconfig-graph.ts

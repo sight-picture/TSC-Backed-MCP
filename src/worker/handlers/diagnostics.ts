@@ -11,7 +11,7 @@ import {
 import { normalizePath, pathKey } from '../../core/paths.js';
 import { InvalidArgumentError, InvalidTsconfigError, LineOutOfRangeError, NoDiagnosticError } from '../../core/request-errors.js';
 import { USAGE_DEFAULT_CAP } from '../../core/results.js';
-import { NoOwnerError } from '../../core/ownership.js';
+import { NoOwnerError, ownerMap } from '../../core/ownership.js';
 import type { ProjectHost } from '../../compiler/project.js';
 import { reportFile, severityOfCategory } from '../../compiler/diagnostic-report.js';
 import { rawDiagnostics } from '../../compiler/diagnostics.js';
@@ -31,7 +31,7 @@ import {
 // related-information entries diagnostic_details returns; the rest are counted in `relatedOmitted`
 const RELATED_CAP = 5;
 
-type Target ={ p: ProjectHost; files: string[] };
+type Target = { p: ProjectHost; files: string[] };
 
 // Yields to the event loop after each file: a whole-project pass is long-running and must not
 // starve other requests queued to this workspace's worker (same rule as diagnosticsByOwner).
@@ -63,19 +63,11 @@ async function reportsFor(
 }
 
 // project_diagnostics answers each file ONCE, under its OWNER's compiler options (design row 100;
-// D1: fanning a per-file question out over projects gives contradictory answers). A file listed by
-// several projects (tsconfig.json + tsconfig.test.json) is owned by the FIRST project in workspace
-// graph order that lists it, so the answer is deterministic; ownerTable is that rule, and it never
-// throws on a shared file (unlike ownerOf, which asks the caller for an explicit project).
+// D1: fanning a per-file question out over projects gives contradictory answers). The owner is the
+// one rule every tool uses (core/ownership.ts: a shared file belongs to the first project in graph
+// order that lists it), so a diagnostic reported here is found again by diagnostic_details.
 function ownerTable(all: ProjectHost[]): Map<string, ProjectHost> {
-  const owners = new Map<string, ProjectHost>();
-  for (const p of all) {
-    for (const f of p.node.fileNames) {
-      const k = pathKey(f);
-      if (!owners.has(k)) owners.set(k, p);
-    }
-  }
-  return owners;
+  return ownerMap(all, (p) => p.node.fileNames);
 }
 
 function ownedFiles(owners: Map<string, ProjectHost>, p: ProjectHost): string[] {
@@ -202,6 +194,9 @@ export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string
         targets = [{ p, files: ownedFiles(owners, p) }];
       } else {
         targets = healthy(state, all).map((p) => ({ p, files: ownedFiles(owners, p) }));
+        // a broken project's files (by its last good config) are owned by it and so checked by no
+        // healthy sibling: list them, never let them vanish as if clean
+        for (const p of all) if (state.broken?.has(p.node.path)) unchecked.push(...ownedFiles(owners, p));
       }
       const run = await reportsFor(state, targets);
       unchecked.push(...run.skipped);

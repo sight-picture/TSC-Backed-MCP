@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Runtime } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
+import { diagnosticDetailsTool } from '../src/tools/diagnostic-details.js';
+import { documentSymbolsTool } from '../src/tools/document-symbols.js';
 import { projectDiagnosticsTool } from '../src/tools/project-diagnostics.js';
 import { workspaceDiagnosticsTool } from '../src/tools/workspace-diagnostics.js';
 
@@ -77,6 +79,44 @@ describe('project_diagnostics answers a shared file once, under its owner', () =
     writeFileSync(join(root, 'src/only-lax.ts'), 'export const ok: string = 1;\n'); // in BOTH projects: owned by strict
     expect((await pd({ project: 'tsconfig.strict.json' })).total).toBe(2); // shared.ts (7006) + only-lax.ts (2322)
     expect((await pd({ project: 'tsconfig.lax.json' })).total).toBe(0);
+  });
+});
+
+// The SAME owner rule for every tool (D1): no tool takes a `project` to break a tie, so a shared
+// file must answer everywhere, under the owner project_diagnostics attributes it to.
+describe('a shared file answers in every tool, under the same owner', () => {
+  it('diagnostic_details answers the diagnostic project_diagnostics reported for a shared file', async () => {
+    await load(['strict', 'lax']);
+    expect((await pd()).results['src/shared.ts']![0]!.code).toBe(7006);
+    const r = (await diagnosticDetailsTool.run(rt, { file: 'src/shared.ts', line: 1, code: 7006 })) as { diagnostic: { code: number } };
+    expect(r.diagnostic.code).toBe(7006);
+  });
+
+  it('a position tool answers on a shared file (no AmbiguousOwner dead end)', async () => {
+    await load(['lax', 'strict']);
+    const r = (await documentSymbolsTool.run(rt, { file: 'src/shared.ts' })) as { symbols: { name: string }[] };
+    expect(r.symbols.map((s) => s.name)).toEqual(['f']);
+  });
+
+  it('the post-apply diagnostics batch checks a shared file under its owner (lax first: clean; strict first: 7006)', async () => {
+    const shared = () => join(root, 'src/shared.ts').replace(/\\/g, '/');
+    await load(['lax', 'strict']);
+    let r = await rt.read<{ diagnostics: { code: number }[]; unchecked: string[] }>('diagnostics', { fileNames: [shared()] });
+    expect(r).toMatchObject({ diagnostics: [], unchecked: [] });
+    rt.dispose();
+    rmSync(root, { recursive: true, force: true });
+    await load(['strict', 'lax']);
+    r = await rt.read('diagnostics', { fileNames: [shared()] });
+    expect(r.diagnostics.map((d) => d.code)).toEqual([7006]);
+  });
+
+  it('default mode lists a file whose owner is broken as unchecked, even when a healthy sibling also lists it', async () => {
+    await load(['lax', 'strict']);
+    writeFileSync(join(root, 'tsconfig.lax.json'), '{ this is not json');
+    const r = (await pd()) as Res & { unchecked?: string[]; failed?: { project: string }[] };
+    expect([...(r.unchecked ?? [])].sort()).toEqual(['src/only-lax.ts', 'src/shared.ts']);
+    expect(r.failed).toHaveLength(1);
+    expect(r.failed![0]!.project).toMatch(/tsconfig\.lax\.json$/);
   });
 });
 
