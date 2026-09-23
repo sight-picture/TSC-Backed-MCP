@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-23T13:24:26Z
+**updated_at:** 2026-09-23T14:06:26Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -71,7 +71,6 @@
 | `broken-tsconfig-policy` | Low | — | **Attribute and unify broken-tsconfig behaviour** — a config that stops parsing mid-session makes find_references/rename_preview throw a bare compiler message while other reads answer from the stale set. [type: defect] [source: inline-fix-rereview-20260921] | M | items/broken-tsconfig-policy.md |
 | `evicted-editid-message` | Low | — | **Say why an editId is unknown** — an id evicted by the 25-preview cap, consumed by an apply, or never issued all read "unknown editId". [type: enhancement] [source: inline-fix-rereview-20260921] | S | items/evicted-editid-message.md |
 | `preview-diff-limit-units` | Low | — | **Make diffLimit and diffBytes comparable and surrogate-safe** — diffLimit counts UTF-16 characters, diffBytes counts UTF-8 bytes, and the slice can cut a surrogate pair. [type: defect] [source: inline-fix-rereview-20260921] | S | items/preview-diff-limit-units.md |
-| `agents-md-known-limits-stale` | Low | — | **Fix stale Known-limits line in AGENTS.md** — still claims references/rename are owner-only after cross-project-refs-rename shipped cross-project search. [type: docs] [source: backlog-remediate-20260922T115026Z] | S | items/agents-md-known-limits-stale.md |
 | `runtime-duplication-cleanup` | Low | — | **Extract two shared helpers in Runtime** — assertWithinRoot/PathEscapeError check and workspace-teardown sequence are each duplicated once. [type: cleanup] [source: backlog-remediate-20260922T115026Z] | S | items/runtime-duplication-cleanup.md |
 | `tsconfig-graph-cycle-coverage` | Low | — | **Cover tsconfig reference cycles and use a Set for onPath** — self, mutual and long cycles are untested and the onPath membership scan is O(n^2) in graph depth. [type: defect] [source: graph-and-ownership-hardening] | S | items/tsconfig-graph-cycle-coverage.md |
 | `ownership-deterministic-candidates` | Low | — | **Sort AmbiguousOwnerError candidates deterministically** — the candidate list is emitted in owner-scan order, so the error message varies with project order. [type: defect] [source: graph-and-ownership-hardening] | S | items/ownership-deterministic-candidates.md |
@@ -83,6 +82,7 @@
 | `compiler-edits-any-escape-hatch` | Low | — | **Replace `type Ls = any` in compiler/edits** — an unexplained any alias disables the strict tsc gate across every LanguageService call in the rename-edit builder. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/compiler-edits-any-escape-hatch.md |
 | `handlers-ad-hoc-error-class` | Low | — | **Give handler-local failures a named error class** — bare `throw new Error` sites can only ever map to WorkerErrorCode Unknown now that codes cross the IPC. [type: enhancement] [source: backlog-remediate-20260923T032216Z] | M | items/handlers-ad-hoc-error-class.md |
 | `sweep-addenda-stale-facts` | Low | — | **Refresh stale facts in the sweep addenda** — cited file sizes drifted and the changelogConvention note claims CHANGELOG.md does not exist yet. [type: docs] [source: backlog-remediate-20260923T032216Z] | S | items/sweep-addenda-stale-facts.md |
+| `readme-over-private-warn-budget` | Low | — | **Decide README.md size policy** — root README stays over the private-repo 600-token warn budget (under the 1200 hard cap); no docs/ dir exists yet to offload its tool-table/safety-properties content to. [type: docs] [source: doc-audit-refresh-20260923] | S | items/readme-over-private-warn-budget.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer

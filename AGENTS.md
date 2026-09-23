@@ -2,7 +2,7 @@
 
 Bootstrap pointers for AI agents working on this project.
 
-TypeScript semantic-analysis and refactoring MCP server. Every workspace is analysed with **its own** `typescript` (never a bundled copy), in one forked worker process per workspace. Spine only: 12 tools (below); the wider catalog is a later plan.
+TypeScript semantic-analysis and refactoring MCP server. Every workspace is analysed with **its own** `typescript` (never a bundled copy), in one forked worker process per workspace. Spine only: 13 tools (below); the wider catalog is a later plan.
 
 ## File Purpose (Critical)
 
@@ -25,9 +25,12 @@ Restated from `~/.claude/CLAUDE.md` (canonical source). These eight directive **
 
 - Design (binding authority): `ai_docs/design/2026-09-21-tsc-mcp-design.md`
 - Plan + binding amendments A1–A9: `ai_docs/plans/2026-09-21-tsc-mcp-spine.md` (amendments override its snippets)
+- Workflow and collaboration: `ai_docs/workflow.md`
+- Build/run/test commands: `ai_docs/runtime.md`
 - Open work / backlog rules: `ai_docs/backlog.md` (see **Agent contract** in that file)
+- Doc index: `ai_docs/README.md` routes to every other agent doc by task
 - Claude pointer: `CLAUDE.md` points to this file (collapsed-pointer form — no mirror)
-- Not yet present (pending a `doc-audit` run, tracked in the backlog): `ai_docs/README.md`, `ai_docs/architecture.md`, `ai_docs/runtime.md`, `ai_docs/workflow.md`, `.ai-doc-audit.md`, `.github/copilot-instructions.md`, `CI_POLICY.md`
+- Not yet present (no CI or Copilot usage exists in this repo): `.github/copilot-instructions.md`, `CI_POLICY.md`
 
 ## Session Start (Required)
 
@@ -85,24 +88,25 @@ Measured cost and wiring of every validation gate. Read a gate's row before runn
 
 ## Tool surface
 
-`server_info` · `workspace_load` (ABSOLUTE tsconfig path) · `workspace_list` · `workspace_status` · `workspace_close` · `document_symbols` · `find_references` · `goto_definition` · `rename_preview` · **writers:** `rename_apply` · `revert_last_apply` · `revert_apply_by_sequence`.
+`server_info` · `workspace_load` (ABSOLUTE tsconfig path) · `workspace_list` · `workspace_status` · `workspace_close` · `document_symbols` · `find_references` · `goto_definition` · `rename_preview` · **writers:** `rename_apply` · `apply_with_verify` · `revert_last_apply` · `revert_apply_by_sequence`.
 
 | Rule | Where enforced |
 |---|---|
 | `TS_MCP_READONLY=1` hides every writer from `tools/list` and makes apply/revert refuse before touching anything | `tools/catalog.ts`, `host/apply.ts`, `host/file-writer.ts` |
-| `TS_MCP_STATE_DIR` overrides where undo state persists (default `os.tmpdir()/tsc-mcp-undo`); keyed by workspace `configPath`, restored on the next `workspace_load` of the same path | `host/undo-store.ts`, `host/runtime.ts` |
+| `TS_MCP_STATE_DIR` overrides where undo state persists (default `os.tmpdir()/tsc-mcp-undo`); keyed by workspace `configPath`, restored on the next `workspace_load` of the same path; capped at 50 records / 20 MB of before+after text, oldest evicted first | `host/undo-store.ts`, `host/runtime.ts`, `host/edit-store.ts` (`MAX_UNDO_RECORDS`, `MAX_UNDO_BYTES`) |
 | Mutating tools require an explicit `workspaceId`; reads may omit it only when exactly one workspace is loaded | `core/workspace-registry.ts`, tool `inputSchema` |
 | Apply = exactly the previewed edit or a clean refusal (sha256 precondition per file); a failed write restores every file and reports failure; undo refuses if a file changed since | `host/edit-store.ts` |
 | One text source: server-side text is BOM-stripped UTF-8 (`ts.sys.readFile` == `FileWriter.read`); `FileWriter.write` re-attaches a BOM the file had; a UTF-16-BOM file is refused at read with `UnsupportedEncodingError` (the two sides could not agree on its text) | `core/source-text.ts`, `host/file-writer.ts` |
 | Every apply/revert tells the worker which files changed (`invalidate`) — mtime+size versioning has a same-tick blind spot | `host/apply.ts`, `worker/handlers.ts` |
-| `rename_apply` returns `diagnosticsDelta`; BOTH halves are computed per file by its OWNING project (`diagnosticsByOwner`) — asking the request project for everything compares different compiler options | `worker/handlers.ts`, `host/apply.ts`, `compiler/diagnostics.ts` |
+| `rename_apply` returns `diagnosticsDelta`; BOTH halves are computed per file by its OWNING project (`diagnosticsByOwner`) — asking the request project for everything compares different compiler options. `apply_with_verify` applies by `editId` and re-checks: a new diagnostic auto-reverts the edit (`reverted: true`); a clean apply or an uncomputable delta stays applied (`reverted: false`, the latter with a warning) | `worker/handlers.ts`, `host/apply.ts`, `compiler/diagnostics.ts`, `tools/rename.ts` |
 | `rename_preview` returns a bounded SUMMARY; the full edit stays staged under `editId` (25 per workspace, oldest evicted). Every affected file must be inside `rootDir` at preview time | `tools/rename.ts`, `host/runtime.ts`, `host/edit-store.ts` |
+| `find_references` and rename's location search now cross every project that SEES the queried file (`projectsSeeing`, `ts.Program` membership, not just ownership); `goto_definition` and rename's `getRenameInfo`/`canRename` gate remain owner-only (renameability is a property of the identifier, not of which project asked) | `compiler/project.ts`, `worker/handlers.ts` |
 | Project file sets are re-read from the tsconfig before project-wide requests (`findReferences`, `renamePreview`) and on NoOwner; repeat `workspace_load` sends `reload` | `worker/handlers.ts`, `compiler/project.ts`, `host/runtime.ts` |
 | Only `FileWriter` writes to a workspace tree (only `tools/apply-io.ts` imports it); `undo-store.ts` is the one other writer, and only to the session scratchpad outside any workspace root; the compiler is never imported statically; no numeric `SyntaxKind` | `test/structural/` |
 
-## Known limits (each has a backlog row)
+## Known limits
 
-References/rename are answered by the ONE project that owns the file (the result names it); cross-project use in solution-style workspaces is not searched. Undo history persists across restarts but is unbounded. Reads are not confined to `rootDir`. No file operations (move/create/delete). No `apply_with_verify` (the delta reports; nothing auto-reverts). All of these have rows in `ai_docs/backlog.md`.
+`goto_definition` and rename's renameability check (`canRename`) are answered by the ONE project that owns the file (the result names it) — `find_references` and rename's location search cross every project that sees the file instead. Reads are not confined to `rootDir`; an external file is still answered, flagged via `queriedFileExternal`/`external` rather than refused. No file operations (move/create/delete). See `ai_docs/backlog.md` for tracked follow-ons.
 
 ## Gotchas
 

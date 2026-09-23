@@ -1,4 +1,8 @@
 # TSC-Backed-MCP Spine Implementation Plan
+<!-- purpose: Implementation plan for the spine's 12 tools — binding Amendments table overrides task snippets below. -->
+<!-- scope: in-repo -->
+<!-- artifact: plan -->
+<!-- status: active -->
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
