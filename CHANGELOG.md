@@ -11,6 +11,12 @@
 - Fixed: `rename_preview`'s diagnostics pass no longer blocks other requests to the same workspace's worker — the per-file diagnostics loop now yields to the event loop between files.
 - Fixed: `TS_MCP_READONLY` now fails closed — any value other than `0`/`false`/`no`/`off` enables read-only mode, decided by one shared predicate instead of two independent literal comparisons.
 - Fixed: a `workspace_load` whose first project listing fails now unregisters the workspace and stops its worker instead of leaving an orphaned live worker behind.
+- A failed undo-state persist now surfaces as a warning on the commit/revert result instead of being silently swallowed, matching how worker-invalidation failures are already reported.
+- Fixed `normalizePath` mangling Windows roots: UNC paths keep their `//` prefix, `C:/../x` stays absolute (`C:/x`), and a drive-root tsconfig now yields `rootDir: C:/` instead of `C:`, which had silently re-rooted write containment onto the server's cwd.
+- `applyChanges` now rejects non-integer, `NaN` and non-finite text-change spans and non-string `newText` before splicing, instead of silently corrupting the result.
+- `diagnosticsDelta` now reports the duplicated diagnostics that actually appeared or disappeared — each with its own `start` — instead of repeating the first occurrence's sample N times.
+- `capList` now returns a copy on both paths (the untruncated path used to hand back the caller's own array) and reports the effective `cap` plus the `omitted` count; `find_references` surfaces both fields.
+- Fixed: reverting an older apply is now refused when a later apply re-wrote the same file back to that apply's pre-edit content — previously the revert silently dropped the undo record, reported success, and left the supposedly-undone edit in the tree with no way to reach it.
 
 ### Changed
 
@@ -19,7 +25,11 @@
 ### Maintenance
 
 - docs: scaffold ai_docs/README, architecture, runtime, workflow and .ai-doc-audit.md; flag stale Task 5/7/10/11 plan snippets against the 2026-09-21 Amendments
+- Added a Runtime-level integration test covering undo-state persistence and restore across a simulated server restart.
+- Structural guards now detect writes through `child_process` and through injected file handles or write streams, `FileWriter` re-exports from an allow-listed module, and tool descriptors built by a helper instead of a literal `name`/`readOnly` pair.
+- Removed `server_info`'s dead `handler()` indirection; the tool now has a single entry point in `run()`.
 
 ### Added
 
 - Added: `apply_with_verify` — applies a rename and automatically reverts it (reporting a no-op) if the change introduces a new diagnostic, instead of leaving a broken tree applied.
+- Worker-side errors now cross the IPC boundary with their class name and a structured `WorkerErrorCode`, and are re-thrown host-side as typed `WorkerRemoteError`s, so clients can tell `NotRenameable` from `InvalidIdentifier`, `NoOwner` and a TypeScript-internal failure.
