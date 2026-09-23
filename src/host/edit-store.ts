@@ -44,10 +44,22 @@ export class PartialWriteError extends Error {
 }
 
 export class RevertConflictError extends Error {
-  constructor(readonly conflicted: string[]) {
+  /**
+   * `superseded` is the subset of `conflicted` that DOES hold this record's pre-edit content, but
+   * where a later undo record also lists the file — so the content is attributable to that later
+   * apply rather than to a failed revert of this record, and is not safe to treat as already-undone.
+   */
+  constructor(
+    readonly conflicted: string[],
+    readonly superseded: string[] = [],
+  ) {
     super(
-      `Refusing to revert: ${conflicted.length} file(s) match neither the content this apply wrote nor the ` +
-        `pre-edit content (changed or unreadable): ${conflicted.join(', ')}. Nothing was touched.`,
+      `Refusing to revert: ${conflicted.length} file(s) cannot be safely reverted by this record: ` +
+        `${conflicted.join(', ')}. Nothing was touched.` +
+        (superseded.length > 0
+          ? ` (superseded: ${superseded.join(', ')} — at this record's pre-edit content, but a later apply ` +
+            `also edited them, so that content is not this record's to undo; revert newest-first.)`
+          : ''),
     );
     this.name = 'RevertConflictError';
   }
@@ -148,7 +160,11 @@ export class EditStore {
     this.#staged.delete(p.editId); // re-staging refreshes recency instead of counting twice
     this.#staged.set(p.editId, structuredClone(p));
     // rename_preview is read-only-callable, so abandoned previews would otherwise pile up: keep the newest.
-    while (this.#staged.size > MAX_STAGED_PREVIEWS) this.#staged.delete(this.#staged.keys().next().value!);
+    while (this.#staged.size > MAX_STAGED_PREVIEWS) {
+      const oldest = this.#staged.keys().next().value;
+      if (oldest === undefined) break; // never true while size > 0, but keeps this loop provably terminating
+      this.#staged.delete(oldest);
+    }
   }
 
   /** Direct reference to the most recent undo record (no clone); callers must not mutate it. */
@@ -195,44 +211,48 @@ export class EditStore {
 
     // Compute every new content before writing anything: a bad span must fail with zero writes.
     const plan = p.fileChanges.map((fc) => {
-      const before = current.get(fc.fileName)!;
+      const before = current.get(fc.fileName);
+      // Unreachable: stage() rejects any fileChange without a precondition, and every precondition
+      // was read into `current` above or threw PreconditionDriftError. Explicit so a future change
+      // to either invariant fails loudly instead of splicing `undefined`.
+      if (before === undefined) {
+        throw new Error(`internal: ${fc.fileName} has no verified precondition read`);
+      }
       return { fileName: fc.fileName, before, next: applyChanges(before, fc.textChanges) };
     });
 
     const wrote: string[] = [];
-    let failing: string | undefined;
-    try {
-      for (const step of plan) {
-        failing = step.fileName;
+    for (const [i, step] of plan.entries()) {
+      try {
         io.write(step.fileName, step.next);
         wrote.push(step.fileName);
-      }
-    } catch (cause) {
-      // A half-edited tree is worse than either outcome: restore everything written, plus the file
-      // whose write threw (it may be truncated). Each restore is independent.
-      const revertFailed: string[] = [];
-      const revertCauses: Record<string, unknown> = {};
-      for (const f of [...wrote, failing!]) {
-        const before = plan.find((s) => s.fileName === f)!.before;
-        try {
-          io.write(f, before);
-        } catch (restoreCause) {
-          // A restore that throws is only a problem if the file is not already at its pre-edit
-          // content (e.g. a read-only file whose forward write was refused before touching it).
-          // Verify by content: never report "could not be restored" for an intact file.
-          let intact = false;
+      } catch (cause) {
+        // A half-edited tree is worse than either outcome: restore everything written, plus the file
+        // whose write threw (it may be truncated). Writes run in plan order, so `plan.slice(0, i + 1)`
+        // is exactly the written files followed by this one. Each restore is independent.
+        const revertFailed: string[] = [];
+        const revertCauses: Record<string, unknown> = {};
+        for (const s of plan.slice(0, i + 1)) {
           try {
-            intact = io.read(f) === before;
-          } catch {
-            /* unreadable: treat as unrestored */
-          }
-          if (!intact) {
-            revertFailed.push(f);
-            revertCauses[f] = restoreCause;
+            io.write(s.fileName, s.before);
+          } catch (restoreCause) {
+            // A restore that throws is only a problem if the file is not already at its pre-edit
+            // content (e.g. a read-only file whose forward write was refused before touching it).
+            // Verify by content: never report "could not be restored" for an intact file.
+            let intact = false;
+            try {
+              intact = io.read(s.fileName) === s.before;
+            } catch {
+              /* unreadable: treat as unrestored */
+            }
+            if (!intact) {
+              revertFailed.push(s.fileName);
+              revertCauses[s.fileName] = restoreCause;
+            }
           }
         }
+        throw new PartialWriteError(wrote, step.fileName, cause, revertFailed, revertCauses);
       }
-      throw new PartialWriteError(wrote, failing!, cause, revertFailed, revertCauses);
     }
 
     const sequence = ++this.#seq;
@@ -269,22 +289,36 @@ export class EditStore {
 
   /**
    * Verify-all-then-write. The record is dropped only after every file was restored.
-   * A file already at its pre-edit content (left there by an earlier doubly-failed revert)
-   * is satisfied and skipped; a file matching neither post- nor pre-edit content is a conflict.
+   * A file already at its pre-edit content is satisfied and skipped ONLY when no later undo record
+   * lists it: otherwise that content was produced by the later apply, not by an earlier doubly-failed
+   * revert of this record, and skipping it would drop this record while leaving the later apply's
+   * output on disk and unreachable (a following revertLast would resurrect the edit just undone).
+   * Such a file is `superseded` -> conflict; the safe recovery is to revert newest-first.
+   * A file matching neither post- nor pre-edit content is a conflict.
    */
   #revert(rec: UndoRecord, io: EditIo): void {
+    const laterFiles = new Set<string>();
+    for (const r of this.#undo) {
+      if (r.sequence > rec.sequence) for (const f of r.files) laterFiles.add(f.fileName);
+    }
+
     const conflicted: string[] = [];
+    const superseded: string[] = [];
     const toWrite: UndoRecord['files'] = [];
     for (const f of rec.files) {
       try {
         const h = hashContent(io.read(f.fileName));
         if (h === hashContent(f.after)) toWrite.push(f);
         else if (h !== hashContent(f.before)) conflicted.push(f.fileName);
+        else if (laterFiles.has(f.fileName)) {
+          conflicted.push(f.fileName);
+          superseded.push(f.fileName);
+        }
       } catch {
         conflicted.push(f.fileName);
       }
     }
-    if (conflicted.length > 0) throw new RevertConflictError(conflicted);
+    if (conflicted.length > 0) throw new RevertConflictError(conflicted, superseded);
 
     const done: UndoRecord['files'] = [];
     for (const f of toWrite) {

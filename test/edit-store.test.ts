@@ -549,6 +549,71 @@ describe('EditStore undo', () => {
     expect((e as RevertConflictError).conflicted).toEqual(['a.ts']);
     expect(files).toEqual({ 'a.ts': 'THIRD CONTENT', 'b.ts': 'Zbc' });
   });
+
+  it('pre-edit content a LATER apply produced is superseded, not satisfied: refused, nothing touched', () => {
+    const files = { 'a.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files, 'e1', 0, 'Z'));
+    const first = store.commit('e1', memIo(files)); // abc -> Zbc
+    store.stage(preview(files, 'e2', 0, 'a'));
+    const second = store.commit('e2', memIo(files)); // Zbc -> abc, i.e. back to rec1.before by content
+    expect(files['a.ts']).toBe('abc');
+
+    const e = caught(() => store.revertBySequence(first.sequence, memIo(files)));
+    expect(e).toBeInstanceOf(RevertConflictError);
+    expect((e as RevertConflictError).conflicted).toEqual(['a.ts']);
+    expect((e as RevertConflictError).superseded).toEqual(['a.ts']);
+    expect(files['a.ts']).toBe('abc'); // untouched
+    // BOTH records survive the refusal: the old bug spliced rec1 out and reported success.
+    expect(store.peekBySequence(first.sequence)).toBeDefined();
+    expect(store.peekBySequence(second.sequence)).toBeDefined();
+
+    // newest-first is the safe recovery, and it still restores exactly.
+    store.revertLast(memIo(files)); // abc -> Zbc
+    expect(files['a.ts']).toBe('Zbc');
+    store.revertBySequence(first.sequence, memIo(files)); // Zbc -> abc
+    expect(files['a.ts']).toBe('abc');
+    expect(store.peekLast()).toBeUndefined();
+  });
+
+  it('pre-edit content with NO later record is still the satisfied retry path', () => {
+    const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files));
+    store.commit('e1', memIo(files)); // both -> Zbc
+    files['a.ts'] = 'abc'; // as an earlier doubly-failed revert would have left it
+    expect(() => store.revertLast(memIo(files))).not.toThrow();
+    expect(files).toEqual({ 'a.ts': 'abc', 'b.ts': 'abc' });
+    expect(store.peekLast()).toBeUndefined();
+  });
+
+  it('RevertFailedError.causes carries the revert cause for failedAt and roll-forward causes for the rest', () => {
+    const files: Record<string, string> = { 'a.ts': 'abc', 'b.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files));
+    store.commit('e1', memIo(files)); // both -> Zbc
+    // a.ts reverts, then its roll-forward fails; b.ts's revert write fails. Distinguishable messages,
+    // which memIo's single 'EPERM: simulated' constant cannot provide.
+    const io: EditIo = {
+      read: (f) => {
+        const v = files[f];
+        if (v === undefined) throw new Error(`missing ${f}`);
+        return v;
+      },
+      write: (f, c) => {
+        if (f === 'b.ts' && c === 'abc') throw new Error('REVERT-FAIL');
+        if (f === 'a.ts' && c === 'Zbc') throw new Error('ROLLFORWARD-FAIL');
+        files[f] = c;
+      },
+    };
+    const e = caught(() => store.revertLast(io)) as RevertFailedError;
+    expect(e).toBeInstanceOf(RevertFailedError);
+    expect(e.failedAt).toBe('b.ts');
+    expect((e.causes['b.ts'] as Error).message).toBe('REVERT-FAIL');
+    expect((e.causes['a.ts'] as Error).message).toBe('ROLLFORWARD-FAIL');
+    expect(e.rolledForward).toEqual(['b.ts']);
+    expect(e.stuck).toEqual(['a.ts']);
+  });
 });
 
 describe('EditStore staged-preview bound (I6)', () => {
