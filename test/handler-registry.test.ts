@@ -16,6 +16,7 @@ describe('worker handler registry', () => {
       'renamePreview',
       'symbolInfo',
       'symbolSearch',
+      'syntaxTree',
       'typeHierarchy',
       'workspaceDiagnostics',
     ]);

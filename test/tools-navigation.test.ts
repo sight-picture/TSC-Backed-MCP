@@ -5,6 +5,7 @@ import { createApplyIo } from '../src/tools/apply-io.js';
 import { callersCalleesTool } from '../src/tools/callers-callees.js';
 import { enclosingSymbolTool } from '../src/tools/enclosing-symbol.js';
 import { findImplementationsTool } from '../src/tools/find-implementations.js';
+import { getSyntaxTreeTool } from '../src/tools/get-syntax-tree.js';
 import { gotoTypeDefinitionTool } from '../src/tools/goto-type-definition.js';
 import { symbolInfoTool } from '../src/tools/symbol-info.js';
 import { symbolSearchTool } from '../src/tools/symbol-search.js';
@@ -121,5 +122,17 @@ describe('enclosing_symbol (agent-facing)', () => {
       expect.objectContaining({ name: 'Base', kind: 'class' }),
       expect.objectContaining({ name: 'name', kind: 'property' }),
     ]);
+  });
+});
+
+describe('get_syntax_tree (agent-facing)', () => {
+  it('accepts a workspace-relative file and returns the compact tree with a node count', async () => {
+    const r = (await getSyntaxTreeTool.run(rt, { file: 'src/shapes.ts', depth: 1 })) as {
+      tree: { kind: string; children?: { kind: string }[] };
+      nodes: number;
+    };
+    expect(r.tree.kind).toBe('SourceFile');
+    expect(r.tree.children!.map((c) => c.kind)).toContain('ClassDeclaration');
+    expect(r.nodes).toBeGreaterThan(1);
   });
 });

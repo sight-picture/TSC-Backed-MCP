@@ -8,6 +8,7 @@ export const EXPECTED_TOOLS = [
   'enclosing_symbol',
   'find_implementations',
   'find_references',
+  'get_syntax_tree',
   'goto_definition',
   'goto_type_definition',
   'project_diagnostics',

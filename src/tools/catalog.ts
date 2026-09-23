@@ -4,6 +4,7 @@ import { diagnosticDetailsTool } from './diagnostic-details.js';
 import { documentSymbolsTool } from './document-symbols.js';
 import { enclosingSymbolTool } from './enclosing-symbol.js';
 import { findReferencesTool } from './find-references.js';
+import { getSyntaxTreeTool } from './get-syntax-tree.js';
 import { gotoDefinitionTool } from './goto-definition.js';
 import { findImplementationsTool } from './find-implementations.js';
 import { gotoTypeDefinitionTool } from './goto-type-definition.js';
@@ -27,6 +28,7 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   diagnosticDetailsTool,
   documentSymbolsTool,
   findReferencesTool,
+  getSyntaxTreeTool,
   gotoDefinitionTool,
   findImplementationsTool,
   gotoTypeDefinitionTool,

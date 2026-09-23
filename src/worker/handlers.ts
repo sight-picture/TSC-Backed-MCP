@@ -14,13 +14,14 @@ import { DIAGNOSTICS_HANDLERS } from './handlers/diagnostics.js';
 import { EDITS_HANDLERS } from './handlers/edits.js';
 import { NAVIGATION_HANDLERS } from './handlers/navigation.js';
 import { HIERARCHY_HANDLERS } from './handlers/hierarchy.js';
+import { STRUCTURE_HANDLERS } from './handlers/structure.js';
 import { SYMBOLS_HANDLERS } from './handlers/symbols.js';
 
 export { initState };
 export type { WorkerRequest, WorkerState };
 
 const REGISTRY = new Map<string, Handler>();
-for (const group of [NAVIGATION_HANDLERS, SYMBOLS_HANDLERS, HIERARCHY_HANDLERS, DIAGNOSTICS_HANDLERS, EDITS_HANDLERS]) {
+for (const group of [NAVIGATION_HANDLERS, SYMBOLS_HANDLERS, HIERARCHY_HANDLERS, DIAGNOSTICS_HANDLERS, STRUCTURE_HANDLERS, EDITS_HANDLERS]) {
   for (const [kind, handler] of group) {
     if (REGISTRY.has(kind)) throw new Error(`duplicate worker handler registered for kind ${kind}`);
     REGISTRY.set(kind, handler);
