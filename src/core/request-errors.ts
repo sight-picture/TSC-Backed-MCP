@@ -25,3 +25,14 @@ export class SourceUnreadableError extends Error {
     this.name = 'SourceUnreadableError';
   }
 }
+
+/** A tsconfig cannot be read or parsed. `message` names the path; `detail` is the compiler's own text. */
+export class InvalidTsconfigError extends Error {
+  constructor(
+    readonly configPath: string,
+    readonly detail: string,
+  ) {
+    super(`Invalid tsconfig ${configPath}: ${detail}`);
+    this.name = 'InvalidTsconfigError';
+  }
+}

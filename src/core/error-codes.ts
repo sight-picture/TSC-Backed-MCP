@@ -16,6 +16,7 @@ export type WorkerErrorCode =
   | 'InvalidArgument'
   | 'UnknownRequest'
   | 'SourceUnreadable'
+  | 'InvalidTsconfig'
   | 'TsInternal'
   | 'Unknown';
 
@@ -31,6 +32,7 @@ const CODE_BY_ERROR_NAME: Readonly<Record<string, WorkerErrorCode>> = {
   InvalidArgumentError: 'InvalidArgument', // core/request-errors.ts
   UnknownRequestKindError: 'UnknownRequest', // core/request-errors.ts
   SourceUnreadableError: 'SourceUnreadable', // core/request-errors.ts
+  InvalidTsconfigError: 'InvalidTsconfig', // core/request-errors.ts
 };
 
 // TypeScript exports no class for its own internal assertions — `Debug.fail` throws a plain

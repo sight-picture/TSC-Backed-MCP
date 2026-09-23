@@ -4,7 +4,7 @@ import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { collectDiagnostics } from '../compiler/diagnostics.js';
 import { NoOwnerError, resolveOwner } from '../core/ownership.js';
 import { normalizePath } from '../core/paths.js';
-import { InvalidArgumentError, SourceUnreadableError } from '../core/request-errors.js';
+import { InvalidArgumentError, InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
 import type { Diagnostic } from '../core/types.js';
 
 export type WorkerState = {
@@ -14,6 +14,7 @@ export type WorkerState = {
   resolvedFrom: string;
   ts: unknown;
   projects?: ProjectHost[];
+  broken?: Map<string, string>; // config path -> the compiler's detail; see refreshProjects
 };
 
 export type WorkerRequest = { kind: string; [k: string]: unknown };
@@ -35,11 +36,45 @@ export function projectsOf(state: WorkerState): ProjectHost[] {
 // every project's tsconfig (same paths) and swap the new fileNames/options into the live
 // ProjectHosts; their LanguageServices read those on each program sync. A changed reference
 // graph is a different shape: that is what the `reload` request is for.
-export function refreshProjects(state: WorkerState): ProjectHost[] {
-  if (!state.projects) return projectsOf(state); // not built yet: the build itself reads current disk state
+//
+// A project whose config cannot be read keeps its last-good node (its program stays queryable),
+// is remembered in `state.broken`, and is reported by every fan-out via `failed`. The entry
+// clears the next time the config reads cleanly.
+export type FailedProject = { project: string; code: 'InvalidTsconfig'; message: string };
+
+export function refreshProjects(state: WorkerState): { projects: ProjectHost[]; failed: FailedProject[] } {
+  if (!state.projects) return { projects: projectsOf(state), failed: [] }; // the build itself reads current disk state
   const read = readConfigWith(state.ts);
-  for (const p of state.projects) p.refresh(read(p.node.path));
-  return state.projects;
+  const broken = (state.broken ??= new Map<string, string>());
+  for (const p of state.projects) {
+    try {
+      p.refresh(read(p.node.path));
+      broken.delete(p.node.path);
+    } catch (e) {
+      if (!(e instanceof InvalidTsconfigError)) throw e;
+      broken.set(p.node.path, e.detail);
+    }
+  }
+  return { projects: state.projects, failed: failedOf(state) };
+}
+
+export function failedOf(state: WorkerState): FailedProject[] {
+  return [...(state.broken ?? new Map<string, string>())].map(([project, detail]) => ({
+    project,
+    code: 'InvalidTsconfig' as const,
+    message: new InvalidTsconfigError(project, detail).message,
+  }));
+}
+
+/** Projects that are not currently broken: what a fan-out may consult. */
+export function healthy(state: WorkerState, ps: ProjectHost[]): ProjectHost[] {
+  return ps.filter((p) => !state.broken?.has(p.node.path));
+}
+
+/** A request whose owner is the broken project cannot be answered honestly. */
+export function assertOwnerHealthy(state: WorkerState, owner: ProjectHost): void {
+  const detail = state.broken?.get(owner.node.path);
+  if (detail !== undefined) throw new InvalidTsconfigError(owner.node.path, detail);
 }
 
 export function resolveIn(ps: ProjectHost[], file: string): ProjectHost {
@@ -50,12 +85,15 @@ export function resolveIn(ps: ProjectHost[], file: string): ProjectHost {
 // Cheap per-file requests: try the current set; only when NO project owns the file (it may have
 // been created since load) refresh once and retry.
 export function ownerOf(state: WorkerState, file: string): ProjectHost {
+  let owner: ProjectHost;
   try {
-    return resolveIn(projectsOf(state), file);
+    owner = resolveIn(projectsOf(state), file);
   } catch (e) {
     if (!(e instanceof NoOwnerError)) throw e;
-    return resolveIn(refreshProjects(state), file);
+    owner = resolveIn(refreshProjects(state).projects, file);
   }
+  assertOwnerHealthy(state, owner);
+  return owner;
 }
 
 // The compiler asserts (or answers nonsense) on out-of-range offsets; reject them here with an

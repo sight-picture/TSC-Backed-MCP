@@ -5,6 +5,7 @@ import {
   initState,
   ownerOf,
   projectsOf,
+  refreshProjects,
   type Handler,
   type WorkerRequest,
   type WorkerState,
@@ -48,12 +49,17 @@ export async function handle(state: WorkerState, req: WorkerRequest): Promise<un
     case 'reload':
       // Graph-shape change (e.g. a newly referenced project): discard everything; rebuilt lazily.
       state.projects = undefined;
+      state.broken = undefined;
       return { reloaded: true };
-    case 'projects':
+    case 'projects': {
       // What the workspace resolved to: one entry per file-bearing project (solution roots contribute none).
+      // Refreshes first so fileCount is current and a project whose config stopped parsing is reported.
+      const { projects, failed } = refreshProjects(state);
       return {
-        projects: projectsOf(state).map((p) => ({ path: p.node.path, fileCount: p.node.fileNames.length })),
+        projects: projects.map((p) => ({ path: p.node.path, fileCount: p.node.fileNames.length })),
+        ...(failed.length > 0 ? { failed } : {}),
       };
+    }
     case 'diagnostics': {
       // Diagnostics of files an apply just wrote (the "after" half of diagnosticsDelta).
       const files = req.fileNames;

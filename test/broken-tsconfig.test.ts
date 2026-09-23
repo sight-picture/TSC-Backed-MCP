@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { Runtime } from '../src/host/runtime.js';
+import { createApplyIo } from '../src/tools/apply-io.js';
+
+// Same three-sibling layout as cross-project-refs.test.ts: A owns lib.ts, B imports it, C is unrelated.
+let root: string;
+let rt: Runtime;
+let ws: string;
+
+function layout(): void {
+  const opts = '{ "strict": true, "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "noEmit": true }';
+  for (const d of ['a', 'b', 'c']) mkdirSync(join(root, 'src', d), { recursive: true });
+  writeFileSync(
+    join(root, 'tsconfig.json'),
+    '{ "files": [], "references": [{ "path": "./tsconfig.a.json" }, { "path": "./tsconfig.b.json" }, { "path": "./tsconfig.c.json" }] }',
+  );
+  for (const d of ['a', 'b', 'c']) writeFileSync(join(root, `tsconfig.${d}.json`), `{ "compilerOptions": ${opts}, "include": ["src/${d}"] }`);
+  writeFileSync(join(root, 'src/a/lib.ts'), "export function shared(): string {\n  return 'a';\n}\n");
+  writeFileSync(join(root, 'src/b/consumer.ts'), "import { shared } from '../a/lib';\nexport const label = shared();\n");
+  writeFileSync(join(root, 'src/c/other.ts'), 'export const other = 1;\n');
+}
+
+beforeEach(async () => {
+  root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-broken-'));
+  layout();
+  rt = new Runtime(createApplyIo);
+  ws = (await rt.load(join(root, 'tsconfig.json'))).workspaceId;
+});
+afterEach(() => {
+  rt.dispose();
+  rmSync(root, { recursive: true, force: true });
+});
+
+const libPos = () => readFileSync(join(root, 'src/a/lib.ts'), 'utf8').indexOf('shared');
+
+describe('a tsconfig that stops parsing after load', () => {
+  it('a fan-out request still answers from the healthy projects and reports the broken one in `failed`', async () => {
+    writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
+    const r = await rt.read<{ items: { file: string }[]; failed?: { project: string; code: string; message: string }[] }>(
+      'findReferences',
+      { workspaceId: ws, file: join(root, 'src/a/lib.ts'), position: libPos() },
+    );
+    expect(r.items.length).toBeGreaterThanOrEqual(2); // declaration in A + the import/use in B
+    expect(r.failed).toHaveLength(1);
+    expect(r.failed![0]!.code).toBe('InvalidTsconfig');
+    expect(r.failed![0]!.project).toMatch(/tsconfig\.c\.json$/);
+    expect(r.failed![0]!.message).toMatch(/Invalid tsconfig .*tsconfig\.c\.json/);
+  });
+
+  it('a request owned by the broken project fails with an attributed error naming the path', async () => {
+    writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
+    // a project-wide request refreshes and detects the breakage...
+    await rt.read('findReferences', { workspaceId: ws, file: join(root, 'src/a/lib.ts'), position: libPos() });
+    // ...after which the broken project's own files are refused with the attributed error
+    await expect(rt.read('documentSymbols', { workspaceId: ws, file: join(root, 'src/c/other.ts') })).rejects.toThrowError(
+      /Invalid tsconfig .*tsconfig\.c\.json/,
+    );
+  });
+
+  it('repairing the file clears the failure', async () => {
+    const good = readFileSync(join(root, 'tsconfig.c.json'), 'utf8');
+    writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
+    await rt.read('findReferences', { workspaceId: ws, file: join(root, 'src/a/lib.ts'), position: libPos() });
+    writeFileSync(join(root, 'tsconfig.c.json'), good);
+    const r = await rt.read<{ failed?: unknown[] }>('findReferences', {
+      workspaceId: ws,
+      file: join(root, 'src/a/lib.ts'),
+      position: libPos(),
+    });
+    expect(r.failed).toBeUndefined();
+  });
+
+  it('workspace_status refreshes: fileCount reflects a new file and a broken project is listed in `failed`', async () => {
+    writeFileSync(join(root, 'src/a/extra.ts'), 'export const extra = 1;\n');
+    writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
+    const s = await rt.status(ws);
+    const a = s.projects!.find((p) => p.path.endsWith('tsconfig.a.json'))!;
+    expect(a.fileCount).toBe(2);
+    expect(s.failed).toHaveLength(1);
+    expect(s.failed![0]!.project).toMatch(/tsconfig\.c\.json$/);
+  });
+
+  it('a workspace whose ROOT config is broken at load fails with the attributed error', async () => {
+    const bad = mkdtempSync(join(resolve('test/fixtures'), '.tmp-broken-root-'));
+    try {
+      writeFileSync(join(bad, 'tsconfig.json'), '{ nope');
+      await expect(rt.load(join(bad, 'tsconfig.json'))).rejects.toThrowError(/Invalid tsconfig .*tsconfig\.json/);
+    } finally {
+      rmSync(bad, { recursive: true, force: true });
+    }
+  });
+
+  it('a repeat workspace_load after repairing the config clears the remembered breakage', async () => {
+    const good = readFileSync(join(root, 'tsconfig.c.json'), 'utf8');
+    writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
+    await rt.status(ws); // a refresh detects and remembers the breakage
+    writeFileSync(join(root, 'tsconfig.c.json'), good);
+    await rt.load(join(root, 'tsconfig.json')); // same path: the worker reloads its project table
+    const r = await rt.read<{ symbols: unknown[] }>('documentSymbols', { workspaceId: ws, file: join(root, 'src/c/other.ts') });
+    expect(r.symbols).toHaveLength(1);
+  });
+});

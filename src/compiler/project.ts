@@ -2,6 +2,7 @@ import { dirname, resolve } from 'node:path';
 import { ScriptVersions, createHostConfig } from './snapshot-host.js';
 import { resolveGraph, type ConfigNode } from '../core/tsconfig-graph.js';
 import { normalizePath, pathKey } from '../core/paths.js';
+import { InvalidTsconfigError } from '../core/request-errors.js';
 
 type Ts = any; // the dynamically loaded instance; shape is guarded by TsApi
 
@@ -71,7 +72,9 @@ export class ProjectHost {
 export function readConfigWith(ts: Ts) {
   return (p: string): ConfigNode => {
     const read = ts.readConfigFile(p, ts.sys.readFile);
-    if (read.error) throw new Error(ts.flattenDiagnosticMessageText(read.error.messageText, '\n'));
+    if (read.error) {
+      throw new InvalidTsconfigError(normalizePath(p), ts.flattenDiagnosticMessageText(read.error.messageText, '\n'));
+    }
     const base = dirname(p);
     const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, base);
     return {

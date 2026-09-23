@@ -3,6 +3,7 @@ import { isAbsolute } from 'node:path';
 import { PathEscapeError, assertWithinRoot } from '../core/paths.js';
 import { WorkspaceRegistry, type WorkspaceEntry } from '../core/workspace-registry.js';
 import type { EditPreview } from '../core/types.js';
+import type { FailedProject } from '../worker/context.js';
 import {
   commitEdit,
   commitEditWithVerify,
@@ -111,13 +112,21 @@ export class Runtime {
     return this.registry.list().map((e) => this.#summary(e));
   }
 
-  async status(workspaceId?: string): Promise<WorkspaceSummary & { version?: string; resolvedFrom?: string; projects?: ProjectInfo[] }> {
+  async status(
+    workspaceId?: string,
+  ): Promise<WorkspaceSummary & { version?: string; resolvedFrom?: string; projects?: ProjectInfo[]; failed?: FailedProject[] }> {
     const entry = this.registry.resolve(workspaceId, { mutating: false });
     const base = this.#summary(entry);
     if (!base.running) return base;
     const info = await this.supervisor.request<{ version: string; resolvedFrom: string }>(entry.id, { kind: 'info' });
-    const projects = (await this.supervisor.request<{ projects: ProjectInfo[] }>(entry.id, { kind: 'projects' })).projects;
-    return { ...base, version: info.version, resolvedFrom: info.resolvedFrom, projects };
+    const listed = await this.supervisor.request<{ projects: ProjectInfo[]; failed?: FailedProject[] }>(entry.id, { kind: 'projects' });
+    return {
+      ...base,
+      version: info.version,
+      resolvedFrom: info.resolvedFrom,
+      projects: listed.projects,
+      ...(listed.failed ? { failed: listed.failed } : {}),
+    };
   }
 
   close(workspaceId: string): { closed: string } {

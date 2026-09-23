@@ -1,7 +1,16 @@
 import { projectsSeeing } from '../../compiler/project.js';
 import { capList } from '../../core/caps.js';
 import { normalizePath } from '../../core/paths.js';
-import { checkedPosition, ownerOf, refreshProjects, resolveIn, type Handler } from '../context.js';
+import {
+  assertOwnerHealthy,
+  checkedPosition,
+  failedOf,
+  healthy,
+  ownerOf,
+  refreshProjects,
+  resolveIn,
+  type Handler,
+} from '../context.js';
 
 export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   [
@@ -48,10 +57,11 @@ export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string,
       // Owner first, then the position: the bounds come from the owner's program, and a byte
       // range for a file the workspace does not own would be meaningless anyway. This is the
       // resolveIn call that was already here (its result was discarded).
-      const all = refreshProjects(state);
+      const { projects: all } = refreshProjects(state);
       const owner = resolveIn(all, file); // NoOwnerError if no registered project owns `file`
+      assertOwnerHealthy(state, owner);
       const position = checkedPosition(owner, file, req.position);
-      const seeing = projectsSeeing(all, file);
+      const seeing = projectsSeeing(healthy(state, all), file);
       // Merge hits from every project that can SEE `file` (Program membership), not just its
       // owner (mirrors the dedup key compiler/edits.ts:86 uses for rename locations).
       const seen = new Map<string, { file: string; start: number; length: number }>();
@@ -68,7 +78,12 @@ export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string,
       }
       // `projects` lists every project consulted so a caller can see the search actually
       // crossed siblings (was singular `project`: the owner-only search never needed a list).
-      return { ...capList([...seen.values()], req.cap as number | undefined), projects: seeing.map((p) => p.node.path) };
+      const failed = failedOf(state);
+      return {
+        ...capList([...seen.values()], req.cap as number | undefined),
+        projects: seeing.map((p) => p.node.path),
+        ...(failed.length > 0 ? { failed } : {}),
+      };
     },
   ],
   [
