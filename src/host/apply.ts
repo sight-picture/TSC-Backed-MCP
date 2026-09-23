@@ -69,12 +69,12 @@ async function deltaAgainst(
       kind: 'diagnostics',
       fileNames: files,
     });
-    // A file no project owns was not re-checked: leave its "before" out too, or its old
-    // diagnostics would all read as removed.
+    // A file that could not be checked (no owner, or its owner's tsconfig is broken) was not
+    // re-checked: leave its "before" out too, or its old diagnostics would all read as removed.
     const skip = new Set((r.unchecked ?? []).map(pathKey));
     const comparable = before.filter((d) => !skip.has(pathKey(d.file)));
     const warnings =
-      skip.size > 0 ? [`diagnosticsDelta excludes files no loaded project owns: ${[...(r.unchecked ?? [])].join(', ')}`] : [];
+      skip.size > 0 ? [`diagnosticsDelta excludes files that could not be checked (no healthy project owns them): ${[...(r.unchecked ?? [])].join(', ')}`] : [];
     return { delta: diagnosticsDelta(comparable, r.diagnostics), warnings };
   } catch (e) {
     return {

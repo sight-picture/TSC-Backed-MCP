@@ -20,7 +20,6 @@ import {
   failedOf,
   healthy,
   refreshProjects,
-  resolveIn,
   type Handler,
   type WorkerRequest,
   type WorkerState,
@@ -57,6 +56,26 @@ async function reportsFor(
   return { reports: mergeDiagnostics(...lists), checked, skipped: [...skipped].filter(([k]) => !checked.has(k)).map(([, f]) => f) };
 }
 
+// project_diagnostics answers each file ONCE, under its OWNER's compiler options (design row 100;
+// D1: fanning a per-file question out over projects gives contradictory answers). A file listed by
+// several projects (tsconfig.json + tsconfig.test.json) is owned by the FIRST project in workspace
+// graph order that lists it, so the answer is deterministic; ownerTable is that rule, and it never
+// throws on a shared file (unlike ownerOf, which asks the caller for an explicit project).
+function ownerTable(all: ProjectHost[]): Map<string, ProjectHost> {
+  const owners = new Map<string, ProjectHost>();
+  for (const p of all) {
+    for (const f of p.node.fileNames) {
+      const k = pathKey(f);
+      if (!owners.has(k)) owners.set(k, p);
+    }
+  }
+  return owners;
+}
+
+function ownedFiles(owners: Map<string, ProjectHost>, p: ProjectHost): string[] {
+  return p.node.fileNames.filter((f) => owners.get(pathKey(f)) === p);
+}
+
 function severityOf(req: WorkerRequest): Severity | undefined {
   if (req.severity === undefined) return undefined;
   if (!SEVERITIES.includes(req.severity as Severity)) {
@@ -72,6 +91,7 @@ export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string
       const severity = severityOf(req);
       const { projects: all } = refreshProjects(state);
       const unchecked: string[] = [];
+      const owners = ownerTable(all);
       let targets: Target[];
       if (Array.isArray(req.files) && req.files.length > 0) {
         // each file is answered by its OWNER; a file no project owns, or whose owner's tsconfig is
@@ -82,8 +102,9 @@ export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string
           const f = normalizePath(String(raw));
           if (seen.has(pathKey(f))) continue;
           seen.add(pathKey(f));
+          const owner = owners.get(pathKey(f));
           try {
-            const owner = resolveIn(all, f);
+            if (!owner) throw new NoOwnerError(f, all.map((x) => x.node.path));
             assertOwnerHealthy(state, owner);
             byOwner.set(owner, [...(byOwner.get(owner) ?? []), f]);
           } catch (e) {
@@ -101,9 +122,9 @@ export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string
           );
         }
         assertOwnerHealthy(state, p);
-        targets = [{ p, files: p.node.fileNames }];
+        targets = [{ p, files: ownedFiles(owners, p) }];
       } else {
-        targets = healthy(state, all).map((p) => ({ p, files: p.node.fileNames }));
+        targets = healthy(state, all).map((p) => ({ p, files: ownedFiles(owners, p) }));
       }
       const run = await reportsFor(state, targets);
       unchecked.push(...run.skipped);

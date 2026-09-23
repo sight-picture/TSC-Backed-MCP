@@ -74,11 +74,8 @@ describe('projectDiagnostics', () => {
     expect(err.message).toMatch(/loaded projects: .*tsconfig\.json/);
   });
 
-  it('total is the true count and cap limits the items', async () => {
-    const r = (await ask('projectDiagnostics', { cap: 1 })) as unknown as Project;
-    expect(r.items).toHaveLength(1);
-    expect(r.truncated).toBe(false); // exactly one diagnostic exists
-  });
+  // cap/truncation with total > cap is pinned in test/diagnostics-owner.test.ts ("cap and explicit
+  // requests"): the oop fixture has exactly one diagnostic, so it cannot exercise truncation.
 });
 
 describe('workspaceDiagnostics', () => {
