@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { EXPECTED_TOOLS, WRITERS } from './helpers/tool-names.js';
 
 // The REAL server, over the REAL stdio protocol: `node dist/host/cli.js` driven by the MCP SDK
 // client. Everything else in the suite calls modules directly; this is the only test that proves
@@ -56,15 +57,9 @@ describe('MCP server over stdio', () => {
     client = await connect();
     const { tools } = await client.listTools();
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
-    expect(Object.keys(byName).sort()).toEqual(
-      [
-        'apply_with_verify', 'document_symbols', 'find_references', 'goto_definition', 'rename_apply', 'rename_preview',
-        'revert_apply_by_sequence', 'revert_last_apply', 'server_info', 'workspace_close', 'workspace_list',
-        'workspace_load', 'workspace_status',
-      ],
-    );
+    expect(Object.keys(byName).sort()).toEqual(EXPECTED_TOOLS);
     for (const t of tools) {
-      const writer = ['apply_with_verify', 'rename_apply', 'revert_last_apply', 'revert_apply_by_sequence'].includes(t.name);
+      const writer = WRITERS.includes(t.name);
       expect(t.annotations?.readOnlyHint, t.name).toBe(!writer);
       expect(t.annotations?.destructiveHint, t.name).toBe(writer);
       expect(t.description, t.name).toBeTruthy();

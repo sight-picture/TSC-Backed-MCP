@@ -1,0 +1,20 @@
+// The exact registered surface. Every task that adds a tool appends its name here (alphabetical);
+// registration.test.ts and mcp-e2e.test.ts both assert against this one list.
+export const EXPECTED_TOOLS = [
+  'apply_with_verify',
+  'document_symbols',
+  'find_implementations',
+  'find_references',
+  'goto_definition',
+  'rename_apply',
+  'rename_preview',
+  'revert_apply_by_sequence',
+  'revert_last_apply',
+  'server_info',
+  'workspace_close',
+  'workspace_list',
+  'workspace_load',
+  'workspace_status',
+].sort();
+
+export const WRITERS = ['apply_with_verify', 'rename_apply', 'revert_apply_by_sequence', 'revert_last_apply'];

@@ -3,6 +3,6 @@ import { registeredKinds } from '../src/worker/handlers.js';
 
 describe('worker handler registry', () => {
   it('registers the read and edit kinds by name, each exactly once', () => {
-    expect(registeredKinds()).toEqual(['documentSymbols', 'findReferences', 'gotoDefinition', 'renamePreview']);
+    expect(registeredKinds()).toEqual(['documentSymbols', 'findImplementations', 'findReferences', 'gotoDefinition', 'renamePreview']);
   });
 });

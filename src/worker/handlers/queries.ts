@@ -1,0 +1,114 @@
+import type { ProjectHost } from '../../compiler/project.js';
+import { projectsSeeing } from '../../compiler/project.js';
+import { normalizePath, pathKey } from '../../core/paths.js';
+import { capHits, type FailedProject, type RawHit } from '../../core/results.js';
+import {
+  assertOwnerHealthy,
+  failedOf,
+  healthy,
+  hitFactory,
+  locate,
+  ownerOf,
+  refreshProjects,
+  resolveIn,
+  type WorkerRequest,
+  type WorkerState,
+} from '../context.js';
+
+/** A compiler span. `kind` is the ScriptElementKind, present on definition/implementation locations. */
+export type Span = {
+  fileName: string;
+  textSpan: { start: number; length: number };
+  isWriteAccess?: boolean;
+  kind?: string;
+};
+
+type Keep = (span: Span, hit: RawHit, p: ProjectHost) => boolean;
+export type QueryOpts = { keep?: Keep; skipSelf?: boolean };
+
+export type UsageRaw = ReturnType<typeof capHits> & {
+  at: { line: number; character: number };
+  occurrences?: number;
+  projects?: string[];
+  project?: string;
+  failed?: FailedProject[];
+};
+
+function isSelf(file: string, position: number, span: Span): boolean {
+  return (
+    pathKey(normalizePath(span.fileName)) === pathKey(file) &&
+    position >= span.textSpan.start &&
+    position <= span.textSpan.start + span.textSpan.length
+  );
+}
+
+function collect(
+  p: ProjectHost,
+  spans: Span[],
+  file: string,
+  position: number,
+  mk: ReturnType<typeof hitFactory>,
+  opts: QueryOpts,
+  into: RawHit[],
+): void {
+  for (const span of spans) {
+    if (opts.skipSelf && isSelf(file, position, span)) continue;
+    const hit: RawHit = {
+      ...mk(p, span.fileName, span.textSpan.start, span.textSpan.length, span.isWriteAccess === true),
+      ...(span.kind ? { kind: span.kind } : {}),
+    };
+    if (opts.keep && !opts.keep(span, hit, p)) continue;
+    into.push(hit);
+  }
+}
+
+/**
+ * A USAGE-style question ("who uses / implements / derives from this?"): answered by EVERY healthy
+ * project that can see the file, deduped and capped (`capHits`). A broken sibling is reported in
+ * `failed`; a broken OWNER is an error (Task 3 policy).
+ */
+export function usageQuery(
+  state: WorkerState,
+  req: WorkerRequest,
+  ask: (p: ProjectHost, file: string, position: number) => Span[],
+  opts: QueryOpts = {},
+): UsageRaw {
+  const file = normalizePath(String(req.file));
+  const { projects: all } = refreshProjects(state);
+  const owner = resolveIn(all, file);
+  assertOwnerHealthy(state, owner);
+  const loc = locate(owner, file, req);
+  const seeing = projectsSeeing(healthy(state, all), file);
+  const mk = hitFactory();
+  const hits: RawHit[] = [];
+  for (const p of seeing) collect(p, ask(p, file, loc.position), file, loc.position, mk, opts, hits);
+  const failed = failedOf(state);
+  return {
+    ...capHits(hits, req.cap as number | undefined),
+    at: loc.at,
+    ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
+    projects: seeing.map((p) => p.node.path),
+    ...(failed.length > 0 ? { failed } : {}),
+  };
+}
+
+/** A symbol-PROPERTY question ("where is this defined? what type is it?"): answered by the OWNER only. */
+export function ownerQuery(
+  state: WorkerState,
+  req: WorkerRequest,
+  ask: (owner: ProjectHost, file: string, position: number) => Span[],
+  opts: QueryOpts = {},
+): UsageRaw {
+  const file = normalizePath(String(req.file));
+  const owner = ownerOf(state, file);
+  const loc = locate(owner, file, req);
+  const mk = hitFactory();
+  const hits: RawHit[] = [];
+  collect(owner, ask(owner, file, loc.position), file, loc.position, mk, opts, hits);
+  return {
+    ...capHits(hits, req.cap as number | undefined),
+    at: loc.at,
+    ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
+    project: owner.node.path,
+  };
+}

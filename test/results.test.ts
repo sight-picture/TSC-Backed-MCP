@@ -142,3 +142,11 @@ describe('pickDirections', () => {
     expect(pickDirections('both', ['c'], ['e'])).toEqual({ callers: ['c'], callees: ['e'] });
   });
 });
+
+describe('kind', () => {
+  it('is emitted on a hit only when the compiler reported one', () => {
+    const env = shapeUsage([hit('/r/a.ts', 1, { kind: 'class' }), hit('/r/a.ts', 9)], { rel });
+    expect(env.results['a.ts']![0]).toMatchObject({ kind: 'class' });
+    expect(env.results['a.ts']![1]).not.toHaveProperty('kind');
+  });
+});

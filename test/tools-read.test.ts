@@ -53,7 +53,7 @@ describe('goto_definition (agent-facing)', () => {
       projects: string[];
     };
     expect(r.results).toEqual({
-      'src/index.ts': [{ line: 1, text: 'greet', src: 'export function greet(who: string): string {' }],
+      'src/index.ts': [{ line: 1, text: 'greet', src: 'export function greet(who: string): string {', kind: 'function' }],
     });
     expect(r.total).toBe(1);
     expect(r.at).toEqual({ line: 4, character: 25 });

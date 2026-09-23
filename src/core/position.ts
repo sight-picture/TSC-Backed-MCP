@@ -203,3 +203,8 @@ export function describeSpan(
   }
   return { line, character, text, occ };
 }
+
+/** True when `s` is exactly one identifier, keyword or `#private` name (no spaces, punctuation or expression). */
+export function isIdentifierText(s: string): boolean {
+  return /^#?[A-Za-z_$\u0080-\uffff][A-Za-z0-9_$\u0080-\uffff]*$/.test(s);
+}

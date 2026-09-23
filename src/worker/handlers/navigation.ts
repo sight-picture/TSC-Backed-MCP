@@ -1,22 +1,11 @@
-import { projectsSeeing } from '../../compiler/project.js';
 import { isTypePosition } from '../../compiler/reference-roles.js';
 import { capList } from '../../core/caps.js';
 import { normalizePath } from '../../core/paths.js';
-import { LineIndex, codeIdentifiers, describeSpan } from '../../core/position.js';
+import { LineIndex, codeIdentifiers, describeSpan, isIdentifierText } from '../../core/position.js';
 import { InvalidArgumentError } from '../../core/request-errors.js';
-import { USAGE_DEFAULT_CAP, capHits, type RawHit } from '../../core/results.js';
-import {
-  assertOwnerHealthy,
-  failedOf,
-  healthy,
-  hitFactory,
-  locate,
-  ownerOf,
-  refreshProjects,
-  resolveIn,
-  sourceOf,
-  type Handler,
-} from '../context.js';
+import { USAGE_DEFAULT_CAP } from '../../core/results.js';
+import { ownerOf, sourceOf, type Handler } from '../context.js';
+import { ownerQuery, usageQuery } from './queries.js';
 
 export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   [
@@ -61,60 +50,33 @@ export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string,
   [
     'findReferences',
     (state, req) => {
-      const file = normalizePath(String(req.file));
-      const { projects: all } = refreshProjects(state);
-      const owner = resolveIn(all, file);
-      assertOwnerHealthy(state, owner);
       const only = req.only;
       if (only !== undefined && only !== 'writes' && only !== 'type-positions') {
         throw new InvalidArgumentError(`only must be "writes" or "type-positions"; got ${JSON.stringify(only)}`);
       }
-      const loc = locate(owner, file, req);
-      const seeing = projectsSeeing(healthy(state, all), file);
-      const mk = hitFactory();
-      const hits: RawHit[] = [];
-      for (const p of seeing) {
-        const raw = (p.getLanguageService().getReferencesAtPosition(file, loc.position) ?? []) as {
-          fileName: string;
-          textSpan: { start: number; length: number };
-          isWriteAccess?: boolean;
-        }[];
-        for (const r of raw) {
-          if (only === 'writes' && r.isWriteAccess !== true) continue;
+      return usageQuery(state, req, (p, file, position) => p.getLanguageService().getReferencesAtPosition(file, position) ?? [], {
+        keep: (span, _hit, p) => {
+          if (only === 'writes') return span.isWriteAccess === true;
           if (only === 'type-positions') {
-            const sf = p.getProgram().getSourceFile(r.fileName);
-            if (!sf || !isTypePosition(state.ts, sf, r.textSpan.start)) continue;
+            const sf = p.getProgram().getSourceFile(span.fileName);
+            return !!sf && isTypePosition(state.ts, sf, span.textSpan.start);
           }
-          hits.push(mk(p, r.fileName, r.textSpan.start, r.textSpan.length, r.isWriteAccess === true));
-        }
-      }
-      const failed = failedOf(state);
-      return {
-        ...capHits(hits, req.cap as number | undefined),
-        at: loc.at,
-        ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
-        projects: seeing.map((p) => p.node.path),
-        ...(failed.length > 0 ? { failed } : {}),
-      };
+          return true;
+        },
+      });
     },
   ],
   [
     'gotoDefinition',
-    (state, req) => {
-      const file = normalizePath(String(req.file));
-      const owner = ownerOf(state, file);
-      const loc = locate(owner, file, req);
-      const mk = hitFactory();
-      const hits = (owner.getLanguageService().getDefinitionAtPosition(file, loc.position) ?? []).map(
-        (d: { fileName: string; textSpan: { start: number; length: number } }) =>
-          mk(owner, d.fileName, d.textSpan.start, d.textSpan.length),
-      );
-      return {
-        ...capHits(hits, req.cap as number | undefined),
-        at: loc.at,
-        ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
-        project: owner.node.path,
-      };
-    },
+    (state, req) => ownerQuery(state, req, (owner, file, position) => owner.getLanguageService().getDefinitionAtPosition(file, position) ?? []),
+  ],
+  [
+    'findImplementations',
+    (state, req) =>
+      usageQuery(state, req, (p, file, position) => p.getLanguageService().getImplementationAtPosition(file, position) ?? [], {
+        skipSelf: true,
+        // an interface also yields contextually-typed expressions (`[new Base()]`): keep declarations only
+        keep: (_span, hit) => isIdentifierText(hit.text),
+      }),
   ],
 ]);

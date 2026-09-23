@@ -16,11 +16,13 @@ export type RawHit = {
   src: string;
   /** Which occurrence of `text` on its line this is; present only when it is 2 or more. */
   occ?: number;
+  /** The compiler's ScriptElementKind for the span; present only when the compiler reports one. */
+  kind?: string;
   /** A write access; present only when true. */
   w?: true;
 };
 
-export type Hit = { line: number; text: string; src: string; occ?: number; w?: true };
+export type Hit = { line: number; text: string; src: string; kind?: string; occ?: number; w?: true };
 export type FailedProject = { project: string; code: string; message: string };
 export type Relativizer = (file: string) => { path: string; external: boolean };
 
@@ -55,6 +57,7 @@ function toHit(h: RawHit): Hit {
     line: h.line,
     text: h.text,
     src: h.src,
+    ...(h.kind ? { kind: h.kind } : {}),
     ...(h.occ !== undefined && h.occ > 1 ? { occ: h.occ } : {}),
     ...(h.w ? { w: true as const } : {}),
   };
