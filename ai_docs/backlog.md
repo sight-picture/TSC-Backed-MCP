@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-23T13:20:38Z
+**updated_at:** 2026-09-23T13:24:26Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -57,6 +57,10 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
+| `no-ci-workflow` | Medium | — | **Run the documented gate in CI** — no `.github/workflows/` exists, so `npm run typecheck && npm test` is enforced only where an agent chooses to run it. [type: chore] [source: backlog-remediate-20260923T032216Z] | S | items/no-ci-workflow.md |
+| `vitest-hook-timeout-flake` | Medium | — | **Set hookTimeout in vitest.config** — testTimeout is 30s but hooks keep the 10s default, so worker-spawning beforeEach hooks time out under load and redden unrelated gates. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/vitest-hook-timeout-flake.md |
+| `revert-path-error-laundering` | Medium | — | **Stop #revert laundering PathEscapeError into a conflict** — the commit path rethrows it, the revert path pushes it to conflicted; the revert-path encoding rethrow is also untested. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/revert-path-error-laundering.md |
+| `rename-preview-unreadable-masking` | Medium | — | **Stop masking an unreadable file as empty text in rename_preview** — buildRenamePreview splices against `?? ""`, the same shape just removed from checkedPosition. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/rename-preview-unreadable-masking.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
@@ -72,6 +76,13 @@
 | `tsconfig-graph-cycle-coverage` | Low | — | **Cover tsconfig reference cycles and use a Set for onPath** — self, mutual and long cycles are untested and the onPath membership scan is O(n^2) in graph depth. [type: defect] [source: graph-and-ownership-hardening] | S | items/tsconfig-graph-cycle-coverage.md |
 | `ownership-deterministic-candidates` | Low | — | **Sort AmbiguousOwnerError candidates deterministically** — the candidate list is emitted in owner-scan order, so the error message varies with project order. [type: defect] [source: graph-and-ownership-hardening] | S | items/ownership-deterministic-candidates.md |
 | `registry-error-codes` | Low | — | **Give workspace-registry errors tool-layer codes** — WorkspaceIdRequiredError and AmbiguousWorkspaceError are plain Error subclasses with no code to branch on. [type: defect] [source: graph-and-ownership-hardening] | S | items/registry-error-codes.md |
+| `worker-error-code-map-hardening` | Low | — | **Harden the worker error-code map** — an object-literal lookup resolves prototype keys to functions, and four of seven classes have no test pinning their code. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/worker-error-code-map-hardening.md |
+| `structural-guard-handle-alias-evasion` | Low | — | **Close the injected-handle guard alias and generic evasions** — a type alias or a generic annotation never reaches handleBindings. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/structural-guard-handle-alias-evasion.md |
+| `normalize-path-relative-branch-tests` | Low | — | **Pin normalizePath relative and drive-relative branches** — the deliberate no-clamp branch and the empty-string fallback have no tests, and the rooted-ness predicate is spelled twice. [type: chore] [source: backlog-remediate-20260923T032216Z] | S | items/normalize-path-relative-branch-tests.md |
+| `tool-annotation-hints-incomplete` | Low | — | **Declare openWorldHint false** — only two of four MCP annotation hints are set, so every tool on this closed-world server advertises possible external reach. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/tool-annotation-hints-incomplete.md |
+| `compiler-edits-any-escape-hatch` | Low | — | **Replace `type Ls = any` in compiler/edits** — an unexplained any alias disables the strict tsc gate across every LanguageService call in the rename-edit builder. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/compiler-edits-any-escape-hatch.md |
+| `handlers-ad-hoc-error-class` | Low | — | **Give handler-local failures a named error class** — bare `throw new Error` sites can only ever map to WorkerErrorCode Unknown now that codes cross the IPC. [type: enhancement] [source: backlog-remediate-20260923T032216Z] | M | items/handlers-ad-hoc-error-class.md |
+| `sweep-addenda-stale-facts` | Low | — | **Refresh stale facts in the sweep addenda** — cited file sizes drifted and the changelogConvention note claims CHANGELOG.md does not exist yet. [type: docs] [source: backlog-remediate-20260923T032216Z] | S | items/sweep-addenda-stale-facts.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer
