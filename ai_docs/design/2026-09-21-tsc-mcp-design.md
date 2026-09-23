@@ -138,7 +138,7 @@ Ownership deliberately does **not** count files pulled in transitively as import
 | Case | Behavior |
 |---|---|
 | Exactly one owner | Route to it; materialize on demand |
-| Two or more owners | **Error** naming every candidate; caller must pass an explicit `project` |
+| Two or more owners | The **first in workspace graph order** owns it (`core/ownership.ts` `ownerMap`, one rule for every tool). *Amended 2026-09-23 (S1 fix wave):* the original "error; pass an explicit `project`" was a dead end, since no tool takes `project`; a documented deterministic order is not a guess. |
 | No owner | **Error** naming the workspace's registered projects |
 
 Silent guessing is the designed-out failure mode: a wrong-project answer is indistinguishable from a right one at the call site, and with mutations in scope it emits edits type-checked against the wrong `lib`.
