@@ -82,6 +82,48 @@ describe('a tsconfig that stops parsing after load', () => {
     expect(s.failed![0]!.project).toMatch(/tsconfig\.c\.json$/);
   });
 
+  it('the "after" diagnostics batch checks healthy files and lists a broken-owner file as unchecked, without throwing', async () => {
+    writeFileSync(join(root, 'src/a/lib.ts'), "export function shared(): string {\n  return 1;\n}\n"); // a real error in a healthy project
+    writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
+    await rt.status(ws); // a refresh detects and remembers the breakage
+    const aFile = join(root, 'src/a/lib.ts').replace(/\\/g, '/');
+    const cFile = join(root, 'src/c/other.ts').replace(/\\/g, '/');
+    const r = await rt.read<{ diagnostics: { file: string; code: number }[]; unchecked: string[] }>('diagnostics', {
+      workspaceId: ws,
+      fileNames: [cFile, aFile],
+    });
+    expect(r.diagnostics.map((d) => d.code)).toEqual([2322]);
+    expect(r.unchecked).toEqual([cFile]);
+  });
+
+  it('project_diagnostics: a file owned by the broken project is unchecked, healthy files still answer, the project is in `failed`', async () => {
+    writeFileSync(join(root, 'src/a/lib.ts'), "export function shared(): string {\n  return 1;\n}\n");
+    writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
+    const r = await rt.query<{
+      total: number;
+      unchecked?: string[];
+      failed?: { project: string; code: string }[];
+    }>('projectDiagnostics', { workspaceId: ws, files: ['src/a/lib.ts', 'src/c/other.ts'] });
+    expect(r.result.total).toBe(1);
+    expect(r.result.unchecked).toHaveLength(1);
+    expect(r.result.unchecked![0]).toMatch(/src\/c\/other\.ts$/);
+    expect(r.result.failed).toHaveLength(1);
+    expect(r.result.failed![0]!.code).toBe('InvalidTsconfig');
+  });
+
+  it('workspace_diagnostics fans out over every project: healthy ones answer, the broken one is in `failed`', async () => {
+    writeFileSync(join(root, 'src/a/lib.ts'), "export function shared(): string {\n  return 1;\n}\n");
+    writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
+    const r = await rt.query<{ summary: { total: number }; projects: number; failed?: { project: string }[] }>(
+      'workspaceDiagnostics',
+      { workspaceId: ws },
+    );
+    expect(r.result.summary.total).toBe(1);
+    expect(r.result.projects).toBe(2);
+    expect(r.result.failed).toHaveLength(1);
+    expect(r.result.failed![0]!.project).toMatch(/tsconfig\.c\.json$/);
+  });
+
   it('a workspace whose ROOT config is broken at load fails with the attributed error', async () => {
     const bad = mkdtempSync(join(resolve('test/fixtures'), '.tmp-broken-root-'));
     try {

@@ -6,6 +6,7 @@ import { findReferencesTool } from './find-references.js';
 import { gotoDefinitionTool } from './goto-definition.js';
 import { findImplementationsTool } from './find-implementations.js';
 import { gotoTypeDefinitionTool } from './goto-type-definition.js';
+import { projectDiagnosticsTool } from './project-diagnostics.js';
 import { symbolInfoTool } from './symbol-info.js';
 import { symbolSearchTool } from './symbol-search.js';
 import { typeHierarchyTool } from './type-hierarchy.js';
@@ -13,6 +14,7 @@ import { applyWithVerifyTool, renameApplyTool, renamePreviewTool } from './renam
 import { revertApplyBySequenceTool, revertLastApplyTool } from './revert.js';
 import { serverInfoTool } from './server-info.js';
 import type { ToolDescriptor } from './types.js';
+import { workspaceDiagnosticsTool } from './workspace-diagnostics.js';
 import { workspaceCloseTool, workspaceListTool, workspaceLoadTool, workspaceStatusTool } from './workspace.js';
 
 export const SPINE_TOOLS: readonly ToolDescriptor[] = [
@@ -31,6 +33,8 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   typeHierarchyTool,
   callersCalleesTool,
   enclosingSymbolTool,
+  projectDiagnosticsTool,
+  workspaceDiagnosticsTool,
   renamePreviewTool,
   renameApplyTool,
   applyWithVerifyTool,

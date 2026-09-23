@@ -11,10 +11,12 @@ describe('worker handler registry', () => {
       'findReferences',
       'gotoDefinition',
       'gotoTypeDefinition',
+      'projectDiagnostics',
       'renamePreview',
       'symbolInfo',
       'symbolSearch',
       'typeHierarchy',
+      'workspaceDiagnostics',
     ]);
   });
 });

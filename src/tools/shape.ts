@@ -1,3 +1,4 @@
+import type { DiagnosticReport, Summary } from '../core/diagnostics-summary.js';
 import { PathEscapeError, assertWithinRoot, normalizePath } from '../core/paths.js';
 import {
   groupUsage,
@@ -197,6 +198,63 @@ export function symbolSearchResult(raw: RawSymbolSearch, rootDir: string) {
     truncated: raw.truncated,
     // A project filled the compiler fetch limit: `total` is a lower bound, narrow the query.
     ...(raw.fetchLimited ? { fetchLimited: true as const } : {}),
+    ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
+  };
+}
+
+export type RawDiagnostics = {
+  items: DiagnosticReport[];
+  total: number;
+  omitted: number;
+  truncated: boolean;
+  summary: Summary;
+  unchecked?: string[];
+  failed?: FailedProject[];
+};
+
+export function diagnosticsResult(raw: RawDiagnostics, rootDir: string) {
+  const rel = relativizer(rootDir);
+  const results = Object.create(null) as Record<
+    string,
+    { line: number; character: number; code: number; severity: string; message: string }[]
+  >;
+  const external: string[] = [];
+  for (const d of raw.items) {
+    const r = rel(d.file);
+    (results[r.path] ??= []).push({ line: d.line, character: d.character, code: d.code, severity: d.severity, message: d.message });
+    if (r.external && !external.includes(r.path)) external.push(r.path);
+  }
+  return {
+    results,
+    total: raw.total,
+    omitted: raw.omitted,
+    truncated: raw.truncated,
+    summary: raw.summary,
+    ...(raw.unchecked && raw.unchecked.length > 0 ? { unchecked: raw.unchecked.map((f) => rel(f).path) } : {}),
+    ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
+    ...(external.length > 0 ? { external } : {}),
+  };
+}
+
+export type RawWorkspaceDiagnostics = {
+  summary: Summary;
+  topFiles: { file: string; count: number }[];
+  filesChecked: number;
+  filesWithDiagnostics: number;
+  projects: number;
+  unchecked?: number;
+  failed?: FailedProject[];
+};
+
+export function workspaceDiagnosticsResult(raw: RawWorkspaceDiagnostics, rootDir: string) {
+  const rel = relativizer(rootDir);
+  return {
+    summary: raw.summary,
+    topFiles: raw.topFiles.map((f) => ({ file: rel(f.file).path, count: f.count })),
+    filesChecked: raw.filesChecked,
+    filesWithDiagnostics: raw.filesWithDiagnostics,
+    projects: raw.projects,
+    ...(raw.unchecked ? { unchecked: raw.unchecked } : {}),
     ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
   };
 }

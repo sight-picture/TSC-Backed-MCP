@@ -203,7 +203,9 @@ export async function diagnosticsByOwner(
     try {
       owner = ownerOf(state, f);
     } catch (e) {
-      if (e instanceof NoOwnerError) {
+      // no owner, or an owner whose tsconfig is broken (reported by the fan-outs via `failed`): the
+      // file cannot be checked honestly, so it is `unchecked` rather than failing the whole batch
+      if (e instanceof NoOwnerError || e instanceof InvalidTsconfigError) {
         unchecked.push(f);
         continue;
       }
