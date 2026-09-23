@@ -158,14 +158,36 @@ export async function handle(state: WorkerState, req: WorkerRequest): Promise<un
     case 'documentSymbols': {
       const file = normalizePath(String(req.file));
       const tree = ownerOf(state, file).getLanguageService().getNavigationTree(file);
+      const children = (tree?.childItems ?? []) as {
+        text: string;
+        kind: string;
+        nameSpan?: { start: number };
+        spans?: { start: number }[];
+      }[];
       const symbols: { name: string; kind: string; start: number }[] = [];
-      for (const child of tree?.childItems ?? []) {
+      let importsOmitted = 0;
+      for (const child of children) {
+        // `alias` is the navigation tree's kind for an import/re-export BINDING, not a
+        // declaration of this file. Verified live on TypeScript 5.9.3: `import { x }`,
+        // `import x`, `import * as ns`, `import type { T }` and `export { x } from './y'`
+        // all report it, each with an empty kindModifiers (so there is no cheap way to tell
+        // a re-export from an import here). Drop them and count the drop once, so the
+        // answer stays lossless in aggregate without one flag per import.
+        if (child.kind === 'alias') {
+          importsOmitted++;
+          continue;
+        }
         // nameSpan is the identifier itself (what find_references/rename take as a position); some
         // items (e.g. `export default`) have none, so fall back to the whole span.
         const span = child.nameSpan ?? child.spans?.[0];
         symbols.push({ name: child.text, kind: child.kind, start: span?.start ?? 0 });
       }
-      return { symbols };
+      // Cap AFTER filtering, so `total` is the true count of real declarations and the cap
+      // budget is never spent on bindings that were going to be dropped. The invariant a
+      // caller can rely on: total + importsOmitted === the file's top-level item count.
+      // `symbols` (not `items`) stays the envelope key this tool has always used.
+      const { items, ...capped } = capList(symbols, req.cap as number | undefined);
+      return { symbols: items, importsOmitted, ...capped };
     }
     case 'findReferences': {
       const file = normalizePath(String(req.file));

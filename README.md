@@ -10,7 +10,7 @@ This is the first cut (the "spine"): twelve tools that prove the whole shape —
 |---|---|
 | `workspace_load` | Load a project from the absolute path of its root `tsconfig.json`. Solution-style roots (`files: []` plus `references`) expand into their referenced projects |
 | `workspace_list`, `workspace_status`, `workspace_close` | See what is loaded, which TypeScript each workspace resolved to, and unload it |
-| `document_symbols` | Top-level symbols of a file, with the offset of each name |
+| `document_symbols` | Top-level symbols of a file, with the offset of each name. Import and re-export bindings are left out and reported as `importsOmitted`; the rest is capped, with the true total |
 | `find_references`, `goto_definition` | Compiler-accurate references and definitions, with capped results and the true total |
 | `rename_preview` | Compute a rename without writing anything. Returns an `editId` and a bounded summary: true totals, a capped list of affected files with their change counts, and a capped diff (with truncation flags). The complete edit stays staged in the server; `rename_apply` applies all of it whatever the summary was capped to. Only the 25 most recent previews per workspace are kept |
 | `rename_apply` | Apply exactly what was previewed — or refuse cleanly if any guarded file has changed since. The result includes a `diagnosticsDelta`: compiler errors the rename added or removed, each file checked by the project that owns it |
