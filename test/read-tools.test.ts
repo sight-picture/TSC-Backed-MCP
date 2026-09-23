@@ -11,7 +11,13 @@ const posOf = (needle: string) => readFileSync(idx, 'utf8').indexOf(needle);
 let sup: Supervisor;
 afterEach(() => sup?.killAll());
 
-type Refs = { items: { file: string; start: number; length: number }[]; total: number; truncated: boolean };
+type Refs = {
+  items: { file: string; start: number; length: number }[];
+  total: number;
+  truncated: boolean;
+  cap: number;
+  omitted: number;
+};
 
 describe('read tools', () => {
   it('find_references locates both the declaration and the call of greet', async () => {
@@ -32,6 +38,8 @@ describe('read tools', () => {
     expect(r.items).toHaveLength(1);
     expect(r.truncated).toBe(true);
     expect(r.total).toBe(2);
+    expect(r.cap).toBe(1);
+    expect(r.omitted).toBe(1);
   });
 
   it('find_references rejects a nonsensical cap instead of returning an empty list', async () => {
