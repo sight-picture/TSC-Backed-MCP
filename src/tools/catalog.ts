@@ -1,4 +1,5 @@
 import { isReadOnlyEnv } from '../core/read-only.js';
+import { callersCalleesTool } from './callers-callees.js';
 import { documentSymbolsTool } from './document-symbols.js';
 import { findReferencesTool } from './find-references.js';
 import { gotoDefinitionTool } from './goto-definition.js';
@@ -25,6 +26,7 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   gotoTypeDefinitionTool,
   symbolInfoTool,
   typeHierarchyTool,
+  callersCalleesTool,
   renamePreviewTool,
   renameApplyTool,
   applyWithVerifyTool,

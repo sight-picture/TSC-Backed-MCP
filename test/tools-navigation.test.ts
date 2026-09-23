@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { Runtime } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
+import { callersCalleesTool } from '../src/tools/callers-callees.js';
 import { findImplementationsTool } from '../src/tools/find-implementations.js';
 import { gotoTypeDefinitionTool } from '../src/tools/goto-type-definition.js';
 import { symbolInfoTool } from '../src/tools/symbol-info.js';
@@ -80,5 +81,18 @@ describe('type_hierarchy (agent-facing)', () => {
     expect(r.supers.map((s) => `${s.name}:${s.rel}:${s.depth}`)).toEqual(['Multi:extends:1', 'Generic:extends:2', 'A:implements:2', 'B:implements:2']);
     expect(r.supers[0]).toMatchObject({ kind: 'class', file: 'src/hier.ts', line: at(hier, 'Multi').line });
     expect(r.subs).toEqual([]);
+  });
+});
+
+describe('callers_callees (agent-facing)', () => {
+  it('answers each requested direction as a grouped envelope', async () => {
+    const a = at(use, 'use');
+    const r = (await callersCalleesTool.run(rt, { file: 'src/use.ts', line: a.line, text: a.text, direction: 'callers' })) as {
+      callers: { results: Record<string, { text: string; src: string }[]>; total: number };
+      callees?: unknown;
+    };
+    expect(r.callers.results['src/use.ts']!.map((h) => h.text)).toEqual(['outer']);
+    expect(r.callers.total).toBe(1);
+    expect(r).not.toHaveProperty('callees');
   });
 });

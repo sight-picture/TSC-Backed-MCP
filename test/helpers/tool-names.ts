@@ -2,6 +2,7 @@
 // registration.test.ts and mcp-e2e.test.ts both assert against this one list.
 export const EXPECTED_TOOLS = [
   'apply_with_verify',
+  'callers_callees',
   'document_symbols',
   'find_implementations',
   'find_references',

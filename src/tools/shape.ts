@@ -110,6 +110,29 @@ export function symbolInfoResult(raw: RawSymbolInfo, rootDir: string, queriedFil
   };
 }
 
+export type RawCalls = {
+  at: At;
+  occurrences?: number;
+  callers?: Capped<RawHit>;
+  callees?: Capped<RawHit>;
+  projects: string[];
+  failed?: FailedProject[];
+};
+
+export function callsResult(raw: RawCalls, rootDir: string, queriedFile?: string) {
+  const rel = relativizer(rootDir);
+  const side = (s: Capped<RawHit>) => groupUsage(s, { rel });
+  return {
+    ...(raw.callers ? { callers: side(raw.callers) } : {}),
+    ...(raw.callees ? { callees: side(raw.callees) } : {}),
+    at: raw.at,
+    ...(raw.occurrences ? { occurrences: raw.occurrences } : {}),
+    projects: raw.projects.map((p) => rel(p).path),
+    ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
+    ...(queriedFile !== undefined && rel(queriedFile).external ? { queriedFileExternal: true as const } : {}),
+  };
+}
+
 export type RawHierarchy = {
   at: At;
   occurrences?: number;

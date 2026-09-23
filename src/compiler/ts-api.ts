@@ -17,6 +17,9 @@ export const TS_API_MEMBERS = [
   'getEditsForRefactor',
   'getEditsForFileRename',
   'getFormattingEditsForDocument',
+  'prepareCallHierarchy',
+  'provideCallHierarchyIncomingCalls',
+  'provideCallHierarchyOutgoingCalls',
 ] as const;
 
 export type TsApiMember = (typeof TS_API_MEMBERS)[number];

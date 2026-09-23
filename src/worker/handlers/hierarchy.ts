@@ -1,8 +1,9 @@
-import { projectsSeeing } from '../../compiler/project.js';
+import { projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import { nodeAt } from '../../compiler/reference-roles.js';
 import { normalizePath } from '../../core/paths.js';
 import { isIdentifierText } from '../../core/position.js';
-import { capHits, type RawHit } from '../../core/results.js';
+import { InvalidArgumentError, NotCallableError } from '../../core/request-errors.js';
+import { capHits, pickDirections, type RawHit } from '../../core/results.js';
 import {
   assertOwnerHealthy,
   failedOf,
@@ -114,6 +115,56 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
         supers,
         subs: capHits(subHits, req.cap as number | undefined),
         project: owner.node.path,
+        projects: seeing.map((p) => p.node.path),
+        ...(failed.length > 0 ? { failed } : {}),
+      };
+    },
+  ],
+  [
+    'callersCallees',
+    (state, req) => {
+      const direction = req.direction ?? 'both';
+      if (direction !== 'callers' && direction !== 'callees' && direction !== 'both') {
+        throw new InvalidArgumentError(`direction must be "callers", "callees" or "both"; got ${JSON.stringify(direction)}`);
+      }
+      const file = normalizePath(String(req.file));
+      const { projects: all } = refreshProjects(state);
+      const owner = resolveIn(all, file);
+      assertOwnerHealthy(state, owner);
+      const loc = locate(owner, file, req);
+      const prepared = owner.getLanguageService().prepareCallHierarchy(file, loc.position);
+      if (!(Array.isArray(prepared) ? prepared[0] : prepared)) {
+        throw new NotCallableError(file, loc.at.line, String(req.text ?? ''));
+      }
+      type CallItem = { file: string; kind?: string; selectionSpan: { start: number; length: number } };
+      const mk = hitFactory();
+      // Every item becomes a hit, including ones with no name to chain from (a module-level caller
+      // has an empty span; an anonymous function's span is not an identifier): the compiler's `kind`
+      // says what it is, so the agent can tell them apart instead of losing them.
+      const asHit = (p: ProjectHost, c: CallItem): RawHit => ({
+        ...mk(p, c.file, c.selectionSpan.start, c.selectionSpan.length),
+        ...(c.kind ? { kind: c.kind } : {}),
+      });
+      const seeing = projectsSeeing(healthy(state, all), file);
+      const callerHits: RawHit[] = [];
+      if (direction !== 'callees') {
+        for (const p of seeing) {
+          const incoming = (p.getLanguageService().provideCallHierarchyIncomingCalls(file, loc.position) ?? []) as { from: CallItem }[];
+          for (const c of incoming) callerHits.push(asHit(p, c.from));
+        }
+      }
+      const calleeHits: RawHit[] = [];
+      if (direction !== 'callers') {
+        const outgoing = (owner.getLanguageService().provideCallHierarchyOutgoingCalls(file, loc.position) ?? []) as { to: CallItem }[];
+        for (const c of outgoing) calleeHits.push(asHit(owner, c.to));
+      }
+      const cap = req.cap as number | undefined;
+      const sides = pickDirections(direction, capHits(callerHits, cap), capHits(calleeHits, cap));
+      const failed = failedOf(state);
+      return {
+        at: loc.at,
+        ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
+        ...sides,
         projects: seeing.map((p) => p.node.path),
         ...(failed.length > 0 ? { failed } : {}),
       };

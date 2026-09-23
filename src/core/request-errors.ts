@@ -73,3 +73,11 @@ export class NoSymbolError extends Error {
     this.name = 'NoSymbolError';
   }
 }
+
+/** The position is not a function, method or class, so it has no call hierarchy. */
+export class NotCallableError extends Error {
+  constructor(file: string, line: number, text: string) {
+    super(`"${text}" at ${file}:${line} is not a function, method or class, so it has no callers or callees`);
+    this.name = 'NotCallableError';
+  }
+}
