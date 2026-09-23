@@ -112,6 +112,26 @@ describe('typeHierarchy: queried type at a usage site', () => {
   });
 });
 
+// pathKey, never the raw string: a case-variant spelling of the file must still exclude the queried
+// type from its own subs (case-insensitive file system only).
+describe.skipIf(process.platform !== 'win32')('typeHierarchy with a case-variant path (win32)', () => {
+  it('asked at the declaration through an upper-cased path: the type is not among its own subs', async () => {
+    const shapes = resolve('test/fixtures/oop/src/shapes.ts');
+    const h = await hierarchy(oop, { ...at(shapes, 'Base'), file: shapes.toUpperCase().replace(/\.TS$/, '.ts') });
+    expect(subs(h)).toEqual(['Derived', 'Leaf']);
+  });
+
+  // A non-type target has no roots, so only the position-inside-span check drops the queried
+  // declaration itself: it must hold under a case-variant spelling too.
+  it('asked at a method declaration through an upper-cased path: the same answer as the canonical path', async () => {
+    const shapes = resolve('test/fixtures/oop/src/shapes.ts');
+    const canonical = await hierarchy(oop, at(shapes, 'greet'));
+    sup.killAll();
+    const variant = await hierarchy(oop, { ...at(shapes, 'greet'), file: shapes.toUpperCase().replace(/\.TS$/, '.ts') });
+    expect(variant.subs.items.map((s) => `${s.text}:${s.line}`)).toEqual(canonical.subs.items.map((s) => `${s.text}:${s.line}`));
+  });
+});
+
 describe('typeHierarchy: asked through an import', () => {
   it('a renaming import at a use site answers for the imported type, never listing it among its own subs', async () => {
     const p = tmpProject({

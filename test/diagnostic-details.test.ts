@@ -38,6 +38,19 @@ async function fail(p: Promise<unknown>): Promise<WorkerRemoteError> {
   return (await p.catch((e: unknown) => e)) as WorkerRemoteError;
 }
 
+// Paths are compared by pathKey, never by raw string (core/paths.ts): on a case-insensitive file
+// system a case-variant spelling of the file must find the diagnostic project_diagnostics reported.
+describe.skipIf(process.platform !== 'win32')('diagnosticDetails with a case-variant path (win32)', () => {
+  it('finds the diagnostic, not a NoDiagnostic denial', async () => {
+    const dir = workspace();
+    sup = new Supervisor();
+    await sup.spawn('ws_1', join(dir, 'tsconfig.json'));
+    const variant = join(dir, 'src/typo.ts').toUpperCase().replace(/\.TS$/, '.ts');
+    const r = (await sup.request('ws_1', { kind: 'diagnosticDetails', file: variant, line: 2, code: 2552 })) as Details;
+    expect(r.diagnostic).toMatchObject({ line: 2, code: 2552 });
+  });
+});
+
 describe('diagnosticDetails', () => {
   it('lists the available code fixes for a diagnostic found by file, line and code', async () => {
     const dir = workspace();

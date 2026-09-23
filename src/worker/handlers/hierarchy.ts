@@ -1,6 +1,6 @@
 import { projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import { nodeAt, symbolAt } from '../../compiler/reference-roles.js';
-import { normalizePath } from '../../core/paths.js';
+import { normalizePath, pathKey } from '../../core/paths.js';
 import { isIdentifierText } from '../../core/position.js';
 import { InvalidArgumentError, NotCallableError } from '../../core/request-errors.js';
 import { capHits, pickDirections, type RawHit } from '../../core/results.js';
@@ -92,9 +92,11 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       // The queried type's own name spans: asked from a USAGE site (`extends Multi`) the compiler
       // still lists the type itself among its implementations, and the position-inside-span check
       // below only catches a query made at the declaration.
+      // (files compared by pathKey, never the raw string: the agent's spelling may differ in case)
+      const fileKey = pathKey(file);
       const rootNames = roots
         .filter((d) => d.name)
-        .map((d) => ({ file: normalizePath(d.getSourceFile().fileName), start: d.name.getStart(d.getSourceFile()) }));
+        .map((d) => ({ key: pathKey(d.getSourceFile().fileName), start: d.name.getStart(d.getSourceFile()) }));
       for (const p of seeing) {
         const impls = (p.getLanguageService().getImplementationAtPosition(file, loc.position) ?? []) as {
           fileName: string;
@@ -102,10 +104,10 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
           kind?: string;
         }[];
         for (const i of impls) {
-          const self =
-            normalizePath(i.fileName) === file && loc.position >= i.textSpan.start && loc.position <= i.textSpan.start + i.textSpan.length;
+          const key = pathKey(i.fileName);
+          const self = key === fileKey && loc.position >= i.textSpan.start && loc.position <= i.textSpan.start + i.textSpan.length;
           if (self) continue;
-          if (rootNames.some((r) => r.file === normalizePath(i.fileName) && r.start === i.textSpan.start)) continue;
+          if (rootNames.some((r) => r.key === key && r.start === i.textSpan.start)) continue;
           const hit = { ...mk(p, i.fileName, i.textSpan.start, i.textSpan.length), ...(i.kind ? { kind: i.kind } : {}) };
           if (isIdentifierText(hit.text)) subHits.push(hit);
         }

@@ -108,8 +108,10 @@ export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string
         relatedInformation?: D[];
       };
       // only diagnostics that START on the line, in source order, so "the first" is deterministic
+      // (the file compared by pathKey, never the raw string: the agent's spelling may differ in case)
+      const fileKey = pathKey(file);
       const here = (rawDiagnostics(ls, file) as D[])
-        .filter((d) => d.start !== undefined && d.file !== undefined && normalizePath(d.file.fileName) === file && index.positionAt(d.start).line === line)
+        .filter((d) => d.start !== undefined && d.file !== undefined && pathKey(d.file.fileName) === fileKey && index.positionAt(d.start).line === line)
         .sort((a, b) => a.start! - b.start!);
       let matches = here.filter((d) => d.code === code);
       if (matches.length === 0) throw new NoDiagnosticError(file, line, code, [...new Set(here.map((d) => d.code))]);
