@@ -1,5 +1,11 @@
 import { describe, expect, it, afterEach } from 'vitest';
-import { PathEscapeError, assertWithinRoot, normalizePath, pathKey } from '../src/core/paths.js';
+import {
+  PathEscapeError,
+  assertWithinRoot,
+  normalizePath,
+  parentDir,
+  pathKey,
+} from '../src/core/paths.js';
 import * as pathsModule from '../src/core/paths.js';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -23,11 +29,61 @@ describe('normalizePath', () => {
   it('converts separators and collapses traversal', () => {
     expect(normalizePath('C:\\r\\src\\..\\src\\a.ts')).toBe('C:/r/src/a.ts');
   });
+
+  it('keeps both leading slashes of a UNC root', () => {
+    expect(normalizePath('//server/share/proj/x.ts')).toBe('//server/share/proj/x.ts');
+    expect(normalizePath('\\\\server\\share\\proj\\..\\proj\\x.ts')).toBe(
+      '//server/share/proj/x.ts'
+    );
+  });
+
+  it('clamps traversal at the root instead of returning a relative path', () => {
+    expect(normalizePath('C:/../x')).toBe('C:/x');
+    expect(normalizePath('C:/a/../../b')).toBe('C:/b');
+    expect(normalizePath('//srv/share/../../x')).toBe('//srv/share/x');
+    expect(normalizePath('/../x')).toBe('/x');
+  });
+
+  it('round-trips bare roots with their trailing slash', () => {
+    expect(normalizePath('C:/')).toBe('C:/');
+    expect(normalizePath('c:\\')).toBe('C:/');
+    expect(normalizePath('//srv/share')).toBe('//srv/share/');
+    expect(normalizePath('//srv/share/')).toBe('//srv/share/');
+  });
+});
+
+describe('parentDir', () => {
+  it('returns the drive root (with its slash) for a file at the drive root', () => {
+    expect(parentDir('C:/tsconfig.json')).toBe('C:/');
+  });
+
+  it('returns the UNC root (with its slash) for a file at the share root', () => {
+    expect(parentDir('//srv/share/tsconfig.json')).toBe('//srv/share/');
+  });
+
+  it('matches posix.dirname below the root', () => {
+    expect(parentDir('C:/proj/sub/tsconfig.json')).toBe('C:/proj/sub');
+    expect(parentDir('//srv/share/proj/tsconfig.json')).toBe('//srv/share/proj');
+    expect(parentDir('/r/tsconfig.json')).toBe('/r');
+    expect(parentDir('/r/src/tsconfig.json')).toBe('/r/src');
+    expect(parentDir('/tsconfig.json')).toBe('/');
+  });
+
+  it('treats a root as its own parent', () => {
+    expect(parentDir('C:/')).toBe('C:/');
+    expect(parentDir('//srv/share')).toBe('//srv/share/');
+    expect(parentDir('/')).toBe('/');
+  });
 });
 
 describe('pathKey', () => {
   it('collapses .. and unifies separators', () => {
     expect(pathKey('/r/src/../src/a.ts')).toBe(pathKey('\\r\\src\\a.ts'));
+  });
+
+  it('keys a UNC path by its full root', () => {
+    expect(pathKey('//srv/share/a.ts')).toBe(pathKey('\\\\srv\\share\\a.ts'));
+    expect(pathKey('//srv/share/a.ts')).not.toBe(pathKey('/srv/share/a.ts'));
   });
 
   it.skipIf(process.platform !== 'win32')('folds case (incl. drive letter) on win32', () => {

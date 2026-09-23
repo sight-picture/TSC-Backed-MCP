@@ -1,5 +1,4 @@
-import { posix } from 'node:path';
-import { normalizePath, pathKey } from './paths.js';
+import { normalizePath, parentDir, pathKey } from './paths.js';
 
 export type WorkspaceId = string;
 /** configPath: the root tsconfig.json file. rootDir: its containing directory (what FileWriter needs as root). */
@@ -29,7 +28,9 @@ export class WorkspaceRegistry {
     for (const e of this.#byId.values()) if (pathKey(e.configPath) === key) return e.id;
     const id = `ws_${++this.#seq}`;
     const normalized = normalizePath(configPath);
-    this.#byId.set(id, { id, configPath: normalized, rootDir: posix.dirname(normalized) });
+    // parentDir, not posix.dirname: a drive-root tsconfig must yield `C:/`, not `C:` (which
+    // realpaths to the process cwd and would re-root containment off the workspace).
+    this.#byId.set(id, { id, configPath: normalized, rootDir: parentDir(normalized) });
     return id;
   }
 

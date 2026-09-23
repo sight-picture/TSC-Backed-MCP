@@ -74,6 +74,23 @@ describe('WorkspaceRegistry', () => {
     expect(e.rootDir).toBe('C:/proj');
   });
 
+  // `C:` (no slash) realpaths to the PROCESS CWD, so a bare-dirname rootDir would silently
+  // re-root containment onto the server's cwd: files under the real drive root refused,
+  // files under the cwd accepted.
+  it('derives the drive root itself for a tsconfig at the drive root', () => {
+    const r = new WorkspaceRegistry();
+    const e = r.resolve(r.add('C:/tsconfig.json'), { mutating: true });
+    expect(e.configPath).toBe('C:/tsconfig.json');
+    expect(e.rootDir).toBe('C:/');
+  });
+
+  it('derives the share root itself for a tsconfig at a UNC share root', () => {
+    const r = new WorkspaceRegistry();
+    const e = r.resolve(r.add('\\\\srv\\share\\tsconfig.json'), { mutating: true });
+    expect(e.configPath).toBe('//srv/share/tsconfig.json');
+    expect(e.rootDir).toBe('//srv/share/');
+  });
+
   it('rootDir is a directory FileWriter accepts files under and refuses siblings of', () => {
     const tmp = mkdtempSync(join(tmpdir(), 'reg-root-'));
     try {
