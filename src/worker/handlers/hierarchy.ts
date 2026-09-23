@@ -1,5 +1,5 @@
 import { projectsSeeing, type ProjectHost } from '../../compiler/project.js';
-import { nodeAt } from '../../compiler/reference-roles.js';
+import { nodeAt, symbolAt } from '../../compiler/reference-roles.js';
 import { normalizePath } from '../../core/paths.js';
 import { isIdentifierText } from '../../core/position.js';
 import { InvalidArgumentError, NotCallableError } from '../../core/request-errors.js';
@@ -65,7 +65,9 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       const checker = program.getTypeChecker();
       const sf = program.getSourceFile(file);
       const node = sf ? nodeAt(ts, sf, loc.position) : undefined;
-      const sym = node ? checker.getSymbolAtLocation(node) : undefined;
+      // through imports: at a use site the identifier's own symbol is the import alias, whose only
+      // declaration is the import specifier (no roots: empty supers, and the type among its own subs)
+      const sym = node ? symbolAt(ts, checker, node) : undefined;
       const roots = ((sym?.declarations ?? []) as Node[]).filter((d) => isTypeDecl(ts, d));
       const mk = hitFactory();
 

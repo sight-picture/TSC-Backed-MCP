@@ -19,6 +19,22 @@ export function nodeAt(ts: Ts, sf: Node, pos: number): Node | undefined {
 }
 
 /**
+ * The symbol an identifier denotes, seen THROUGH imports. `getSymbolAtLocation` answers the import
+ * ALIAS for any identifier bound by an import (`import { Shape }` makes every later `Shape` the alias),
+ * whose declarations are the import specifier and whose value type is the error type "any". Symbol-
+ * property answers (type, heritage) belong to the aliased declaration. An alias the compiler cannot
+ * resolve (missing module) comes back as the compiler's declaration-less "unknown" symbol: keep the
+ * alias itself then, so the answer degrades to the import rather than to a symbol named "unknown".
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function symbolAt(ts: Ts, checker: any, node: Node): any {
+  const sym = checker.getSymbolAtLocation(node);
+  if (!sym || (sym.flags & ts.SymbolFlags.Alias) === 0) return sym;
+  const target = checker.getAliasedSymbol(sym);
+  return target && (target.declarations?.length ?? 0) > 0 ? target : sym;
+}
+
+/**
  * True when the identifier at `start` is a type USAGE: a type annotation (parameter, return,
  * property, variable), heritage (`extends` / `implements`), a type argument, a `new` expression, or
  * an `as` / `satisfies` target. Declarations, value uses, import specifiers, `typeof` queries and

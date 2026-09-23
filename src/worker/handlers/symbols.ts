@@ -1,5 +1,5 @@
 import type { ProjectHost } from '../../compiler/project.js';
-import { nodeAt } from '../../compiler/reference-roles.js';
+import { nodeAt, symbolAt } from '../../compiler/reference-roles.js';
 import { normalizePath } from '../../core/paths.js';
 import { capList } from '../../core/caps.js';
 import { enclosingChain, lineAnchor, type NavNode } from '../../core/enclosing.js';
@@ -44,7 +44,11 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
       const checker = program.getTypeChecker();
       const sf = program.getSourceFile(file);
       const node = sf ? nodeAt(ts, sf, loc.position) : undefined;
-      const sym = node ? checker.getSymbolAtLocation(node) : undefined;
+      // `asked` is what the identifier names HERE (an import alias keeps the local name, e.g. `B` for
+      // `import { Base as B }` or `Base` for a default import whose target is named "default");
+      // `sym` is what it denotes through imports, which every type answer below comes from.
+      const asked = node ? checker.getSymbolAtLocation(node) : undefined;
+      const sym = node ? symbolAt(ts, checker, node) : undefined;
       // A symbol with ONLY type meaning (interface, type alias) has no value type: getTypeOfSymbolAtLocation
       // answers the error type ("any"). A class has both meanings and keeps the value-side `typeof C`.
       const typeOnly = !!sym && (sym.flags & ts.SymbolFlags.Type) !== 0 && (sym.flags & ts.SymbolFlags.Value) === 0;
@@ -65,7 +69,7 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
       return {
         at: loc.at,
         ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
-        name: sym?.name ?? String(req.text ?? ''),
+        name: asked?.name ?? String(req.text ?? ''),
         kind: quick.kind as string,
         type: type ? (checker.typeToString(type) as string) : '',
         signatures: calls.length > 0 ? calls : sig(ts.SignatureKind.Construct),

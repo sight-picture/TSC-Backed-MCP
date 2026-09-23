@@ -140,6 +140,35 @@ export const CONTRACTS: Contract[] = [
     },
   },
   {
+    // Asked at an IMPORTED use site (`b: Base` in use.ts): the identifier is bound by an import, so
+    // the compiler's symbol there is the alias; the answer must be the aliased class's, not empty.
+    name: 'type_hierarchy at an imported use site answers as at the declaration, never listing the type among its own subs',
+    tool: typeHierarchyTool,
+    args: (d) => at(src(d, 'use.ts'), 'Base)'),
+    check: (r, d) => {
+      expect(r.supers).toEqual([{ name: 'Shape', kind: 'interface', file: 'src/shapes.ts', line: lineOf(d, 'shapes.ts', 'Shape'), rel: 'implements', depth: 1 }]);
+      const subs = r.subs.map((s: { name: string }) => s.name);
+      expect(subs).toEqual(expect.arrayContaining(['Derived', 'Leaf']));
+      expect(subs).not.toContain('Base');
+    },
+  },
+  {
+    name: 'goto_definition from an imported use site reaches the declaration in the other file',
+    tool: gotoDefinitionTool,
+    args: (d) => at(src(d, 'use.ts'), 'Derived()'),
+    check: (r, d) => expect(located(r.results)).toEqual({ 'src/shapes.ts': [{ text: 'Derived', line: lineOf(d, 'shapes.ts', 'Derived') }] }),
+  },
+  {
+    name: 'find_implementations from an imported use site lists the implementing classes',
+    tool: findImplementationsTool,
+    args: (d) => at(src(d, 'use.ts'), 'Shape[]'),
+    check: (r, d) => {
+      expect(located(r.results)).toEqual({
+        'src/shapes.ts': ['Base', 'Derived', 'Leaf'].map((text) => ({ text, line: lineOf(d, 'shapes.ts', text) })),
+      });
+    },
+  },
+  {
     name: 'callers_callees callers: the named caller of a function, and no callees side',
     tool: callersCalleesTool,
     args: (d) => ({ ...at(src(d, 'use.ts'), 'use'), direction: 'callers' }),
@@ -214,6 +243,31 @@ export const CONTRACTS: Contract[] = [
         type: 'Shape',
         declaredAt: { file: 'src/shapes.ts', line: lineOf(d, 'shapes.ts', 'Shape'), text: 'Shape' },
       });
+    },
+  },
+  {
+    // An imported interface at a use site (`shapes: Shape[]`): the alias symbol has no type of its
+    // own, so answering from it reports "any" (a confident wrong answer). Resolve through the import.
+    name: 'symbol_info on an imported interface at a use site reports its declared type, never "any"',
+    tool: symbolInfoTool,
+    args: (d) => at(src(d, 'use.ts'), 'Shape[]'),
+    check: (r, d) => {
+      const { name, type, declaredAt } = r;
+      expect({ name, type, declaredAt }).toEqual({
+        name: 'Shape',
+        type: 'Shape',
+        declaredAt: { file: 'src/shapes.ts', line: lineOf(d, 'shapes.ts', 'Shape'), text: 'Shape' },
+      });
+    },
+  },
+  {
+    name: 'symbol_info on an imported class at a use site reports the class, not "any"',
+    tool: symbolInfoTool,
+    args: (d) => at(src(d, 'use.ts'), 'Base)'),
+    check: (r) => {
+      expect(r.name).toBe('Base');
+      expect(r.type).toBe('typeof Base');
+      expect(r.signatures).toEqual(['(): Base']);
     },
   },
   {

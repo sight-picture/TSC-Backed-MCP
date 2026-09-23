@@ -132,6 +132,26 @@ describe('symbolInfo on type-only symbols', () => {
       const r = (await sup.request('ws_1', { kind: 'symbolInfo', ...at(file, 'Pair') })) as unknown as Info;
       expect(r).toMatchObject({ name: 'Pair', kind: 'type', type: 'Pair', signatures: [] });
     });
+
+    // At a use site the identifier is bound by an import: the answer is the imported symbol's type,
+    // while `name` stays what the agent asked about (the local name of a renaming import).
+    it('through a renaming import: the aliased declared type, the local name', async () => {
+      const use2 = join(root, 'src/use2.ts').replace(/\\/g, '/');
+      writeFileSync(use2, "import type { Pair as P } from './alias';\nexport const p: P = { left: 1, right: 'r' };\n");
+      sup = new Supervisor();
+      await sup.spawn('ws_1', join(root, 'tsconfig.json'));
+      const r = (await sup.request('ws_1', { kind: 'symbolInfo', ...at(use2, 'P =') })) as unknown as Info;
+      expect(r).toMatchObject({ name: 'P', type: 'Pair' });
+    });
+
+    it('an import the compiler cannot resolve still answers (the alias itself), never a symbol named "unknown"', async () => {
+      const use3 = join(root, 'src/use3.ts').replace(/\\/g, '/');
+      writeFileSync(use3, "import { Missing } from './nope';\nexport const m = Missing;\n");
+      sup = new Supervisor();
+      await sup.spawn('ws_1', join(root, 'tsconfig.json'));
+      const r = (await sup.request('ws_1', { kind: 'symbolInfo', ...at(use3, 'Missing;') })) as unknown as Info;
+      expect(r.name).toBe('Missing');
+    });
   });
 });
 

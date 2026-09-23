@@ -112,6 +112,19 @@ describe('typeHierarchy: queried type at a usage site', () => {
   });
 });
 
+describe('typeHierarchy: asked through an import', () => {
+  it('a renaming import at a use site answers for the imported type, never listing it among its own subs', async () => {
+    const p = tmpProject({
+      'base.ts': 'export interface I {}\nexport class Root implements I {}\n',
+      'd.ts': "import { Root as R } from './base.js';\nexport class D extends R {}\nexport const r: R = new D();\n",
+    });
+    const file = join(p.src, 'd.ts');
+    const h = await hierarchy(p.tsconfig, at(file, 'R ='));
+    expect(supers(h)).toEqual(['I(interface,implements,d1)']);
+    expect(subs(h)).toEqual(['D']);
+  });
+});
+
 describe('typeHierarchy: anonymous default-class ancestors', () => {
   it('does not fail the request, and does not list the nameless class, but still reports its named ancestors', async () => {
     const p = tmpProject({
