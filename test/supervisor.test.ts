@@ -49,10 +49,10 @@ describe('Supervisor', () => {
     expect(internal).toBeInstanceOf(WorkerRemoteError);
     expect(internal.code).toBe('TsInternal');
 
-    // Anything we cannot classify is explicitly Unknown, never silently mislabelled.
+    // A request kind the worker does not serve is a named error, not a bare Error.
     const unknown = (await sup.request('ws_1', { kind: 'nope' }).catch((x: unknown) => x)) as WorkerRemoteError;
-    expect(unknown.code).toBe('Unknown');
-    expect(unknown.name).toBe('Error');
+    expect(unknown.code).toBe('UnknownRequest');
+    expect(unknown.name).toBe('UnknownRequestKindError');
   });
 
   it('isolates a hard crash to the crashing workspace', async () => {

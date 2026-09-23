@@ -1,4 +1,5 @@
 import { normalizePath } from '../core/paths.js';
+import { InvalidArgumentError, UnknownRequestKindError } from '../core/request-errors.js';
 import {
   diagnosticsByOwner,
   initState,
@@ -39,7 +40,7 @@ export async function handle(state: WorkerState, req: WorkerRequest): Promise<un
       // Amendment A2: every apply/revert tells the worker which files it wrote so
       // mtime+size versioning cannot serve pre-edit text for a same-size, same-tick write.
       const files = req.fileNames;
-      if (!Array.isArray(files)) throw new Error('invalidate requires fileNames: string[]');
+      if (!Array.isArray(files)) throw new InvalidArgumentError('invalidate requires fileNames: string[]');
       // A file may belong to several projects (or none yet): bump it in all of them.
       for (const p of projectsOf(state)) for (const f of files) p.versions.bump(normalizePath(String(f)));
       return { invalidated: files.length };
@@ -56,7 +57,7 @@ export async function handle(state: WorkerState, req: WorkerRequest): Promise<un
     case 'diagnostics': {
       // Diagnostics of files an apply just wrote (the "after" half of diagnosticsDelta).
       const files = req.fileNames;
-      if (!Array.isArray(files)) throw new Error('diagnostics requires fileNames: string[]');
+      if (!Array.isArray(files)) throw new InvalidArgumentError('diagnostics requires fileNames: string[]');
       return await diagnosticsByOwner(state, files.map((x) => normalizePath(String(x))));
     }
     case 'boom':
@@ -66,7 +67,7 @@ export async function handle(state: WorkerState, req: WorkerRequest): Promise<un
     // eslint-disable-next-line no-fallthrough
     default: {
       const handler = REGISTRY.get(req.kind);
-      if (!handler) throw new Error(`unknown request kind: ${req.kind}`);
+      if (!handler) throw new UnknownRequestKindError(req.kind);
       return handler(state, req);
     }
   }

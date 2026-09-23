@@ -4,6 +4,7 @@ import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { collectDiagnostics } from '../compiler/diagnostics.js';
 import { NoOwnerError, resolveOwner } from '../core/ownership.js';
 import { normalizePath } from '../core/paths.js';
+import { InvalidArgumentError, SourceUnreadableError } from '../core/request-errors.js';
 import type { Diagnostic } from '../core/types.js';
 
 export type WorkerState = {
@@ -73,11 +74,11 @@ export function ownerOf(state: WorkerState, file: string): ProjectHost {
 export function checkedPosition(owner: ProjectHost, file: string, raw: unknown): number {
   const sf = owner.getProgram().getSourceFile(file) as { text: string } | undefined;
   if (sf === undefined) {
-    throw new Error(`cannot read ${file}: project ${owner.node.path} lists it but no source text is available`);
+    throw new SourceUnreadableError(`cannot read ${file}: project ${owner.node.path} lists it but no source text is available`);
   }
   const len = sf.text.length;
   if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0 || raw > len) {
-    throw new Error(`position must be an integer offset in [0, ${len}] for ${file}; got ${String(raw)}`);
+    throw new InvalidArgumentError(`position must be an integer offset in [0, ${len}] for ${file}; got ${String(raw)}`);
   }
   return raw;
 }

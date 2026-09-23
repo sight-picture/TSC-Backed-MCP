@@ -13,6 +13,9 @@ export type WorkerErrorCode =
   | 'OverlappingChange'
   | 'TsResolution'
   | 'TsconfigCycle'
+  | 'InvalidArgument'
+  | 'UnknownRequest'
+  | 'SourceUnreadable'
   | 'TsInternal'
   | 'Unknown';
 
@@ -25,6 +28,9 @@ const CODE_BY_ERROR_NAME: Readonly<Record<string, WorkerErrorCode>> = {
   OverlappingChangeError: 'OverlappingChange', // core/splice.ts
   TsResolutionError: 'TsResolution', // compiler/resolve-typescript.ts
   TsconfigCycleError: 'TsconfigCycle', // core/tsconfig-graph.ts
+  InvalidArgumentError: 'InvalidArgument', // core/request-errors.ts
+  UnknownRequestKindError: 'UnknownRequest', // core/request-errors.ts
+  SourceUnreadableError: 'SourceUnreadable', // core/request-errors.ts
 };
 
 // TypeScript exports no class for its own internal assertions — `Debug.fail` throws a plain
