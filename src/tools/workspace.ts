@@ -29,7 +29,8 @@ export const workspaceStatusTool = {
 export const workspaceCloseTool = {
   name: 'workspace_close',
   readOnly: true,
-  description: 'Unload a workspace and stop its worker. Its staged edits and undo history are discarded.',
+  description:
+    'Unload a workspace and stop its worker. Staged, un-applied previews (editIds) are discarded. The undo history of already-applied edits is NOT: it persists in the undo scratchpad keyed by the tsconfig path, so loading that same tsconfig again restores it (under a newly issued workspaceId, since ids are never reused).',
   inputSchema: { workspaceId: z.string() },
   run: (rt, args: { workspaceId: string }) => rt.close(args.workspaceId),
 } satisfies ToolDescriptor;

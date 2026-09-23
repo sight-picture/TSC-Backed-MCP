@@ -93,6 +93,38 @@ describe('Runtime workspace lifecycle', () => {
     expect(() => rt.registry.resolve(workspaceId, { mutating: false })).toThrowError(/Unknown workspaceId/);
   });
 
+  it('close discards staged previews but NOT the undo history: re-loading the same tsconfig restores it', async () => {
+    // Pins the workspace_close description (tools/workspace.ts): close deletes the in-memory
+    // EditStore (runtime.ts close()), yet every apply/revert already persisted the undo stack to
+    // the scratchpad keyed by configPath (host/apply.ts), so the next load of that same tsconfig
+    // restores it — under a NEW ws_N, because WorkspaceRegistry.add never reuses ids.
+    const stateDir = mkdtempSync(join(tmpdir(), 'tsc-mcp-undo-close-'));
+    process.env.TS_MCP_STATE_DIR = stateDir;
+    try {
+      const { workspaceId } = await rt.load(tsconfig);
+      const original = readFileSync(idx());
+      const staged = await rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'staged' });
+      const p = await rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'salute' });
+      expect((await rt.renameApply({ workspaceId, editId: p.editId })).sequence).toBe(1);
+      expect(readFileSync(idx(), 'utf8')).toContain('salute');
+
+      rt.close(workspaceId);
+      const after = await rt.load(tsconfig);
+      expect(after.workspaceId).not.toBe(workspaceId);
+
+      // the staged, un-applied preview did NOT survive the close
+      await expect(rt.renameApply({ workspaceId: after.workspaceId, editId: staged.editId })).rejects.toThrowError(/unknown editId/);
+
+      // the applied edit's undo record DID: it is still revertible, and the counter was not reissued
+      expect((await rt.revertLast({ workspaceId: after.workspaceId })).sequence).toBe(1);
+      expect(readFileSync(idx()).equals(original)).toBe(true);
+      const p2 = await rt.renamePreview({ workspaceId: after.workspaceId, file: idx(), position: pos('greet'), newName: 'salute' });
+      expect((await rt.renameApply({ workspaceId: after.workspaceId, editId: p2.editId })).sequence).toBe(2);
+    } finally {
+      rmSync(stateDir, { recursive: true, force: true });
+    }
+  });
+
   it('a new workspace whose first projects listing throws leaves nothing registered and no worker running', async () => {
     // Solution-style root: `tsconfig.json` itself contributes no files, so a broken worker.spawn()
     // (which only resolves the TS version) succeeds; the broken reference graph only surfaces on
