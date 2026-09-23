@@ -40,14 +40,18 @@ export function loadUndoState(configPath: string): UndoState | undefined {
 
 /**
  * Best-effort: a failed persist must not turn a successful apply/revert into a thrown error
- * (same principle as `invalidate` in host/apply.ts — the disk change already happened).
+ * (same principle as `invalidate` in host/apply.ts — the disk change already happened). It is
+ * flagged rather than swallowed: returns `[]` on success, or a single warning string on failure,
+ * which the caller folds into the `ApplyResult.warnings` channel. An unwritable state dir would
+ * otherwise make every later restart start cold with no undo history, silently.
  */
-export function saveUndoState(configPath: string, records: readonly UndoRecord[], seq: number): void {
+export function saveUndoState(configPath: string, records: readonly UndoRecord[], seq: number): string[] {
   try {
     const file = stateFile(configPath);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify({ records, seq }), 'utf8');
-  } catch {
-    // ignore — see doc comment above
+    return [];
+  } catch (e) {
+    return [`could not persist undo state: ${e instanceof Error ? e.message : String(e)}`];
   }
 }
