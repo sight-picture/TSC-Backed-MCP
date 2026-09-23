@@ -85,7 +85,6 @@ describe('MCP server over stdio', () => {
     const tsconfig = join(root, 'tsconfig.json');
     const file = join(root, 'src/index.ts');
     const original = readFileSync(file);
-    const text = original.toString('utf8');
 
     const load = await call(client, 'workspace_load', { path: tsconfig });
     expect(load.isError, load.text).toBe(false);
@@ -109,12 +108,12 @@ describe('MCP server over stdio', () => {
     expect(def.json.total).toBe(1);
     expect(def.json.results['src/index.ts']).toHaveLength(1);
 
-    const preview = await call(client, 'rename_preview', { file, position: text.indexOf('greet'), newName: 'salute' });
+    const preview = await call(client, 'rename_preview', { file, line: 1, text: 'greet', newName: 'salute' });
     expect(preview.isError, preview.text).toBe(false);
     expect(readFileSync(file).equals(original)).toBe(true); // a preview writes nothing
     // the tool result is a bounded SUMMARY of the staged edit, not the edit itself
     expect(preview.json).toMatchObject({ workspaceId: 'ws_1', totalFiles: 1, truncated: false, diffTruncated: false, diagnosticsBeforeCount: 0 });
-    expect(preview.json.files).toEqual([{ fileName: expect.stringContaining('index.ts'), changes: 2 }]);
+    expect(preview.json.files).toEqual([{ fileName: 'src/index.ts', changes: 2 }]);
     expect(preview.json).not.toHaveProperty('fileChanges');
     const editId = preview.json.editId as string;
 
@@ -203,7 +202,8 @@ describe('MCP server over stdio', () => {
     await call(client, 'workspace_load', { path: join(root, 'tsconfig.json') });
     const p = await call(client, 'rename_preview', {
       file,
-      position: readFileSync(file, 'utf8').indexOf('greet'),
+      line: 1,
+      text: 'greet',
       newName: 'salute',
     });
     expect(p.isError, p.text).toBe(false); // previewing is allowed in read-only mode

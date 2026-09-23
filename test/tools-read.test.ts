@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Runtime } from '../src/host/runtime.js';
 import { WorkerRemoteError } from '../src/host/supervisor.js';
@@ -6,6 +7,7 @@ import { createApplyIo } from '../src/tools/apply-io.js';
 import { documentSymbolsTool } from '../src/tools/document-symbols.js';
 import { gotoDefinitionTool } from '../src/tools/goto-definition.js';
 import { findReferencesTool } from '../src/tools/find-references.js';
+import { renamePreviewTool } from '../src/tools/rename.js';
 
 // Reads the flat fixture in place (read tools write nothing), through the same descriptors the
 // MCP server registers.
@@ -95,5 +97,28 @@ describe('find_references (agent-facing)', () => {
     };
     expect(r).toMatchObject({ total: 2, omitted: 1, truncated: true });
     expect(Object.values(r.results).flat()).toHaveLength(1);
+  });
+});
+
+describe('rename_preview (agent-facing)', () => {
+  it('addresses the identifier by line+text and lists affected files workspace-relative; nothing is written', async () => {
+    const before = readFileSync(idx, 'utf8');
+    const r = (await renamePreviewTool.run(rt, { file: 'src/index.ts', line: 1, text: 'greet', newName: 'salute' })) as {
+      editId: string;
+      totalFiles: number;
+      totalLocations: number;
+      files: { fileName: string; changes: number }[];
+    };
+    expect(r.editId).toBeTruthy();
+    expect(r).toMatchObject({ totalFiles: 1, totalLocations: 2 });
+    expect(r.files).toEqual([{ fileName: 'src/index.ts', changes: 2 }]);
+    expect(readFileSync(idx, 'utf8')).toBe(before);
+  });
+
+  it('a position that is not renameable is still an attributed NotRenameable error', async () => {
+    const err = (await renamePreviewTool
+      .run(rt, { file: 'src/index.ts', line: 2, text: 'return', newName: 'x' })
+      .catch((e: unknown) => e)) as WorkerRemoteError;
+    expect(err.code).toBe('NotRenameable');
   });
 });

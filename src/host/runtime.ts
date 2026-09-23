@@ -195,11 +195,21 @@ export class Runtime {
     return out;
   }
 
-  async renamePreview(args: { workspaceId?: string; file: string; position: number; newName: string }): Promise<EditPreview> {
+  async renamePreview(args: {
+    workspaceId?: string;
+    file: string;
+    newName: string;
+    position?: number;
+    line?: number;
+    text?: string;
+    occurrence?: number;
+  }): Promise<EditPreview> {
     const { workspaceId, ...rest } = args;
     const entry = this.registry.resolve(workspaceId, { mutating: false });
     this.#requireRunning(entry);
-    const preview = await this.supervisor.request<EditPreview>(entry.id, { kind: 'renamePreview', ...rest });
+    // `file` may be workspace-relative (agent input); the worker only ever sees absolute paths.
+    const file = normalizePath(isAbsolute(rest.file) ? rest.file : resolve(entry.rootDir, rest.file));
+    const preview = await this.supervisor.request<EditPreview>(entry.id, { kind: 'renamePreview', ...rest, file });
     // An editId that apply can never honour is worse than an error now: check BEFORE staging anything.
     const outside = preview.affectedFiles.filter((f) => {
       try {

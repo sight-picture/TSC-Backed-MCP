@@ -16,7 +16,7 @@ const user = (i: number) => join(root, `src/u${i}.ts`);
 const pos = () => readFileSync(idx(), 'utf8').indexOf('greet');
 
 async function preview(extra: { cap?: number; diffLimit?: number } = {}): Promise<any> {
-  return renamePreviewTool.run(rt, { workspaceId: ws, file: idx(), position: pos(), newName: 'salute', ...extra });
+  return renamePreviewTool.run(rt, { workspaceId: ws, file: idx(), line: 1, text: 'greet', newName: 'salute', ...extra });
 }
 
 beforeEach(async () => {
@@ -62,7 +62,8 @@ describe('rename_preview tool result is a summary (I2)', () => {
     expect(s.truncated).toBe(false);
     expect(s.files).toHaveLength(N + 1);
     const full = await rt.renamePreview({ workspaceId: ws, file: idx(), position: pos(), newName: 'salute' });
-    expect(s.files.map((f: { fileName: string }) => f.fileName).sort()).toEqual([...full.affectedFiles].sort());
+    const relative = (f: string) => normalizePath(f).slice(normalizePath(root).length + 1);
+    expect(s.files.map((f: { fileName: string }) => f.fileName).sort()).toEqual(full.affectedFiles.map(relative).sort());
     expect(s.totalLocations).toBe(full.fileChanges.reduce((n, fc) => n + fc.textChanges.length, 0));
     expect(s.diagnosticsBeforeCount).toBe(full.diagnosticsBefore.length);
     // small diff: returned whole and identical to the staged one
@@ -83,7 +84,7 @@ describe('rename_preview tool result is a summary (I2)', () => {
 
   it('the descriptor declares the optional cap and diffLimit inputs', () => {
     expect(Object.keys(renamePreviewTool.inputSchema)).toEqual(
-      expect.arrayContaining(['workspaceId', 'file', 'position', 'newName', 'cap', 'diffLimit']),
+      expect.arrayContaining(['workspaceId', 'file', 'line', 'text', 'newName', 'cap', 'diffLimit']),
     );
   });
 });
