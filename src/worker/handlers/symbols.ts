@@ -22,7 +22,17 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
       const sf = program.getSourceFile(file);
       const node = sf ? nodeAt(ts, sf, loc.position) : undefined;
       const sym = node ? checker.getSymbolAtLocation(node) : undefined;
-      const type = sym && node ? checker.getTypeOfSymbolAtLocation(sym, node) : node ? checker.getTypeAtLocation(node) : undefined;
+      // A symbol with ONLY type meaning (interface, type alias) has no value type: getTypeOfSymbolAtLocation
+      // answers the error type ("any"). A class has both meanings and keeps the value-side `typeof C`.
+      const typeOnly = !!sym && (sym.flags & ts.SymbolFlags.Type) !== 0 && (sym.flags & ts.SymbolFlags.Value) === 0;
+      const type =
+        sym && typeOnly
+          ? checker.getDeclaredTypeOfSymbol(sym)
+          : sym && node
+            ? checker.getTypeOfSymbolAtLocation(sym, node)
+            : node
+              ? checker.getTypeAtLocation(node)
+              : undefined;
       const sig = (kind: unknown): string[] =>
         type ? (checker.getSignaturesOfType(type, kind) as unknown[]).map((s) => checker.signatureToString(s)) : [];
       const calls = sig(ts.SignatureKind.Call);
