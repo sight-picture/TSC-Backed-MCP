@@ -2,8 +2,6 @@
 
 **row:** `tools-list-schema-dedup` · **pri:** `Low` · **size:** `M`
 
-# tools-list-schema-dedup — Shrink the tools/list schema payload
-
 ## Anchors
 
 - `src/tools/schema.ts`

@@ -24,7 +24,7 @@
 ### Changed
 
 - **BREAKING:** `find_references`/`rename_preview` now search every sibling project whose program can see the queried file, not just its owner; `find_references` reports `projects` (was `project`).
-- **BREAKING:** **BREAKING:** `document_symbols` results are now capped (optional `cap`, default 500) and report the true total; import and re-export bindings (navigation-tree `alias` items) are omitted from `symbols` and counted in `importsOmitted`.
+- **BREAKING:** **BREAKING:** `document_symbols` results are now capped (optional `cap`, default 100) and report the true total; import and re-export bindings (navigation-tree `alias` items) are omitted from `symbols` and counted in `importsOmitted`.
 - **BREAKING:** position tools (`find_references`, `goto_definition`, `rename_preview` and every new one) take `file` + `line` + `text` (+ `occurrence`) instead of a character offset, accept workspace-relative files, and return hits grouped by relative file as `{line, text, src}` (default cap 100). `document_symbols` items are `{name, kind, line, text}` (was `start`). `rename_preview` lists affected files workspace-relative (its diff headers stay absolute).
 
 ### Maintenance

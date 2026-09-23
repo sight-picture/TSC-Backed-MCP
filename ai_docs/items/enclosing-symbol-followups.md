@@ -2,8 +2,6 @@
 
 **row:** `enclosing-symbol-followups` · **pri:** `Low` · **size:** `S`
 
-# enclosing-symbol-followups — Fix enclosing_symbol anchor edge cases
-
 ## Anchors
 
 - `src/core/enclosing.ts`

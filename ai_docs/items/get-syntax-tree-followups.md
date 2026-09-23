@@ -2,8 +2,6 @@
 
 **row:** `get-syntax-tree-followups` · **pri:** `Low` · **size:** `S`
 
-# get-syntax-tree-followups — Fix get_syntax_tree edge cases
-
 ## Anchors
 
 - `src/worker/handlers/structure.ts`

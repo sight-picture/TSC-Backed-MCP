@@ -2,8 +2,6 @@
 
 **row:** `position-lexer-hardening` · **pri:** `Low` · **size:** `S`
 
-# position-lexer-hardening — Harden the position token lexer
-
 ## Anchors
 
 - `src/core/position.ts`

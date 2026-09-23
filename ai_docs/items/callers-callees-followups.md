@@ -2,8 +2,6 @@
 
 **row:** `callers-callees-followups` · **pri:** `Low` · **size:** `S`
 
-# callers-callees-followups — Tidy callers_callees and cover its edges
-
 ## Anchors
 
 - `src/worker/handlers/hierarchy.ts`

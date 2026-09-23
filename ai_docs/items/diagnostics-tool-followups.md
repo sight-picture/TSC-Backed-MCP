@@ -2,8 +2,6 @@
 
 **row:** `diagnostics-tool-followups` · **pri:** `Low` · **size:** `M`
 
-# diagnostics-tool-followups — Close diagnostics tool gaps
-
 ## Anchors
 
 - `src/worker/handlers/diagnostics.ts`

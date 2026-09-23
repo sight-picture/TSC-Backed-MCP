@@ -81,8 +81,8 @@ Measured cost and wiring of every validation gate. Read a gate's row before runn
 |---|---|---|
 | Host process | `src/host/` | MCP server, `Runtime` (workspace table + one `EditStore`/write-io per workspace), `Supervisor` (forks workers), `apply.ts` (commit/revert lifecycle + worker invalidation), `file-writer.ts` |
 | Worker process | `src/worker/` | One per workspace, `child_process.fork` (NOT `worker_threads`: a shared heap would let one OOM kill the host). Loads the workspace's own `typescript`. `context.ts` = shared plumbing; `handlers/{navigation,symbols,hierarchy,diagnostics,structure,edits}.ts` = one registry group per concern (`handlers/queries.ts` = the fan-out/owner query bodies); `handlers.ts` = lifecycle kinds + dispatch |
-| Compiler adapter | `src/compiler/` | `resolve-typescript.ts` (range `>=5.6.0 <7.0.0`, probes a constructed LanguageService), `project.ts` (lazy LanguageService per project), `edits.ts` (rename → `EditPreview`) |
-| Pure core | `src/core/` | No compiler import: paths/containment, splice, hashing, caps, diagnostics delta, tsconfig graph, ownership, registry, types |
+| Compiler adapter | `src/compiler/` | `resolve-typescript.ts` (range `>=5.6.0 <7.0.0`, probes a constructed LanguageService), `project.ts` (lazy LanguageService per project), `edits.ts` (rename → `EditPreview`), `diagnostic-report.ts`, `reference-roles.ts` (full list: `ai_docs/architecture.md` §Code Map) |
+| Pure core | `src/core/` | No compiler import: paths/containment, splice, hashing, caps, diagnostics delta, tsconfig graph, ownership, registry, types, positions (`position.ts`), result envelopes (`results.ts`), `enclosing.ts`, `diagnostics-summary.ts`, `syntax-kind-names.ts`, `request-errors.ts`, `error-codes.ts` |
 | Tools | `src/tools/` | One descriptor per tool (`name` + `readOnly` adjacent and literal — the structural guard scans for them); `catalog.ts` lists them; `apply-io.ts` is the only importer of `FileWriter` outside `file-writer.ts` itself |
 
 ## Tool surface
@@ -109,7 +109,7 @@ Measured cost and wiring of every validation gate. Read a gate's row before runn
 
 ## Known limits
 
-Owner-only by design: `goto_definition`, `goto_type_definition`, `symbol_info`, `enclosing_symbol`, `get_syntax_tree`, callees and type supertypes, and rename's renameability check (`canRename`); usage-style tools cross every project that sees the file. Reads are not confined to `rootDir`; an external file is still answered, flagged via `queriedFileExternal`/`external` rather than refused. `type_hierarchy` skips heritage expressions that do not resolve to a named class/interface (mixins). Regex literals are not recognised by the token resolver (their letters read as code). `symbol_info` on an imported alias can report type `any`. No file operations (move/create/delete). Roadmap for the rest of the catalog: `ai_docs/design/2026-09-23-s1-read-surface-design.md` §Roadmap; tracked follow-ons: `ai_docs/backlog.md`.
+Owner-only by design: `goto_definition`, `goto_type_definition`, `symbol_info`, `enclosing_symbol`, `get_syntax_tree`, callees and type supertypes, and rename's renameability check (`canRename`); usage-style tools cross every project that sees the file. Reads are not confined to `rootDir`; an external file is still answered, flagged via `queriedFileExternal`/`external` rather than refused. `type_hierarchy` skips heritage expressions that do not resolve to a named class/interface (mixins). Regex literals are not recognised by the token resolver (their letters read as code). `symbol_info` on an imported alias may report type `any` (reported by code review, tracked as `symbol-info-alias-type-any`; no reproducing test yet). No file operations (move/create/delete). Roadmap for the rest of the catalog: `ai_docs/design/2026-09-23-s1-read-surface-design.md` §Roadmap; tracked follow-ons: `ai_docs/backlog.md`.
 
 ## Gotchas
 

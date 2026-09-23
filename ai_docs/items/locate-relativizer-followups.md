@@ -2,8 +2,6 @@
 
 **row:** `locate-relativizer-followups` · **pri:** `Low` · **size:** `M`
 
-# locate-relativizer-followups — Fix locate and relativizer edge cases
-
 ## Anchors
 
 - `src/tools/shape.ts`

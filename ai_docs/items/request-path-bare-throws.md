@@ -2,8 +2,6 @@
 
 **row:** `request-path-bare-throws` · **pri:** `Low` · **size:** `L`
 
-# request-path-bare-throws — Name the remaining request-path bare throws
-
 ## Anchors
 
 - `src/compiler/edits.ts`

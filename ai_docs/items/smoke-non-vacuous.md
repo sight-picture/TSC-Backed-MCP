@@ -2,8 +2,6 @@
 
 **row:** `smoke-non-vacuous` · **pri:** `Low` · **size:** `S`
 
-# smoke-non-vacuous — Make the smoke assertions non-vacuous
-
 ## Anchors
 
 - `test/smoke/real-repos.test.ts`

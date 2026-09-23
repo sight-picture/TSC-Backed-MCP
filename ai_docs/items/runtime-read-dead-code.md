@@ -2,8 +2,6 @@
 
 **row:** `runtime-read-dead-code` · **pri:** `Low` · **size:** `S`
 
-# runtime-read-dead-code — Delete Runtime.read and #flagExternal
-
 ## Anchors
 
 - `src/host/runtime.ts`

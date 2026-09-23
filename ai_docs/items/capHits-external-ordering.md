@@ -2,8 +2,6 @@
 
 **row:** `capHits-external-ordering` · **pri:** `Medium` · **size:** `S`
 
-# capHits-external-ordering — Cap in-root hits before external ones
-
 ## Anchors
 
 - `src/core/results.ts`

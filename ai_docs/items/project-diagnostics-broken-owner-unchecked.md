@@ -2,8 +2,6 @@
 
 **row:** `project-diagnostics-broken-owner-unchecked` · **pri:** `Low` · **size:** `S`
 
-# project-diagnostics-broken-owner-unchecked — List broken-owner files in project_diagnostics unchecked
-
 ## Anchors
 
 - `src/worker/handlers/diagnostics.ts`

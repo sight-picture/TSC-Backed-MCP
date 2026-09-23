@@ -2,8 +2,6 @@
 
 **row:** `source-text-bom-raw-char` · **pri:** `Low` · **size:** `S`
 
-# source-text-bom-raw-char — Write the BOM constant as an escape
-
 ## Anchors
 
 - `src/core/source-text.ts`

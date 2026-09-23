@@ -2,8 +2,6 @@
 
 **row:** `rename-preview-diff-absolute-paths` · **pri:** `Medium` · **size:** `M`
 
-# rename-preview-diff-absolute-paths — Relativize rename_preview diff headers
-
 ## Anchors
 
 - `src/compiler/edits.ts`

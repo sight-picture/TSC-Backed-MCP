@@ -2,8 +2,6 @@
 
 **row:** `symbol-info-followups` · **pri:** `Low` · **size:** `S`
 
-# symbol-info-followups — Polish symbol_info output and tests
-
 ## Anchors
 
 - `src/worker/handlers/symbols.ts`

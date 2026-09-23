@@ -2,8 +2,6 @@
 
 **row:** `find-implementations-non-identifier-names` · **pri:** `Low` · **size:** `M`
 
-# find-implementations-non-identifier-names — Keep quoted and computed member implementations
-
 ## Anchors
 
 - `src/worker/handlers/navigation.ts`

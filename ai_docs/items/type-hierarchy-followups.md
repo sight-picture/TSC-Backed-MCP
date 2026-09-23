@@ -2,8 +2,6 @@
 
 **row:** `type-hierarchy-followups` · **pri:** `Low` · **size:** `M`
 
-# type-hierarchy-followups — Tidy type_hierarchy and cover its edges
-
 ## Anchors
 
 - `src/worker/handlers/hierarchy.ts`

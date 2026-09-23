@@ -2,8 +2,6 @@
 
 **row:** `symbol-info-alias-type-any` · **pri:** `Medium` · **size:** `S`
 
-# symbol-info-alias-type-any — Resolve alias symbols in symbol_info
-
 ## Anchors
 
 - `src/worker/handlers/symbols.ts`

@@ -2,8 +2,6 @@
 
 **row:** `workspace-load-drops-failed` · **pri:** `Medium` · **size:** `S`
 
-# workspace-load-drops-failed — Pass the worker failed[] through workspace_load
-
 ## Anchors
 
 - `src/host/runtime.ts`

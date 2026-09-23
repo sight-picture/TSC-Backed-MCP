@@ -2,8 +2,6 @@
 
 **row:** `owner-rule-unify` · **pri:** `Medium` · **size:** `M`
 
-# owner-rule-unify — Unify the two file-owner rules
-
 ## Anchors
 
 - `src/core/ownership.ts`
