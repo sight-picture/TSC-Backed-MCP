@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Supervisor } from '../../src/host/supervisor.js';
 import { Runtime } from '../../src/host/runtime.js';
@@ -7,8 +7,8 @@ import { createApplyIo } from '../../src/tools/apply-io.js';
 import { resolveTypeScript } from '../../src/compiler/resolve-typescript.js';
 import { buildProjects } from '../../src/compiler/project.js';
 import { normalizePath } from '../../src/core/paths.js';
+import { VERSIONS, matrixCopy } from '../helpers/matrix.js';
 
-const VERSIONS = ['5.6.3', '5.9.3', '6.0.3'] as const;
 const scratch: string[] = [];
 let sup: Supervisor;
 const runtimes: Runtime[] = [];
@@ -18,14 +18,7 @@ afterEach(() => {
   for (const d of scratch.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-// A scratch copy of a fixture INSIDE the matrix tree, so `typescript` resolves to that tree's compiler.
-function work(version: string, fixture: 'flat' | 'solution'): string {
-  const tree = resolve('test/matrix', `ts-${version}`);
-  const dir = mkdtempSync(join(tree, '.tmp-'));
-  scratch.push(dir);
-  cpSync(resolve('test/fixtures', fixture), dir, { recursive: true, filter: (s) => !s.includes('node_modules') });
-  return dir;
-}
+const work = (version: string, fixture: 'flat' | 'solution'): string => matrixCopy(version, fixture, scratch);
 
 describe.each(VERSIONS)('TypeScript %s', (version) => {
   const tree = resolve('test/matrix', `ts-${version}`);
