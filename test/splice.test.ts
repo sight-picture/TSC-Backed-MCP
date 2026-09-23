@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OverlappingChangeError, applyChanges } from '../src/core/splice.js';
+import type { TextChange } from '../src/core/types.js';
 
 const ch = (start: number, length: number, newText: string) => ({ span: { start, length }, newText });
 
@@ -87,6 +88,59 @@ describe('applyChanges', () => {
 
   it('rejects a span beyond the source length', () => {
     expect(() => applyChanges('abc', [ch(2, 5, 'X')])).toThrowError(/out of range/);
+  });
+
+  it('rejects a NaN span start rather than silently truncating', () => {
+    // Pre-fix: every comparison against NaN is false, so this passed the range guard
+    // and reached `out.slice(0, NaN)`, which returned '' — a corrupted file, not an error.
+    expect(() => applyChanges('abcdef', [ch(NaN, 0, 'X')])).toThrowError(
+      /span start must be an integer, received NaN/,
+    );
+  });
+
+  it('rejects a NaN span length rather than silently truncating', () => {
+    expect(() => applyChanges('abcdef', [ch(0, NaN, 'X')])).toThrowError(
+      /span length must be an integer, received NaN/,
+    );
+  });
+
+  it('rejects a fractional span start', () => {
+    expect(() => applyChanges('abcdef', [ch(1.5, 1, 'X')])).toThrowError(
+      /span start must be an integer, received 1\.5/,
+    );
+  });
+
+  it('rejects a fractional span length', () => {
+    expect(() => applyChanges('abcdef', [ch(1, 1.5, 'X')])).toThrowError(
+      /span length must be an integer, received 1\.5/,
+    );
+  });
+
+  it('rejects an infinite span start', () => {
+    expect(() => applyChanges('abcdef', [ch(Infinity, 0, 'X')])).toThrowError(
+      /span start must be an integer, received Infinity/,
+    );
+  });
+
+  it('rejects an infinite span length', () => {
+    expect(() => applyChanges('abcdef', [ch(0, Infinity, 'X')])).toThrowError(
+      /span length must be an integer, received Infinity/,
+    );
+  });
+
+  it('rejects a negative-infinity span start', () => {
+    expect(() => applyChanges('abcdef', [ch(-Infinity, 0, 'X')])).toThrowError(
+      /span start must be an integer, received -Infinity/,
+    );
+  });
+
+  it('rejects a non-string newText rather than coercing it', () => {
+    // TextChange crosses the worker IPC boundary, so the compiler does not guarantee
+    // this field by the time it reaches applyChanges; `+` would coerce 42 to '42'.
+    const bad = { span: { start: 2, length: 2 }, newText: 42 } as unknown as TextChange;
+    expect(() => applyChanges('abcdef', [bad])).toThrowError(
+      /newText must be a string, received number/,
+    );
   });
 
   it('returns the source unchanged for an empty change list', () => {
