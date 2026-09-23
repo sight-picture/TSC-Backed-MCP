@@ -1,6 +1,7 @@
 import { applyChanges } from '../core/splice.js';
 import { hashContent } from '../core/hash.js';
 import { PathEscapeError } from '../core/paths.js';
+import { UnsupportedEncodingError } from '../core/source-text.js';
 import type { Diagnostic, EditPreview, UndoRecord } from '../core/types.js';
 
 export type EditIo = { read(f: string): string; write(f: string, c: string): void };
@@ -203,6 +204,9 @@ export class EditStore {
       } catch (err) {
         // A path escape is a security refusal, not drift: never launder it into a retryable-looking drift error.
         if (err instanceof PathEscapeError) throw err;
+        // Likewise an unsupported encoding: the file is readable and unchanged, so reporting drift
+        // would be false AND unfixable — re-previewing reproduces it forever. Surface the real cause.
+        if (err instanceof UnsupportedEncodingError) throw err;
         drifted.push(f); // unreadable (e.g. deleted by a peer) == drifted
         unreadable.push(f);
       }
@@ -314,7 +318,10 @@ export class EditStore {
           conflicted.push(f.fileName);
           superseded.push(f.fileName);
         }
-      } catch {
+      } catch (err) {
+        // An unsupported encoding is not a conflict: the file is readable, it simply is not text
+        // this server can speak. Surface it rather than laundering it into a retry-forever conflict.
+        if (err instanceof UnsupportedEncodingError) throw err;
         conflicted.push(f.fileName);
       }
     }

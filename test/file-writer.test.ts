@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { FileWriter, ReadOnlyViolationError } from '../src/host/file-writer.js';
 import { PathEscapeError } from '../src/core/paths.js';
-import { EditStore } from '../src/host/edit-store.js';
+import { UnsupportedEncodingError } from '../src/core/source-text.js';
+import { EditStore, PreconditionDriftError } from '../src/host/edit-store.js';
 import { hashContent } from '../src/core/hash.js';
 
 // Lets one test make the temp-file write inside FileWriter#write() fail while
@@ -251,5 +252,82 @@ describe('FileWriter BOM handling (single text source, matches ts.sys.readFile)'
     expect(readFileSync(f).equals(Buffer.concat([BOM_BYTES, Buffer.from('Zbc\r\ndef\r\n')]))).toBe(true);
     store.revertLast(w);
     expect(readFileSync(f).equals(bomFile())).toBe(true); // undo keeps the BOM too
+  });
+
+  // ts.sys.readFile decodes a UTF-16 BOM as UTF-16 while FileWriter speaks only UTF-8, so the
+  // two text sources could never agree on offsets or hashes. Refuse at read rather than hand
+  // back mojibake that surfaces downstream as a false, unfixable PreconditionDriftError.
+  it('read() refuses a UTF-16LE-BOM file, naming the file and the encoding', () => {
+    const f = join(root, 'utf16le.ts');
+    writeFileSync(f, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('abc', 'utf16le')]));
+    let err: unknown;
+    try {
+      new FileWriter(root).read(f);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(UnsupportedEncodingError);
+    // assertWithinRoot normalizes separators, so the message names the normalized path.
+    expect((err as Error).message).toContain(f.replace(/\\/g, '/'));
+    expect((err as Error).message).toContain('UTF-16LE');
+  });
+
+  it('read() refuses a UTF-16BE-BOM file, naming the file and the encoding', () => {
+    const be = Buffer.from('abc', 'utf16le');
+    be.swap16();
+    const f = join(root, 'utf16be.ts');
+    writeFileSync(f, Buffer.concat([Buffer.from([0xfe, 0xff]), be]));
+    let err: unknown;
+    try {
+      new FileWriter(root).read(f);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(UnsupportedEncodingError);
+    expect((err as Error).message).toContain(f.replace(/\\/g, '/'));
+    expect((err as Error).message).toContain('UTF-16BE');
+  });
+
+  it('the UTF-8-BOM and no-BOM cases still round-trip byte-for-byte', () => {
+    const w = new FileWriter(root);
+    const withBom = join(root, 'still-bom.ts');
+    writeFileSync(withBom, bomFile());
+    w.write(withBom, w.read(withBom));
+    expect(readFileSync(withBom).equals(bomFile())).toBe(true);
+
+    const plain = join(root, 'still-plain.ts');
+    const plainBytes = Buffer.from('abc\r\ndef\r\n', 'utf8');
+    writeFileSync(plain, plainBytes);
+    w.write(plain, w.read(plain));
+    expect(readFileSync(plain).equals(plainBytes)).toBe(true);
+  });
+
+  it('through EditStore.commit the refusal surfaces as UnsupportedEncodingError, not PreconditionDriftError', () => {
+    const f = join(root, 'utf16-commit.ts');
+    // Stage against the UTF-8 text, then replace the file with its UTF-16LE form: the bytes the
+    // commit re-reads are exactly what a UTF-16 checkout would hand it.
+    writeFileSync(f, Buffer.from('abc\r\ndef\r\n', 'utf8'));
+    const w = new FileWriter(root);
+    const before = w.read(f);
+    const store = new EditStore('ws_1');
+    store.stage({
+      editId: 'e1',
+      workspaceId: 'ws_1',
+      fileChanges: [{ fileName: f, textChanges: [{ span: { start: 0, length: 1 }, newText: 'Z' }] }],
+      diff: '',
+      affectedFiles: [f],
+      preconditions: { [f]: hashContent(before) },
+      diagnosticsBefore: [],
+    });
+    writeFileSync(f, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(before, 'utf16le')]));
+    let err: unknown;
+    try {
+      store.commit('e1', w);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(UnsupportedEncodingError);
+    expect(err).not.toBeInstanceOf(PreconditionDriftError);
+    expect((err as Error).message).toContain('UTF-16LE');
   });
 });
