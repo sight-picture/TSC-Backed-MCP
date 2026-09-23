@@ -63,4 +63,19 @@ describe('diagnosticsDelta', () => {
     expect(r.added).toHaveLength(1);
     expect(r.removed).toHaveLength(0);
   });
+
+  it('reports the occurrence that actually appeared, not the first sample', () => {
+    const before = [d('a.ts', 2304, 'X', 1)];
+    const after = [d('a.ts', 2304, 'X', 1), d('a.ts', 2304, 'X', 100)];
+    const r = diagnosticsDelta(before, after);
+    expect(r.added.map((x) => x.start)).toEqual([100]);
+  });
+
+  it('reports distinct occurrences that actually disappeared', () => {
+    const before = [d('a.ts', 2304, 'X', 1), d('a.ts', 2304, 'X', 40), d('a.ts', 2304, 'X', 100)];
+    const after = [d('a.ts', 2304, 'X', 40)];
+    const r = diagnosticsDelta(before, after);
+    expect(r.removed.map((x) => x.start)).toEqual([1, 100]);
+    expect(r.removed[0]).not.toBe(r.removed[1]);
+  });
 });
