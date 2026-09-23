@@ -3,7 +3,7 @@ import { serverInfoTool } from '../src/tools/server-info.js';
 
 describe('server_info', () => {
   it('reports name, version and protocol', () => {
-    const out = serverInfoTool.handler();
+    const out = serverInfoTool.run();
     expect(out.name).toBe('tsc-backed-mcp');
     expect(out.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(out.protocol).toBe('stdio');
