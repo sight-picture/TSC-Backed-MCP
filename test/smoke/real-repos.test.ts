@@ -38,6 +38,7 @@ describe.each(REPOS)('$name', ({ tsconfig, solution }) => {
   let statusBefore = '';
   let version = '';
   let projects: { path: string; fileCount: number }[] = [];
+  let probe: { file: string; sym: Sym } | undefined;
 
   beforeAll(async () => {
     if (!present) {
@@ -106,6 +107,7 @@ describe.each(REPOS)('$name', ({ tsconfig, solution }) => {
     }
     expect(answered, 'the compiler answered for at least one real owned file').toBeGreaterThan(0);
     expect(withSymbol, 'at least one real file exposes a top-level symbol').toBeDefined();
+    probe = withSymbol;
 
     const refs = (await sup.request('ws_1', {
       kind: 'findReferences',
@@ -118,6 +120,55 @@ describe.each(REPOS)('$name', ({ tsconfig, solution }) => {
     expect(refs.projects.length).toBeGreaterThanOrEqual(1);
     for (const p of refs.projects) expect(projects.map((q) => normalizePath(q.path))).toContain(normalizePath(p));
   }, 120_000);
+
+  it.runIf(present)('answers symbol_search, project_diagnostics and find_implementations on real source (read-only)', async () => {
+    expect(probe, 'the previous test found a real symbol').toBeDefined();
+    const { file, sym } = probe!;
+
+    // symbol_search: a real declaration is findable by its own name, in the file it lives in. The cap is
+    // generous so a popular name cannot push the probe out of the (exact-matches-first) result list.
+    const found = (await sup.request('ws_1', { kind: 'symbolSearch', query: sym.name, cap: 1000 })) as {
+      items: { name: string; file: string; start: number }[];
+      total: number;
+    };
+    expect(found.total).toBeGreaterThanOrEqual(1);
+    expect(found.items.length).toBeLessThanOrEqual(found.total);
+    expect(
+      found.items.some((i) => i.name === sym.name && normalizePath(i.file) === normalizePath(file)),
+      `${sym.name} is found in ${file}`,
+    ).toBe(true);
+
+    // project_diagnostics: a well-formed, internally consistent report for one real file. The count is
+    // the repo's own business (usually 0), so consistency is asserted rather than a number.
+    const diag = (await sup.request('ws_1', { kind: 'projectDiagnostics', files: [file], cap: 1000 })) as {
+      items: { file: string; code: number; severity: string }[];
+      total: number;
+      summary: { total: number; bySeverity: Record<string, number>; byCode: { code: number; count: number }[] };
+      unchecked?: string[];
+      failed?: unknown[];
+    };
+    expect(Number.isInteger(diag.total) && diag.total >= 0, 'total is a non-negative integer').toBe(true);
+    expect(diag.failed, 'a healthy repo reports no failed project').toBeUndefined();
+    expect(diag.unchecked, 'the file has an owner and a source, so it was checked').toBeUndefined();
+    expect(diag.summary.total).toBe(diag.total);
+    expect(Object.values(diag.summary.bySeverity).reduce((a, b) => a + b, 0)).toBe(diag.total);
+    expect(diag.items.length).toBeLessThanOrEqual(diag.total);
+    const codeSum = diag.summary.byCode.reduce((a, c) => a + c.count, 0);
+    // byCode lists only the top codes: it can fall short of total only when it was cut
+    if (diag.summary.byCode.length < 20) expect(codeSum).toBe(diag.total);
+    else expect(codeSum).toBeLessThanOrEqual(diag.total);
+    // every reported diagnostic belongs to the one file asked about
+    for (const d of diag.items) expect(normalizePath(d.file)).toBe(normalizePath(file));
+
+    // find_implementations: never throws on a real symbol, and never returns the queried declaration
+    const impls = (await sup.request('ws_1', { kind: 'findImplementations', file, position: sym.start })) as {
+      items: { file: string; start: number }[];
+      total: number;
+    };
+    expect(impls.total).toBeGreaterThanOrEqual(0);
+    expect(impls.items.length).toBeLessThanOrEqual(impls.total);
+    expect(impls.items.some((i) => normalizePath(i.file) === normalizePath(file) && i.start === sym.start)).toBe(false);
+  }, 180_000);
 
   it.runIf(present)('left the repository byte-for-byte untouched (git status identical)', () => {
     expect(gitStatus(dir)).toBe(statusBefore);
