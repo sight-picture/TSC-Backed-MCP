@@ -12,7 +12,7 @@ type Ts = any;
 
 const MESSAGE_LIMIT = 300;
 
-function severityOf(ts: Ts, category: unknown): Severity {
+export function severityOfCategory(ts: Ts, category: unknown): Severity {
   const name = ts.DiagnosticCategory[category as number] as string | undefined;
   switch (name) {
     case 'Error':
@@ -52,7 +52,7 @@ export function reportFile(ls: Ls, ts: Ts, fileName: string, indexes: Map<string
       line,
       character,
       code: d.code as number,
-      severity: severityOf(ts, d.category),
+      severity: severityOfCategory(ts, d.category),
       message: message.length > MESSAGE_LIMIT ? `${message.slice(0, MESSAGE_LIMIT)}…` : message,
       start,
     };

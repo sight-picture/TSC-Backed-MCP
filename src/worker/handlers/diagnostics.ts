@@ -9,23 +9,29 @@ import {
   type Severity,
 } from '../../core/diagnostics-summary.js';
 import { normalizePath, pathKey } from '../../core/paths.js';
-import { InvalidArgumentError, InvalidTsconfigError } from '../../core/request-errors.js';
+import { InvalidArgumentError, InvalidTsconfigError, LineOutOfRangeError, NoDiagnosticError } from '../../core/request-errors.js';
 import { USAGE_DEFAULT_CAP } from '../../core/results.js';
 import { NoOwnerError } from '../../core/ownership.js';
 import type { ProjectHost } from '../../compiler/project.js';
-import { reportFile } from '../../compiler/diagnostic-report.js';
+import { reportFile, severityOfCategory } from '../../compiler/diagnostic-report.js';
+import { rawDiagnostics } from '../../compiler/diagnostics.js';
 import { LineIndex } from '../../core/position.js';
 import {
   assertOwnerHealthy,
   failedOf,
   healthy,
+  ownerOf,
   refreshProjects,
+  sourceOf,
   type Handler,
   type WorkerRequest,
   type WorkerState,
 } from '../context.js';
 
-type Target = { p: ProjectHost; files: string[] };
+// related-information entries diagnostic_details returns; the rest are counted in `relatedOmitted`
+const RELATED_CAP = 5;
+
+type Target ={ p: ProjectHost; files: string[] };
 
 // Yields to the event loop after each file: a whole-project pass is long-running and must not
 // starve other requests queued to this workspace's worker (same rule as diagnosticsByOwner).
@@ -85,6 +91,77 @@ function severityOf(req: WorkerRequest): Severity | undefined {
 }
 
 export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
+  [
+    'diagnosticDetails',
+    (state, req) => {
+      const ts = state.ts as { flattenDiagnosticMessageText(m: unknown, nl: string): string };
+      const file = normalizePath(String(req.file));
+      const code = Number(req.code);
+      const line = Number(req.line);
+      if (!Number.isInteger(code) || !Number.isInteger(line)) {
+        throw new InvalidArgumentError('`line` and `code` must be integers (copy them from a project_diagnostics hit)');
+      }
+      const owner = ownerOf(state, file);
+      const text = sourceOf(owner, file);
+      const index = new LineIndex(text);
+      if (line < 1 || line > index.lineCount) throw new LineOutOfRangeError(line, index.lineCount);
+      const ls = owner.getLanguageService();
+      type D = {
+        file?: { fileName: string; text: string };
+        start?: number;
+        length?: number;
+        code: number;
+        category: number;
+        messageText: unknown;
+        relatedInformation?: D[];
+      };
+      // only diagnostics that START on the line, in source order, so "the first" is deterministic
+      const here = (rawDiagnostics(ls, file) as D[])
+        .filter((d) => d.start !== undefined && d.file !== undefined && normalizePath(d.file.fileName) === file && index.positionAt(d.start).line === line)
+        .sort((a, b) => a.start! - b.start!);
+      let matches = here.filter((d) => d.code === code);
+      if (matches.length === 0) throw new NoDiagnosticError(file, line, code, [...new Set(here.map((d) => d.code))]);
+      // `text` narrows to the span with exactly that text (no such span is an error, never a guess);
+      // without it, several with that code on the line answer the leftmost and report `matches`
+      const total = matches.length;
+      if (typeof req.text === 'string') {
+        matches = matches.filter((d) => text.slice(d.start!, d.start! + (d.length ?? 0)) === req.text);
+        if (matches.length === 0) throw new NoDiagnosticError(file, line, code, [], req.text);
+      }
+      const chosen = matches[0]!;
+      const start = chosen.start!;
+      const fixes = (ls.getCodeFixesAtPosition(file, start, start + (chosen.length ?? 0), [code], {}, {}) ?? []) as {
+        fixName: string;
+        fixId?: unknown;
+        description: string;
+      }[];
+      const pos = index.positionAt(start);
+      const relatedAll = chosen.relatedInformation ?? [];
+      const related = relatedAll.slice(0, RELATED_CAP).map((r) => ({
+        ...(r.file ? { file: normalizePath(r.file.fileName) } : {}),
+        ...(r.file && typeof r.start === 'number' ? { line: new LineIndex(r.file.text).positionAt(r.start).line } : {}),
+        message: ts.flattenDiagnosticMessageText(r.messageText, '\n'),
+      }));
+      return {
+        diagnostic: {
+          line: pos.line,
+          character: pos.character,
+          code,
+          severity: severityOfCategory(state.ts, chosen.category),
+          message: ts.flattenDiagnosticMessageText(chosen.messageText, '\n'),
+        },
+        fixes: fixes.map((f) => ({
+          fixName: f.fixName,
+          ...(typeof f.fixId === 'string' ? { fixId: f.fixId } : {}),
+          description: f.description,
+        })),
+        ...(related.length > 0 ? { related } : {}),
+        ...(relatedAll.length > related.length ? { relatedOmitted: relatedAll.length - related.length } : {}),
+        ...(total > 1 ? { matches: total } : {}),
+        file,
+      };
+    },
+  ],
   [
     'projectDiagnostics',
     async (state, req) => {

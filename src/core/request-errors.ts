@@ -81,3 +81,19 @@ export class NotCallableError extends Error {
     this.name = 'NotCallableError';
   }
 }
+
+/**
+ * No diagnostic with that code starts on that line (`onLine` lists the codes that do), or none of
+ * them has the requested span `text`.
+ */
+export class NoDiagnosticError extends Error {
+  constructor(file: string, line: number, code: number, onLine: number[], text?: string) {
+    super(
+      text !== undefined
+        ? `no diagnostic ${code} on ${file}:${line} whose span text is ${JSON.stringify(text)}`
+        : `no diagnostic ${code} on ${file}:${line}` +
+            (onLine.length > 0 ? `; diagnostics on that line: ${onLine.join(', ')}` : '; that line has no diagnostics'),
+    );
+    this.name = 'NoDiagnosticError';
+  }
+}

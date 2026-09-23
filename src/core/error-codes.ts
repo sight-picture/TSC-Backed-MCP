@@ -21,6 +21,7 @@ export type WorkerErrorCode =
   | 'LineOutOfRange'
   | 'NoSymbol'
   | 'NotCallable'
+  | 'NoDiagnostic'
   | 'TsInternal'
   | 'Unknown';
 
@@ -41,6 +42,7 @@ const CODE_BY_ERROR_NAME: Readonly<Record<string, WorkerErrorCode>> = {
   LineOutOfRangeError: 'LineOutOfRange', // core/request-errors.ts
   NoSymbolError: 'NoSymbol', // core/request-errors.ts
   NotCallableError: 'NotCallable', // core/request-errors.ts
+  NoDiagnosticError: 'NoDiagnostic', // core/request-errors.ts
 };
 
 // TypeScript exports no class for its own internal assertions — `Debug.fail` throws a plain

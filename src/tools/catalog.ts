@@ -1,5 +1,6 @@
 import { isReadOnlyEnv } from '../core/read-only.js';
 import { callersCalleesTool } from './callers-callees.js';
+import { diagnosticDetailsTool } from './diagnostic-details.js';
 import { documentSymbolsTool } from './document-symbols.js';
 import { enclosingSymbolTool } from './enclosing-symbol.js';
 import { findReferencesTool } from './find-references.js';
@@ -23,6 +24,7 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   workspaceListTool,
   workspaceStatusTool,
   workspaceCloseTool,
+  diagnosticDetailsTool,
   documentSymbolsTool,
   findReferencesTool,
   gotoDefinitionTool,

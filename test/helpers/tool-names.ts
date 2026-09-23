@@ -3,6 +3,7 @@
 export const EXPECTED_TOOLS = [
   'apply_with_verify',
   'callers_callees',
+  'diagnostic_details',
   'document_symbols',
   'enclosing_symbol',
   'find_implementations',

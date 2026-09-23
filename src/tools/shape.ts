@@ -258,3 +258,24 @@ export function workspaceDiagnosticsResult(raw: RawWorkspaceDiagnostics, rootDir
     ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
   };
 }
+
+export type RawDiagnosticDetails = {
+  file: string;
+  diagnostic: { line: number; character: number; code: number; severity: string; message: string };
+  fixes: { fixName: string; fixId?: string; description: string }[];
+  related?: { file?: string; line?: number; message: string }[];
+  relatedOmitted?: number;
+  matches?: number;
+};
+
+export function diagnosticDetailsResult(raw: RawDiagnosticDetails, rootDir: string) {
+  const rel = relativizer(rootDir);
+  return {
+    file: rel(raw.file).path,
+    diagnostic: raw.diagnostic,
+    fixes: raw.fixes,
+    ...(raw.related ? { related: raw.related.map((r) => ({ ...r, ...(r.file ? { file: rel(r.file).path } : {}) })) } : {}),
+    ...(raw.relatedOmitted ? { relatedOmitted: raw.relatedOmitted } : {}),
+    ...(raw.matches ? { matches: raw.matches } : {}),
+  };
+}

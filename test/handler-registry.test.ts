@@ -5,6 +5,7 @@ describe('worker handler registry', () => {
   it('registers the read and edit kinds by name, each exactly once', () => {
     expect(registeredKinds()).toEqual([
       'callersCallees',
+      'diagnosticDetails',
       'documentSymbols',
       'enclosingSymbol',
       'findImplementations',
