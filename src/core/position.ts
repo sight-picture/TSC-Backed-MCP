@@ -48,8 +48,8 @@ export class LineIndex {
   }
 }
 
-const isIdStart = (c: string): boolean => /[A-Za-z_$\u0080-￿]/.test(c);
-const isIdPart = (c: string): boolean => /[A-Za-z0-9_$\u0080-￿]/.test(c);
+const isIdStart = (c: string): boolean => /[A-Za-z_$\u0080-\uffff]/.test(c);
+const isIdPart = (c: string): boolean => /[A-Za-z0-9_$\u0080-\uffff]/.test(c);
 
 /**
  * Every identifier, keyword and `#private` name that appears as CODE, in source order. Comments,

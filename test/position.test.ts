@@ -14,7 +14,7 @@ describe('LineIndex', () => {
 
   it('does NOT break on a lone \\r or U+2028: agents count lines the way Read/rg do, TypeScript does not', () => {
     expect(new LineIndex('a\rb').lineCount).toBe(1);
-    expect(new LineIndex('a b').lineCount).toBe(1);
+    expect(new LineIndex('a\u2028b').lineCount).toBe(1);
   });
 
   it('an empty file has one empty line; a trailing newline opens a final empty line', () => {
