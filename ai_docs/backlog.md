@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-23T19:59:59Z
+**updated_at:** 2026-09-23T20:04:44Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -104,6 +104,9 @@
 | `symbol-info-alias-kind` | Low | — | **Report the imported kind at an import use site** — symbol_info resolves an import for type/declaredAt but kind stays the quick-info 'alias'; report the imported declaration's kind. [type: defect] [source: s1-final-fix-wave-20260923] | S | items/symbol-info-alias-kind.md |
 | `noowner-broken-at-build` | Low | — | **Name broken projects in NoOwner** — a file of a sibling broken at build has no owner; the NoOwner error lists only healthy projects, hiding the real cause. Name the broken tsconfig(s). [type: defect] [source: s1-final-fix-wave-20260923] | S | items/noowner-broken-at-build.md |
 | `worker-debug-kinds` | Low | — | **Gate the boom/crash debug kinds** — the production worker serves test-only kinds that throw or process.exit; serve them only under a test gate. [type: security] [source: s1-final-review-20260923] | S | items/worker-debug-kinds.md |
+| `rebuild-drops-lastgood-node` | Low | — | **Keep a broken sibling's last-good node across a repair rebuild** — repairing one broken config rebuilds the whole graph and drops another currently-broken project's last-good host. [type: bug] [source: s1-fix-wave-review-20260923] | M | items/rebuild-drops-lastgood-node.md |
+| `broken-intermediate-descendants-unnamed` | Low | — | **Name projects hidden below a broken intermediate tsconfig** — descendants of a config broken at build are dropped with no entry in failed. [type: bug] [source: s1-fix-wave-review-20260923] | S | items/broken-intermediate-descendants-unnamed.md |
+| `repair-cycle-fails-fanouts` | Low | — | **Report a repair-introduced reference cycle in failed instead of failing every fan-out** — TsconfigCycle after a rebuild is rethrown on every refresh. [type: bug] [source: s1-fix-wave-review-20260923] | S | items/repair-cycle-fails-fanouts.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer
