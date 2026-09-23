@@ -154,7 +154,8 @@ export class Runtime {
     const { workspaceId, ...rest } = args;
     const entry = this.registry.resolve(workspaceId, { mutating: false });
     this.#requireRunning(entry);
-    const result = await this.supervisor.request<Record<string, unknown>>(entry.id, { kind, ...rest });
+    // `kind` LAST: no argument (e.g. one named `kind`) can replace the request kind
+    const result = await this.supervisor.request<Record<string, unknown>>(entry.id, { ...rest, kind });
     return this.#flagExternal(result, rest.file, entry.rootDir) as T;
   }
 
@@ -175,11 +176,11 @@ export class Runtime {
     const files = Array.isArray(rest.files) ? (rest.files as unknown[]).map((f) => abs(String(f))) : undefined;
     const project = typeof rest.project === 'string' ? abs(rest.project) : undefined;
     const result = await this.supervisor.request<T>(entry.id, {
-      kind,
       ...rest,
       ...(file !== undefined ? { file } : {}),
       ...(files !== undefined ? { files } : {}),
       ...(project !== undefined ? { project } : {}),
+      kind, // LAST: no argument (e.g. one named `kind`) can replace the request kind
     });
     return { result, rootDir: entry.rootDir, ...(file !== undefined ? { file } : {}) };
   }
@@ -226,7 +227,7 @@ export class Runtime {
     this.#requireRunning(entry);
     // `file` may be workspace-relative (agent input); the worker only ever sees absolute paths.
     const file = normalizePath(isAbsolute(rest.file) ? rest.file : resolve(entry.rootDir, rest.file));
-    const preview = await this.supervisor.request<EditPreview>(entry.id, { kind: 'renamePreview', ...rest, file });
+    const preview = await this.supervisor.request<EditPreview>(entry.id, { ...rest, file, kind: 'renamePreview' });
     // An editId that apply can never honour is worse than an error now: check BEFORE staging anything.
     const outside = preview.affectedFiles.filter((f) => {
       try {

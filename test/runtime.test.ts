@@ -185,6 +185,15 @@ describe('Runtime routing rules', () => {
     expect(r.symbols.length).toBeGreaterThan(0);
   });
 
+  it('a tool argument named `kind` can never replace the request kind', async () => {
+    await rt.load(tsconfig);
+    // `boom` is a debug kind that throws: were the argument to win, these would reject
+    const q = await rt.query<{ symbols: unknown[] }>('documentSymbols', { file: idx(), kind: 'boom' });
+    expect(q.result.symbols.length).toBeGreaterThan(0);
+    const r = await rt.read<{ symbols: unknown[] }>('documentSymbols', { file: idx(), kind: 'boom' });
+    expect(r.symbols.length).toBeGreaterThan(0);
+  });
+
   it('reads with no workspace loaded say so', async () => {
     await expect(rt.read('documentSymbols', { file: idx() })).rejects.toThrowError(/workspace_load/);
   });
