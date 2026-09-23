@@ -17,10 +17,13 @@
 - `diagnosticsDelta` now reports the duplicated diagnostics that actually appeared or disappeared — each with its own `start` — instead of repeating the first occurrence's sample N times.
 - `capList` now returns a copy on both paths (the untruncated path used to hand back the caller's own array) and reports the effective `cap` plus the `omitted` count; `find_references` surfaces both fields.
 - Fixed: reverting an older apply is now refused when a later apply re-wrote the same file back to that apply's pre-edit content — previously the revert silently dropped the undo record, reported success, and left the supposedly-undone edit in the tree with no way to reach it.
+- Fixed: UTF-16-encoded source files are now refused at read time with an explicit `UnsupportedEncodingError` instead of a false "changed since preview" drift refusal; the one-text-source invariant is documented as UTF-8-only (reads still work on such files, edits refuse).
+- Fixed: `workspace_close`'s description no longer claims it discards undo history — applied edits' undo state survives a close and is restored by loading the same tsconfig again; only un-applied staged previews are dropped. The `readOnlyHint: true` annotation is correct and unchanged, and `ToolDescriptor` now documents what `readOnly` means.
 
 ### Changed
 
 - **BREAKING:** `find_references`/`rename_preview` now search every sibling project whose program can see the queried file, not just its owner; `find_references` reports `projects` (was `project`).
+- **BREAKING:** **BREAKING:** `document_symbols` results are now capped (optional `cap`, default 500) and report the true total; import and re-export bindings (navigation-tree `alias` items) are omitted from `symbols` and counted in `importsOmitted`.
 
 ### Maintenance
 
