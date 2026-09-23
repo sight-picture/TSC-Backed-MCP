@@ -20,9 +20,14 @@ export type ApplyDeps = {
   configPath?: string;
 };
 
-/** Persists the store's undo stack + sequence counter after a successful commit/revert; a no-op without `configPath`. */
-function persistUndoState(deps: ApplyDeps): void {
-  if (deps.configPath !== undefined) saveUndoState(deps.configPath, deps.store.snapshotUndo(), deps.store.seq);
+/**
+ * Persists the store's undo stack + sequence counter after a successful commit/revert; a no-op
+ * without `configPath`. Returns the persist warnings (`[]` when it succeeded or was a no-op) so a
+ * failed persist reaches the caller's `ApplyResult.warnings` instead of being swallowed.
+ */
+function persistUndoState(deps: ApplyDeps): string[] {
+  if (deps.configPath === undefined) return [];
+  return saveUndoState(deps.configPath, deps.store.snapshotUndo(), deps.store.seq);
 }
 
 export type DiagnosticsDelta = { added: Diagnostic[]; removed: Diagnostic[] };
@@ -84,15 +89,19 @@ export async function commitEdit(deps: ApplyDeps, editId: string): Promise<Apply
   refuseIfReadOnly(deps, `edit ${editId}`);
   try {
     const { diagnosticsBefore, evicted, ...r } = deps.store.commit(editId, deps.io);
-    persistUndoState(deps);
+    const persistWarnings = persistUndoState(deps);
     const evictionWarning = evicted > 0 ? [`evicted ${evicted} undo record(s) to stay within the undo cap`] : [];
     const invalidateWarnings = await invalidate(deps, r.files); // the worker must see the new text BEFORE it is asked about it
     // A worker that could not be told about the write may serve pre-edit text: no delta beats a wrong one.
     if (invalidateWarnings.length > 0) {
-      return { ...r, warnings: [...evictionWarning, ...invalidateWarnings], diagnosticsDelta: null };
+      return { ...r, warnings: [...persistWarnings, ...evictionWarning, ...invalidateWarnings], diagnosticsDelta: null };
     }
     const { delta, warnings: deltaWarnings } = await deltaAgainst(deps, r.files, diagnosticsBefore);
-    return { ...r, warnings: [...evictionWarning, ...invalidateWarnings, ...deltaWarnings], diagnosticsDelta: delta };
+    return {
+      ...r,
+      warnings: [...persistWarnings, ...evictionWarning, ...invalidateWarnings, ...deltaWarnings],
+      diagnosticsDelta: delta,
+    };
   } catch (e) {
     // A partial write touched files (then restored them): the worker must not keep pre-restore versions.
     if (e instanceof PartialWriteError) await invalidate(deps, [...e.wrote, e.failedAt]);
@@ -119,8 +128,8 @@ export async function revertEditBySequence(deps: ApplyDeps, sequence: number): P
 async function revertWith(deps: ApplyDeps, files: string[], run: () => number): Promise<ApplyResult> {
   try {
     const sequence = run();
-    persistUndoState(deps);
-    return { sequence, files, warnings: await invalidate(deps, files) };
+    const persistWarnings = persistUndoState(deps);
+    return { sequence, files, warnings: [...persistWarnings, ...(await invalidate(deps, files))] };
   } catch (e) {
     // A failed revert may have written (and partially rolled forward) some of these files.
     if (e instanceof RevertFailedError) await invalidate(deps, files);

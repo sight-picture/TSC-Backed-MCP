@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadUndoState, saveUndoState } from '../src/host/undo-store.js';
+import { commitEdit, revertLastEdit, type ApplyDeps } from '../src/host/apply.js';
 import { EditStore, type EditIo } from '../src/host/edit-store.js';
 import type { EditPreview, UndoRecord } from '../src/core/types.js';
 import { hashContent } from '../src/core/hash.js';
@@ -123,4 +124,73 @@ describe('undo-store', () => {
       expect(second).not.toBe(first);
     },
   );
+
+  describe('persist failures are flagged, not swallowed', () => {
+    /** Makes the configured state dir un-creatable: its parent is a FILE, so `mkdirSync` throws. */
+    function wedgeStateDir(): void {
+      const blocker = join(tmpParent, 'blocker');
+      writeFileSync(blocker, 'not a directory', 'utf8');
+      process.env.TS_MCP_STATE_DIR = join(blocker, 'state');
+    }
+
+    it('saveUndoState returns [] when the write succeeds', () => {
+      expect(saveUndoState('/proj/tsconfig.json', [], 0)).toEqual([]);
+    });
+
+    it('saveUndoState returns a warning (and still does not throw) when the state dir is unwritable', () => {
+      wedgeStateDir();
+      const warnings = saveUndoState('/proj/tsconfig.json', [], 0);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toMatch(/^could not persist undo state: /);
+    });
+
+    function applyDeps(files: Record<string, string>, configPath?: string): ApplyDeps {
+      const io = memIo(files);
+      return {
+        workspaceId: 'ws_1',
+        // Satisfies both request shapes apply.ts issues: `invalidate` ignores the reply, and
+        // `deltaAgainst` wants `{ diagnostics, unchecked? }` — an empty, warning-free delta.
+        supervisor: { request: async () => ({ diagnostics: [], unchecked: [] }) as never },
+        store: new EditStore('ws_1'),
+        io: { ...io, isReadOnly: () => false },
+        configPath,
+      };
+    }
+
+    it('commitEdit surfaces the persist failure on ApplyResult.warnings', async () => {
+      wedgeStateDir();
+      const files = { 'a.ts': 'abc' };
+      const deps = applyDeps(files, '/proj/tsconfig.json');
+      deps.store.stage(preview(files));
+      const result = await commitEdit(deps, 'e1');
+      expect(result.warnings).toContainEqual(expect.stringMatching(/^could not persist undo state: /));
+    });
+
+    it('revert surfaces the persist failure on ApplyResult.warnings', async () => {
+      const files = { 'a.ts': 'abc' };
+      const deps = applyDeps(files, '/proj/tsconfig.json');
+      deps.store.stage(preview(files));
+      await commitEdit(deps, 'e1');
+      wedgeStateDir(); // only the revert's persist fails
+      const result = await revertLastEdit(deps);
+      expect(result.warnings).toContainEqual(expect.stringMatching(/^could not persist undo state: /));
+    });
+
+    it('commit/revert warnings stay empty when persistence succeeds', async () => {
+      const files = { 'a.ts': 'abc' };
+      const deps = applyDeps(files, '/proj/tsconfig.json');
+      deps.store.stage(preview(files));
+      expect((await commitEdit(deps, 'e1')).warnings).toEqual([]);
+      expect((await revertLastEdit(deps)).warnings).toEqual([]);
+    });
+
+    it('commit/revert warnings stay empty when configPath is unset (persistence is a no-op)', async () => {
+      wedgeStateDir(); // irrelevant: without configPath nothing is persisted
+      const files = { 'a.ts': 'abc' };
+      const deps = applyDeps(files);
+      deps.store.stage(preview(files));
+      expect((await commitEdit(deps, 'e1')).warnings).toEqual([]);
+      expect((await revertLastEdit(deps)).warnings).toEqual([]);
+    });
+  });
 });
