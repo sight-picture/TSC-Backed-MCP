@@ -69,3 +69,42 @@ export function symbolsResult(raw: RawSymbols, rootDir: string, queriedFile?: st
     ...(queriedFile !== undefined && relativizer(rootDir)(queriedFile).external ? { queriedFileExternal: true as const } : {}),
   };
 }
+
+export type RawSymbolInfo = {
+  at: At;
+  occurrences?: number;
+  name: string;
+  kind: string;
+  type: string;
+  signatures: string[];
+  doc: string;
+  declaredAt?: RawHit;
+  project: string;
+};
+
+export function symbolInfoResult(raw: RawSymbolInfo, rootDir: string, queriedFile?: string) {
+  const rel = relativizer(rootDir);
+  const declared = raw.declaredAt
+    ? (() => {
+        const r = rel(raw.declaredAt.file);
+        return {
+          file: r.path,
+          line: raw.declaredAt.line,
+          text: raw.declaredAt.text,
+          ...(raw.declaredAt.occ !== undefined && raw.declaredAt.occ > 1 ? { occ: raw.declaredAt.occ } : {}),
+          ...(r.external ? { external: true as const } : {}),
+        };
+      })()
+    : undefined;
+  return {
+    name: raw.name,
+    kind: raw.kind,
+    type: raw.type,
+    ...(raw.signatures.length > 0 ? { signatures: raw.signatures } : {}),
+    ...(raw.doc ? { doc: raw.doc } : {}),
+    ...(declared ? { declaredAt: declared } : {}),
+    at: raw.at,
+    ...(raw.occurrences ? { occurrences: raw.occurrences } : {}),
+    ...(queriedFile !== undefined && rel(queriedFile).external ? { queriedFileExternal: true as const } : {}),
+  };
+}

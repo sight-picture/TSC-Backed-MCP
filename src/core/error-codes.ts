@@ -19,6 +19,7 @@ export type WorkerErrorCode =
   | 'InvalidTsconfig'
   | 'SymbolNotOnLine'
   | 'LineOutOfRange'
+  | 'NoSymbol'
   | 'TsInternal'
   | 'Unknown';
 
@@ -37,6 +38,7 @@ const CODE_BY_ERROR_NAME: Readonly<Record<string, WorkerErrorCode>> = {
   InvalidTsconfigError: 'InvalidTsconfig', // core/request-errors.ts
   SymbolNotOnLineError: 'SymbolNotOnLine', // core/request-errors.ts
   LineOutOfRangeError: 'LineOutOfRange', // core/request-errors.ts
+  NoSymbolError: 'NoSymbol', // core/request-errors.ts
 };
 
 // TypeScript exports no class for its own internal assertions — `Debug.fail` throws a plain

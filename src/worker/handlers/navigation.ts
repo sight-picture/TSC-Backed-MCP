@@ -71,6 +71,11 @@ export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string,
     (state, req) => ownerQuery(state, req, (owner, file, position) => owner.getLanguageService().getDefinitionAtPosition(file, position) ?? []),
   ],
   [
+    'gotoTypeDefinition',
+    (state, req) =>
+      ownerQuery(state, req, (owner, file, position) => owner.getLanguageService().getTypeDefinitionAtPosition(file, position) ?? []),
+  ],
+  [
     'findImplementations',
     (state, req) =>
       usageQuery(state, req, (p, file, position) => p.getLanguageService().getImplementationAtPosition(file, position) ?? [], {

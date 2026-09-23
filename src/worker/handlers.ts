@@ -12,12 +12,13 @@ import {
 } from './context.js';
 import { EDITS_HANDLERS } from './handlers/edits.js';
 import { NAVIGATION_HANDLERS } from './handlers/navigation.js';
+import { SYMBOLS_HANDLERS } from './handlers/symbols.js';
 
 export { initState };
 export type { WorkerRequest, WorkerState };
 
 const REGISTRY = new Map<string, Handler>();
-for (const group of [NAVIGATION_HANDLERS, EDITS_HANDLERS]) {
+for (const group of [NAVIGATION_HANDLERS, SYMBOLS_HANDLERS, EDITS_HANDLERS]) {
   for (const [kind, handler] of group) {
     if (REGISTRY.has(kind)) throw new Error(`duplicate worker handler registered for kind ${kind}`);
     REGISTRY.set(kind, handler);

@@ -3,6 +3,8 @@ import { documentSymbolsTool } from './document-symbols.js';
 import { findReferencesTool } from './find-references.js';
 import { gotoDefinitionTool } from './goto-definition.js';
 import { findImplementationsTool } from './find-implementations.js';
+import { gotoTypeDefinitionTool } from './goto-type-definition.js';
+import { symbolInfoTool } from './symbol-info.js';
 import { applyWithVerifyTool, renameApplyTool, renamePreviewTool } from './rename.js';
 import { revertApplyBySequenceTool, revertLastApplyTool } from './revert.js';
 import { serverInfoTool } from './server-info.js';
@@ -19,6 +21,8 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   findReferencesTool,
   gotoDefinitionTool,
   findImplementationsTool,
+  gotoTypeDefinitionTool,
+  symbolInfoTool,
   renamePreviewTool,
   renameApplyTool,
   applyWithVerifyTool,

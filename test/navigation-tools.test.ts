@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { basename, resolve } from 'node:path';
-import { Supervisor } from '../src/host/supervisor.js';
+import { Supervisor, WorkerRemoteError } from '../src/host/supervisor.js';
 import { at } from './helpers/at.js';
 
 const oop = resolve('test/fixtures/oop/tsconfig.json');
 const shapes = resolve('test/fixtures/oop/src/shapes.ts');
+const use = resolve('test/fixtures/oop/src/use.ts');
 
 let sup: Supervisor;
 afterEach(() => sup?.killAll());
@@ -47,5 +48,58 @@ describe('findImplementations', () => {
     const r = await ask('findImplementations', at(shapes, 'return'));
     expect(r.total).toBe(0);
     expect(r.items).toEqual([]);
+  });
+});
+
+type Info = {
+  at: { line: number; character: number };
+  name: string;
+  kind: string;
+  type: string;
+  signatures: string[];
+  doc: string;
+  declaredAt?: { file: string; line: number; text: string };
+};
+const info = async (extra: Record<string, unknown>) => (await ask('symbolInfo', extra)) as unknown as Info;
+
+describe('gotoTypeDefinition', () => {
+  it('goes from a value to the declaration of its TYPE (a parameter `b: Base` → class Base)', async () => {
+    const r = await ask('gotoTypeDefinition', at(use, 'b: Base'));
+    expect(where(r)).toEqual([`shapes.ts:${at(shapes, 'Base').line}`]);
+  });
+
+  it('a keyword has no type definition: an empty answer', async () => {
+    const r = await ask('gotoTypeDefinition', at(shapes, 'return'));
+    expect(r.total).toBe(0);
+  });
+});
+
+describe('symbolInfo', () => {
+  it('a method: kind, type, call signatures, and where it is declared', async () => {
+    const r = await info(at(use, 'greet'));
+    expect(r).toMatchObject({ name: 'greet', kind: 'method', type: '() => string', signatures: ['(): string'], doc: '' });
+    expect(r.declaredAt).toMatchObject({ text: 'greet', line: at(shapes, 'greet').line });
+    expect(r.declaredAt!.file.replace(/\\/g, '/')).toMatch(/oop\/src\/shapes\.ts$/);
+  });
+
+  it('a class: its construct signatures stand in for call signatures', async () => {
+    const r = await info(at(shapes, 'Base')); // the class declaration itself (in use.ts every `Base` is an import alias)
+    expect(r).toMatchObject({ name: 'Base', kind: 'class', type: 'typeof Base', signatures: ['(): Base'] });
+  });
+
+  it('a plain value has a type and no signatures', async () => {
+    const r = await info(at(use, 'n: string'));
+    expect(r).toMatchObject({ name: 'n', kind: 'const', type: 'string', signatures: [] });
+  });
+
+  it('echoes where the position landed', async () => {
+    const r = await info(at(use, 'greet'));
+    expect(r.at.line).toBe(at(use, 'greet').line);
+  });
+
+  it('a keyword is a NoSymbol error with a hint, not an empty object', async () => {
+    const err = (await ask('symbolInfo', at(shapes, 'export')).catch((e: unknown) => e)) as unknown as WorkerRemoteError;
+    expect(err.code).toBe('NoSymbol');
+    expect(err.message).toMatch(/no symbol/i);
   });
 });

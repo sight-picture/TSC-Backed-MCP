@@ -65,3 +65,11 @@ export class LineOutOfRangeError extends Error {
     this.name = 'LineOutOfRangeError';
   }
 }
+
+/** The compiler has nothing to say about the position (a keyword, punctuation, whitespace). */
+export class NoSymbolError extends Error {
+  constructor(file: string, line: number, text: string) {
+    super(`no symbol at ${file}:${line} "${text}": it is a keyword or has no declaration; address an identifier`);
+    this.name = 'NoSymbolError';
+  }
+}
