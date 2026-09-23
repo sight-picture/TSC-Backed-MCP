@@ -24,7 +24,6 @@ Restated from `~/.claude/CLAUDE.md` (canonical source). These eight directive **
 ## Canonical Rule Sources
 
 - Design (binding authority): `ai_docs/design/2026-09-21-tsc-mcp-design.md`
-- Plan + binding amendments A1–A9: `ai_docs/plans/2026-09-21-tsc-mcp-spine.md` (amendments override its snippets)
 - Workflow and collaboration: `ai_docs/workflow.md`
 - Build/run/test commands: `ai_docs/runtime.md`
 - Open work / backlog rules: `ai_docs/backlog.md` (see **Agent contract** in that file)
@@ -37,12 +36,11 @@ Restated from `~/.claude/CLAUDE.md` (canonical source). These eight directive **
 At the start of every new session, read these before doing work:
 
 1. `ai_docs/design/2026-09-21-tsc-mcp-design.md`
-2. The **Amendments** table at the top of `ai_docs/plans/2026-09-21-tsc-mcp-spine.md`
-3. `ai_docs/backlog.md`
+2. `ai_docs/backlog.md`
 
 ## Conflict Precedence
 
-- Spec (design doc) over plan; plan Amendments over the plan's original snippets; code on the branch over both when it postdates them.
+- Spec (design doc) governs intent; code on the branch governs behavior wherever it postdates the spec.
 - For build/run details, follow **Commands** and **Validation runtime** below.
 
 ## Default Behavior (When Ambiguous or Incomplete)

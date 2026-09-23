@@ -13,7 +13,6 @@ Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` â
 | Session workflow, PR process, backlog closure | `workflow.md` |
 | Open work / deferred items | `backlog.md` |
 | Design authority / binding spec | `design/2026-09-21-tsc-mcp-design.md` |
-| Implementation plan + binding amendments | `plans/2026-09-21-tsc-mcp-spine.md` |
 
 ## Top-level anchors
 
@@ -29,7 +28,6 @@ Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` â
 | Document | Purpose |
 |----------|---------|
 | [design/2026-09-21-tsc-mcp-design.md](design/2026-09-21-tsc-mcp-design.md) | Binding design authority (`AGENTS.md` Â§Canonical Rule Sources) |
-| [plans/2026-09-21-tsc-mcp-spine.md](plans/2026-09-21-tsc-mcp-spine.md) | Spine implementation plan, Tasks 1â€“20; **Amendments** table overrides task snippets |
 
 ## Reusable prompts
 
