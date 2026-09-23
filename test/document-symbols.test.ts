@@ -63,6 +63,48 @@ describe('document_symbols', () => {
     expect(owned.symbols.map((s) => s.name)).toContain('out');
   });
 
+  it('omits import bindings from symbols and counts them in importsOmitted', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', resolve('test/fixtures/imports/tsconfig.json'));
+    // main.ts is `import { helper } from '../lib/util';` + `export const out = helper();`:
+    // one alias binding, one real declaration.
+    const r = (await sup.request('ws_1', {
+      kind: 'documentSymbols',
+      file: resolve('test/fixtures/imports/src/main.ts'),
+    })) as { symbols: { name: string; kind: string }[]; importsOmitted: number; total: number };
+    expect(r.symbols.map((s) => s.name)).toEqual(['out']);
+    expect(r.symbols.some((s) => s.kind === 'alias')).toBe(false);
+    expect(r.importsOmitted).toBe(1);
+    // `total` is the POST-filter count, so total + importsOmitted is the file's full item count.
+    expect(r.total).toBe(1);
+  });
+
+  it('caps AFTER the import filter: total is the true declaration count', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    const file = resolve('test/fixtures/flat/src/index.ts'); // greet + greeting, no imports
+    const all = (await sup.request('ws_1', { kind: 'documentSymbols', file })) as {
+      symbols: unknown[];
+      total: number;
+      truncated: boolean;
+      omitted: number;
+      importsOmitted: number;
+    };
+    expect(all).toMatchObject({ total: 2, truncated: false, omitted: 0, importsOmitted: 0 });
+    expect(all.symbols).toHaveLength(2);
+
+    const capped = (await sup.request('ws_1', { kind: 'documentSymbols', file, cap: 1 })) as {
+      symbols: unknown[];
+      total: number;
+      cap: number;
+      truncated: boolean;
+      omitted: number;
+      importsOmitted: number;
+    };
+    expect(capped).toMatchObject({ total: 2, cap: 1, truncated: true, omitted: 1, importsOmitted: 0 });
+    expect(capped.symbols).toHaveLength(1);
+  });
+
   it('routes each file in a solution-style workspace to its own project', async () => {
     sup = new Supervisor();
     await sup.spawn('ws_1', resolve('test/fixtures/solution/tsconfig.json'));
