@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Runtime, WorkspaceLoadError } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
@@ -18,11 +19,15 @@ beforeEach(() => {
   tsconfig = join(root, 'tsconfig.json');
   rt = new Runtime(createApplyIo);
   delete process.env.TS_MCP_READONLY;
+  // Read lazily on every save/load (host/undo-store.ts:13), so a leaked value would silently
+  // redirect every later test in this file.
+  delete process.env.TS_MCP_STATE_DIR;
 });
 afterEach(() => {
   rt.dispose();
   rmSync(root, { recursive: true, force: true });
   delete process.env.TS_MCP_READONLY;
+  delete process.env.TS_MCP_STATE_DIR;
 });
 
 describe('Runtime workspace lifecycle', () => {
@@ -198,5 +203,37 @@ describe('Runtime apply lifecycle', () => {
     await expect(rt.revertLast({ workspaceId })).rejects.toThrowError(/TS_MCP_READONLY/);
     const again = await rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'x1' });
     expect(again.editId).not.toBe(p.editId);
+  });
+
+  it('undo state persisted by one Runtime is restored by the next, so sequences are not reissued', async () => {
+    const stateDir = mkdtempSync(join(tmpdir(), 'tsc-mcp-undo-rt-'));
+    process.env.TS_MCP_STATE_DIR = stateDir;
+    // Stands in for the server restart: a second Runtime has its own registry (ws_N restarts at 1)
+    // and its own EditStore, so the only thing it can carry over is what reached disk.
+    const restarted = new Runtime(createApplyIo);
+    try {
+      const { workspaceId } = await rt.load(tsconfig);
+      const p = await rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'salute' });
+      expect((await rt.renameApply({ workspaceId, editId: p.editId })).sequence).toBe(1);
+      expect((await rt.revertLast({ workspaceId })).sequence).toBe(1);
+      rt.dispose();
+
+      // The revert spliced record #1 out of the undo stack without lowering the counter
+      // (edit-store.ts:104-116), so the persisted state is `{ records: [], seq: 1 }`. A cold
+      // EditStore — or one that dropped `initialSeq` and re-derived from the empty record set —
+      // reissues 1; only an honoured `initialSeq` yields 2.
+      const after = await restarted.load(tsconfig);
+      const p2 = await restarted.renamePreview({
+        workspaceId: after.workspaceId,
+        file: idx(),
+        position: pos('greet'),
+        newName: 'salute',
+      });
+      const reapplied = await restarted.renameApply({ workspaceId: after.workspaceId, editId: p2.editId });
+      expect(reapplied.sequence).toBe(2);
+    } finally {
+      restarted.dispose();
+      rmSync(stateDir, { recursive: true, force: true });
+    }
   });
 });
