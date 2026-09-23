@@ -19,6 +19,7 @@
 - Fixed: reverting an older apply is now refused when a later apply re-wrote the same file back to that apply's pre-edit content — previously the revert silently dropped the undo record, reported success, and left the supposedly-undone edit in the tree with no way to reach it.
 - Fixed: UTF-16-encoded source files are now refused at read time with an explicit `UnsupportedEncodingError` instead of a false "changed since preview" drift refusal; the one-text-source invariant is documented as UTF-8-only (reads still work on such files, edits refuse).
 - Fixed: `workspace_close`'s description no longer claims it discards undo history — applied edits' undo state survives a close and is restored by loading the same tsconfig again; only un-applied staged previews are dropped. The `readOnlyHint: true` annotation is correct and unchanged, and `ToolDescriptor` now documents what `readOnly` means.
+- Fixed: position validation now takes its bounds from the compiler's source snapshot instead of re-reading the file from disk on every request, and an unreadable file reports a cannot-read error instead of the misleading range 0 to 0.
 
 ### Changed
 

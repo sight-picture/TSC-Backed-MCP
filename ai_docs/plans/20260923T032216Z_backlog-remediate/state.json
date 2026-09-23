@@ -1,12 +1,12 @@
 {
   "schemaVersion": 4,
   "generatedAt": "2026-09-23T03:22:23.457Z",
-  "backlogSnapshot": "2026-09-22T13:47:55Z",
+  "backlogSnapshot": "2026-09-23T13:20:38Z",
   "addendaLoaded": true,
   "phase": "complete",
   "cycleCount": 0,
   "maxCycles": 2,
-  "completed": false,
+  "completed": true,
   "reviewStatus": "passed-with-warnings",
   "readyForExecute": true,
   "initiatives": [
@@ -697,7 +697,7 @@
     {
       "id": "position-check-cost",
       "order": 14,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "position-check-cost"
       ],
@@ -723,14 +723,24 @@
         "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
-      "branch": null,
-      "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "branch": "remediation/position-check-cost",
+      "worktreePath": ".worktrees/position-check-cost",
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/34",
+      "mergedAt": "2026-09-23T13:20:22Z",
       "notes": null,
       "fileSetHash": "b4449c2dc3c86c822561709cb68abac29addd1b0d87b0893eb0bf91529701789",
       "stanzaHash": "c495b6fb1f79128970cfc4a4a80469c6ffc065f4177a8e7a415f861d2742d58f",
-      "reviewedStanzaHash": "c495b6fb1f79128970cfc4a4a80469c6ffc065f4177a8e7a415f861d2742d58f"
+      "reviewedStanzaHash": "c495b6fb1f79128970cfc4a4a80469c6ffc065f4177a8e7a415f861d2742d58f",
+      "integrationGate": {
+        "pr": 34,
+        "base": "main",
+        "mainOid": "db5f284833579a97c845e4f7759415181f7fc35b",
+        "headOid": "0037fd174b47fd0abe8583ea282135ec3fabbd76",
+        "gatedTree": "0004f342f3cb045f891d832af06089638e43dffd",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/d2249410-3a0d-4437-9513-615bf4bdcf05/scratchpad/20260923T032216Z_backlog-remediate/gate-logs/gate-position-check-cost-pr34-20260923T131949680Z-50364.log",
+        "gatedAt": "2026-09-23T13:20:18.454Z"
+      }
     },
     {
       "id": "server-info-indirection",
@@ -903,5 +913,6 @@
   "planHash": "542194c64c58d36cc3c4ccccc8be162239476f1f7365678ce4c8968f470c775a",
   "backlogSnapshotHash": "8d77bd298d401c12b7450567b557bb8b5f0f3d1ada8a1728d76378df02831f5a",
   "reviewedPlanHash": "542194c64c58d36cc3c4ccccc8be162239476f1f7365678ce4c8968f470c775a",
-  "reviewedBacklogSnapshotHash": "8d77bd298d401c12b7450567b557bb8b5f0f3d1ada8a1728d76378df02831f5a"
+  "reviewedBacklogSnapshotHash": "8d77bd298d401c12b7450567b557bb8b5f0f3d1ada8a1728d76378df02831f5a",
+  "completedAt": "2026-09-23T13:20:39.197Z"
 }
