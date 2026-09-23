@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-23T05:08:22Z
+**updated_at:** 2026-09-23T13:08:37Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -63,9 +63,6 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `utf16-source-text` | Low | — | **Decide UTF-16 source support** — FileWriter.read decodes as UTF-8 while ts.sys.readFile decodes UTF-16; such files fail closed as drift, and source-text.ts claims parity. [type: defect] [source: whole-branch-review-20260921] | M | items/utf16-source-text.md |
-| `workspace-close-annotation` | Low | — | **Decide workspace_close's annotation** — it is advertised readOnlyHint true while killing a worker and discarding staged edits and undo history; making it a writer would hide it in read-only mode. [type: defect] [source: inline-phase-review-20260921] | S | items/workspace-close-annotation.md |
-| `document-symbols-shape` | Low | — | **Cap document_symbols and drop import bindings** — the result is uncapped and includes import specifiers as top-level symbols. [type: enhancement] [source: inline-phase-review-20260921] | S | items/document-symbols-shape.md |
 | `position-check-cost` | Low | — | **Stop re-reading the file for every position check** — checkedPosition reads the whole file from disk per read call and reports an unreadable file as range [0, 0]. [type: defect] [source: inline-phase-review-20260921] | S | items/position-check-cost.md |
 | `package-engines` | Low | — | **Declare supported Node in package.json** — README says developed on Node 24 but nothing declares or enforces it. [type: docs] [source: inline-phase-review-20260921] | S | items/package-engines.md |
 | `broken-tsconfig-policy` | Low | — | **Attribute and unify broken-tsconfig behaviour** — a config that stops parsing mid-session makes find_references/rename_preview throw a bare compiler message while other reads answer from the stale set. [type: defect] [source: inline-fix-rereview-20260921] | M | items/broken-tsconfig-policy.md |
