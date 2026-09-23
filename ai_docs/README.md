@@ -13,6 +13,7 @@ Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` â
 | Session workflow, PR process, backlog closure | `workflow.md` |
 | Open work / deferred items | `backlog.md` |
 | Design authority / binding spec | `design/2026-09-21-tsc-mcp-design.md` |
+| Tool input/output conventions, tool contracts, catalog roadmap | `design/2026-09-23-s1-read-surface-design.md` |
 
 ## Top-level anchors
 
@@ -28,6 +29,8 @@ Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` â
 | Document | Purpose |
 |----------|---------|
 | [design/2026-09-21-tsc-mcp-design.md](design/2026-09-21-tsc-mcp-design.md) | Binding design authority (`AGENTS.md` Â§Canonical Rule Sources) |
+| [design/2026-09-23-s1-read-surface-design.md](design/2026-09-23-s1-read-surface-design.md) | Catalog slice S1: agent-facing read surface conventions, tool contracts, and the S1â€“S5 roadmap |
+| [plans/2026-09-23-s1-read-surface.md](plans/2026-09-23-s1-read-surface.md) | S1 implementation plan (tasks 1â€“23) |
 
 ## Reusable prompts
 

@@ -2,7 +2,7 @@
 
 Bootstrap pointers for AI agents working on this project.
 
-TypeScript semantic-analysis and refactoring MCP server. Every workspace is analysed with **its own** `typescript` (never a bundled copy), in one forked worker process per workspace. Spine only: 13 tools (below); the wider catalog is a later plan.
+TypeScript semantic-analysis and refactoring MCP server. Every workspace is analysed with **its own** `typescript` (never a bundled copy), in one forked worker process per workspace. 24 tools (below): the 13-tool spine plus the S1 read surface. Slices S2–S5 of the wider catalog are roadmapped in `ai_docs/design/2026-09-23-s1-read-surface-design.md`.
 
 ## File Purpose (Critical)
 
@@ -24,6 +24,7 @@ Restated from `~/.claude/CLAUDE.md` (canonical source). These eight directive **
 ## Canonical Rule Sources
 
 - Design (binding authority): `ai_docs/design/2026-09-21-tsc-mcp-design.md`
+- Agent-facing tool conventions (S1): `ai_docs/design/2026-09-23-s1-read-surface-design.md`
 - Workflow and collaboration: `ai_docs/workflow.md`
 - Build/run/test commands: `ai_docs/runtime.md`
 - Open work / backlog rules: `ai_docs/backlog.md` (see **Agent contract** in that file)
@@ -79,14 +80,14 @@ Measured cost and wiring of every validation gate. Read a gate's row before runn
 | Layer | Path | Rule |
 |---|---|---|
 | Host process | `src/host/` | MCP server, `Runtime` (workspace table + one `EditStore`/write-io per workspace), `Supervisor` (forks workers), `apply.ts` (commit/revert lifecycle + worker invalidation), `file-writer.ts` |
-| Worker process | `src/worker/` | One per workspace, `child_process.fork` (NOT `worker_threads`: a shared heap would let one OOM kill the host). Loads the workspace's own `typescript` |
+| Worker process | `src/worker/` | One per workspace, `child_process.fork` (NOT `worker_threads`: a shared heap would let one OOM kill the host). Loads the workspace's own `typescript`. `context.ts` = shared plumbing; `handlers/{navigation,symbols,hierarchy,diagnostics,structure,edits}.ts` = one registry group per concern (`handlers/queries.ts` = the fan-out/owner query bodies); `handlers.ts` = lifecycle kinds + dispatch |
 | Compiler adapter | `src/compiler/` | `resolve-typescript.ts` (range `>=5.6.0 <7.0.0`, probes a constructed LanguageService), `project.ts` (lazy LanguageService per project), `edits.ts` (rename → `EditPreview`) |
 | Pure core | `src/core/` | No compiler import: paths/containment, splice, hashing, caps, diagnostics delta, tsconfig graph, ownership, registry, types |
 | Tools | `src/tools/` | One descriptor per tool (`name` + `readOnly` adjacent and literal — the structural guard scans for them); `catalog.ts` lists them; `apply-io.ts` is the only importer of `FileWriter` outside `file-writer.ts` itself |
 
 ## Tool surface
 
-`server_info` · `workspace_load` (ABSOLUTE tsconfig path) · `workspace_list` · `workspace_status` · `workspace_close` · `document_symbols` · `find_references` · `goto_definition` · `rename_preview` · **writers:** `rename_apply` · `apply_with_verify` · `revert_last_apply` · `revert_apply_by_sequence`.
+**Workspace:** `server_info` · `workspace_load` (ABSOLUTE tsconfig path) · `workspace_list` · `workspace_status` (worker health + projects) · `workspace_close`. **Read:** `document_symbols` · `find_references` (`only`: writes | type-positions) · `find_implementations` · `goto_definition` · `goto_type_definition` · `type_hierarchy` · `callers_callees` · `symbol_search` · `symbol_info` · `enclosing_symbol` · `project_diagnostics` · `workspace_diagnostics` · `diagnostic_details` · `get_syntax_tree` · `rename_preview`. **Writers:** `rename_apply` · `apply_with_verify` · `revert_last_apply` · `revert_apply_by_sequence`.
 
 | Rule | Where enforced |
 |---|---|
@@ -96,15 +97,19 @@ Measured cost and wiring of every validation gate. Read a gate's row before runn
 | Apply = exactly the previewed edit or a clean refusal (sha256 precondition per file); a failed write restores every file and reports failure; undo refuses if a file changed since | `host/edit-store.ts` |
 | One text source: server-side text is BOM-stripped UTF-8 (`ts.sys.readFile` == `FileWriter.read`); `FileWriter.write` re-attaches a BOM the file had; a UTF-16-BOM file is refused at read with `UnsupportedEncodingError` (the two sides could not agree on its text) | `core/source-text.ts`, `host/file-writer.ts` |
 | Every apply/revert tells the worker which files changed (`invalidate`) — mtime+size versioning has a same-tick blind spot | `host/apply.ts`, `worker/handlers.ts` |
-| `rename_apply` returns `diagnosticsDelta`; BOTH halves are computed per file by its OWNING project (`diagnosticsByOwner`) — asking the request project for everything compares different compiler options. `apply_with_verify` applies by `editId` and re-checks: a new diagnostic auto-reverts the edit (`reverted: true`); a clean apply or an uncomputable delta stays applied (`reverted: false`, the latter with a warning) | `worker/handlers.ts`, `host/apply.ts`, `compiler/diagnostics.ts`, `tools/rename.ts` |
-| `rename_preview` returns a bounded SUMMARY; the full edit stays staged under `editId` (25 per workspace, oldest evicted). Every affected file must be inside `rootDir` at preview time | `tools/rename.ts`, `host/runtime.ts`, `host/edit-store.ts` |
-| `find_references` and rename's location search now cross every project that SEES the queried file (`projectsSeeing`, `ts.Program` membership, not just ownership); `goto_definition` and rename's `getRenameInfo`/`canRename` gate remain owner-only (renameability is a property of the identifier, not of which project asked) | `compiler/project.ts`, `worker/handlers.ts` |
-| Project file sets are re-read from the tsconfig before project-wide requests (`findReferences`, `renamePreview`) and on NoOwner; repeat `workspace_load` sends `reload` | `worker/handlers.ts`, `compiler/project.ts`, `host/runtime.ts` |
+| `rename_apply` returns `diagnosticsDelta`; BOTH halves are computed per file by its OWNING project (`diagnosticsByOwner`) — asking the request project for everything compares different compiler options. `apply_with_verify` applies by `editId` and re-checks: a new diagnostic auto-reverts the edit (`reverted: true`); a clean apply or an uncomputable delta stays applied (`reverted: false`, the latter with a warning) | `worker/context.ts` (`diagnosticsByOwner`), `worker/handlers.ts` (`diagnostics` kind), `host/apply.ts`, `compiler/diagnostics.ts`, `tools/rename.ts` |
+| `rename_preview` returns a bounded SUMMARY; the full edit stays staged under `editId` (25 per workspace, oldest evicted). Every affected file must be inside `rootDir` at preview time; `files` are listed workspace-relative (the diff headers still carry absolute paths) | `tools/rename.ts`, `host/runtime.ts`, `host/edit-store.ts` |
+| Usage-style tools (references, implementations, callers, type subtypes) and rename's location search fan out over every healthy project that SEES the queried file (`projectsSeeing`, `ts.Program` membership, not just ownership); symbol-property tools (definition, type definition, `symbol_info`, `enclosing_symbol`, `get_syntax_tree`, callees, type supertypes) and rename's `getRenameInfo`/`canRename` gate are owner-only (a property of the identifier, not of which project asked); `symbol_search`/`workspace_diagnostics` cover all projects; `project_diagnostics` checks each file once under its owner (first project in graph order that lists it) | `worker/handlers/queries.ts`, `worker/handlers/edits.ts`, `compiler/project.ts` |
+| Project file sets are re-read from the tsconfig before project-wide requests (fan-outs, diagnostics, `symbol_search`, `renamePreview`) and on NoOwner; repeat `workspace_load` sends `reload` | `worker/context.ts` (`refreshProjects`), `worker/handlers.ts` (`reload`), `compiler/project.ts`, `host/runtime.ts` |
 | Only `FileWriter` writes to a workspace tree (only `tools/apply-io.ts` imports it); `undo-store.ts` is the one other writer, and only to the session scratchpad outside any workspace root; the compiler is never imported statically; no numeric `SyntaxKind` | `test/structural/` |
+| Position tools take `file` (workspace-relative or absolute) + `line` (1-based) + `text` (whole code token on that line; comments/strings ignored) + optional `occurrence`; the server resolves the column. Lines break only on `\n`/`\r\n`. Failures are `SymbolNotOnLine` (lists the tokens on the line) / `LineOutOfRange` | `core/position.ts`, `worker/context.ts` (`locate`) |
+| Usage-style results are `{results, total, omitted, truncated, projects?, failed?, external?}` grouped by workspace-relative path; hits `{line, text, src, occ?, kind?, w?}`; default cap 100 with the true `total`; each hit re-addresses as the next call's `line`+`text` | `core/results.ts`, `tools/shape.ts` |
+| A tsconfig that stops parsing is `InvalidTsconfig` (names the path). Refresh never throws for one broken project: it keeps its last good node and is listed in `failed` by every fan-out; a request OWNED by the broken project throws. Cheap owner reads answer from the last good set until a project-wide request, a NoOwner retry, or `workspace_status` refreshes | `worker/context.ts`, `compiler/project.ts` |
+| Every tool description ≤400 chars; the serialized `tools/list` stays under `TOOLS_LIST_BYTES_CEILING` (23800; raising it is an operator decision); every `workerKind` has exactly one handler; no bare `throw new Error` under `worker/handlers/` (bare Errors cross IPC as `Unknown`) | `test/structural/read-surface.test.ts` |
 
 ## Known limits
 
-`goto_definition` and rename's renameability check (`canRename`) are answered by the ONE project that owns the file (the result names it) — `find_references` and rename's location search cross every project that sees the file instead. Reads are not confined to `rootDir`; an external file is still answered, flagged via `queriedFileExternal`/`external` rather than refused. No file operations (move/create/delete). See `ai_docs/backlog.md` for tracked follow-ons.
+Owner-only by design: `goto_definition`, `goto_type_definition`, `symbol_info`, `enclosing_symbol`, `get_syntax_tree`, callees and type supertypes, and rename's renameability check (`canRename`); usage-style tools cross every project that sees the file. Reads are not confined to `rootDir`; an external file is still answered, flagged via `queriedFileExternal`/`external` rather than refused. `type_hierarchy` skips heritage expressions that do not resolve to a named class/interface (mixins). Regex literals are not recognised by the token resolver (their letters read as code). `symbol_info` on an imported alias can report type `any`. No file operations (move/create/delete). Roadmap for the rest of the catalog: `ai_docs/design/2026-09-23-s1-read-surface-design.md` §Roadmap; tracked follow-ons: `ai_docs/backlog.md`.
 
 ## Gotchas
 

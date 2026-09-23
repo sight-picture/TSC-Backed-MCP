@@ -2,20 +2,27 @@
 
 An MCP server that answers TypeScript questions — symbols, references, definitions — and performs safe refactors, using the TypeScript compiler **your project already has installed**. It never bundles its own compiler, so its answers match what `tsc` says in your repo, on the TypeScript version your repo actually uses.
 
-This is the first cut (the "spine"): thirteen tools that prove the whole shape — workspace loading, compiler-backed reads, and a preview → apply → undo rename that refuses to touch files that changed underneath it. The wider tool catalog builds on it.
+This is the first cut: twenty-four tools — workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees), and a preview → apply → undo rename that refuses to touch files that changed underneath it. The wider tool catalog builds on it.
 
 ## What it does
 
 | Tool | What you get |
 |---|---|
 | `workspace_load` | Load a project from the absolute path of its root `tsconfig.json`. Solution-style roots (`files: []` plus `references`) expand into their referenced projects |
-| `workspace_list`, `workspace_status`, `workspace_close` | See what is loaded, which TypeScript each workspace resolved to, and unload it |
-| `document_symbols` | Top-level symbols of a file, with the offset of each name. Import and re-export bindings are left out and reported as `importsOmitted`; the rest is capped, with the true total |
-| `find_references`, `goto_definition` | Compiler-accurate references and definitions, with capped results and the true total |
+| `workspace_list`, `workspace_status`, `workspace_close` | See what is loaded, whether each worker is alive and how busy it is, which TypeScript each workspace resolved to, which projects failed to parse, and unload it |
+| `document_symbols` | Top-level declarations of a file as `{name, kind, line, text}`; imports are left out and counted in `importsOmitted` |
+| `find_references`, `find_implementations` | Compiler-accurate references (`only`: writes or type usages) and implementations (subclasses, overrides, implementers), searched across every project that sees the file, grouped by file |
+| `goto_definition`, `goto_type_definition`, `symbol_info` | Where a symbol or its type is declared, and one-call "what is this" (kind, type, signatures, docs) |
+| `type_hierarchy`, `callers_callees`, `enclosing_symbol` | Ancestors/descendants, callers/callees, and which declaration a line is in |
+| `symbol_search` | Find declarations by name across all projects, compiler-ranked |
+| `project_diagnostics`, `workspace_diagnostics`, `diagnostic_details` | Errors per file with counts, a one-screen workspace health summary, and the code fixes available for a diagnostic |
+| `get_syntax_tree` | Compact, bounded syntax tree of a file or line region with canonical kind names |
 | `rename_preview` | Compute a rename without writing anything. Returns an `editId` and a bounded summary: true totals, a capped list of affected files with their change counts, and a capped diff (with truncation flags). The complete edit stays staged in the server; `rename_apply` applies all of it whatever the summary was capped to. Only the 25 most recent previews per workspace are kept |
 | `rename_apply` | Apply exactly what was previewed — or refuse cleanly if any guarded file has changed since. The result includes a `diagnosticsDelta`: compiler errors the rename added or removed, each file checked by the project that owns it |
 | `apply_with_verify` | Apply a previewed rename by `editId`, then verify it: if it introduces a new compiler diagnostic, the edit is automatically reverted and reported as a no-op instead of left applied |
 | `revert_last_apply`, `revert_apply_by_sequence` | Undo an apply, refusing if a file has changed since it |
+
+Positions are given as `file` + `line` + `text` (the identifier on that line), not a character offset; every result hit carries the line and text needed to chain into the next call.
 
 ## Safety properties
 
@@ -55,7 +62,7 @@ Then ask the client to call `workspace_load` with the absolute path of a `tsconf
 
 ## Limits of this first cut
 
-- `goto_definition` and a rename's renameability check are answered by the single project that owns the file. `find_references` and a rename's location search cross every project that sees the file (not just its owner).
+- `goto_definition`, `goto_type_definition`, `symbol_info`, `enclosing_symbol`, `get_syntax_tree` and a rename's renameability check are answered by the single project that owns the file; usage-style tools (`find_references`, `find_implementations`, `callers_callees`, type subtypes) cross every project that sees it.
 - The file list of a project is re-read from its tsconfig before each references or rename request, so files created after `workspace_load` are seen. A change to which projects a workspace references needs another `workspace_load` with the same path.
 - `apply_with_verify` auto-reverts a rename that introduces a new diagnostic; plain `rename_apply` reports `diagnosticsDelta` without acting on it.
 - Undo history persists across a server restart and is capped (50 records / 20 MB of before+after text, oldest evicted first).
