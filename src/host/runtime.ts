@@ -170,10 +170,11 @@ export class Runtime {
   // Reads, unlike writes, are ANSWERED for files outside the workspace root (a legitimate
   // monorepo-leaf sibling-include shape, e.g. a leaf tsconfig `include: ["src", "../shared"]`) but
   // flagged, so a caller can tell the difference: `queriedFileExternal` for the file the caller
-  // asked about (document_symbols/find_references/goto_definition all take `file`), and
-  // per-item `external` for any `items[].file` the worker returned (find_references/goto_definition
-  // hits, which may resolve into a sibling project outside root). Same containment rule as writes
-  // (assertWithinRoot/PathEscapeError); only the miss action differs (flag here, refuse for writes).
+  // asked about, and per-item `external` for any `items[].file` the worker returned (hits that may
+  // resolve into a sibling project outside root). Only the raw `read` path (tests) uses this now:
+  // every agent-facing read tool goes through `query` and flags externals in tools/shape.ts.
+  // Same containment rule as writes (assertWithinRoot/PathEscapeError); only the miss action
+  // differs (flag here, refuse for writes).
   #flagExternal(result: Record<string, unknown>, queriedFile: unknown, rootDir: string): Record<string, unknown> {
     const isExternal = (f: string): boolean => {
       try {

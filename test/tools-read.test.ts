@@ -5,6 +5,7 @@ import { WorkerRemoteError } from '../src/host/supervisor.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { documentSymbolsTool } from '../src/tools/document-symbols.js';
 import { gotoDefinitionTool } from '../src/tools/goto-definition.js';
+import { findReferencesTool } from '../src/tools/find-references.js';
 
 // Reads the flat fixture in place (read tools write nothing), through the same descriptors the
 // MCP server registers.
@@ -66,5 +67,33 @@ describe('goto_definition (agent-facing)', () => {
   it('a workspace-relative file that no project owns is an attributed NoOwner error', async () => {
     const err = (await gotoDefinitionTool.run(rt, { file: 'src/missing.ts', line: 1, text: 'x' }).catch((e: unknown) => e)) as WorkerRemoteError;
     expect(err.code).toBe('NoOwner');
+  });
+});
+
+describe('find_references (agent-facing)', () => {
+  it('answers grouped by file with re-addressable hits, the resolved position, and the projects consulted', async () => {
+    const r = (await findReferencesTool.run(rt, { file: 'src/index.ts', line: 1, text: 'greet' })) as {
+      results: Record<string, { line: number; text: string; src: string }[]>;
+      total: number;
+      omitted: number;
+      truncated: boolean;
+      at: { line: number; character: number };
+      projects: string[];
+    };
+    expect(Object.keys(r.results)).toEqual(['src/index.ts']);
+    expect(r.results['src/index.ts']!.map((h) => h.line)).toEqual([1, 4]);
+    expect(r.results['src/index.ts']![1]).toMatchObject({ text: 'greet', src: "export const greeting = greet('world');" });
+    expect(r).toMatchObject({ total: 2, omitted: 0, truncated: false, at: { line: 1, character: 17 }, projects: ['tsconfig.json'] });
+  });
+
+  it('cap limits the hits, never the true total', async () => {
+    const r = (await findReferencesTool.run(rt, { file: 'src/index.ts', line: 1, text: 'greet', cap: 1 })) as {
+      results: Record<string, unknown[]>;
+      total: number;
+      omitted: number;
+      truncated: boolean;
+    };
+    expect(r).toMatchObject({ total: 2, omitted: 1, truncated: true });
+    expect(Object.values(r.results).flat()).toHaveLength(1);
   });
 });

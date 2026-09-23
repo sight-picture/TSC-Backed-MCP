@@ -100,10 +100,10 @@ describe('MCP server over stdio', () => {
     const syms = await call(client, 'document_symbols', { file });
     expect(syms.json.symbols.map((s: { name: string }) => s.name)).toContain('greet');
 
-    const refs = await call(client, 'find_references', { file, position: text.indexOf('greet') });
+    const refs = await call(client, 'find_references', { file, line: 1, text: 'greet' });
     expect(refs.json.total).toBe(2);
-    const capped = await call(client, 'find_references', { file, position: text.indexOf('greet'), cap: 1 });
-    expect(capped.json).toMatchObject({ truncated: true, total: 2 });
+    const capped = await call(client, 'find_references', { file, line: 1, text: 'greet', cap: 1 });
+    expect(capped.json).toMatchObject({ truncated: true, total: 2, omitted: 1 });
     const def = await call(client, 'goto_definition', { file, line: 4, text: 'greet' });
     expect(def.isError, def.text).toBe(false);
     expect(def.json.total).toBe(1);

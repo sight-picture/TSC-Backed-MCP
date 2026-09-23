@@ -1,7 +1,9 @@
 import { projectsSeeing } from '../../compiler/project.js';
+import { isTypePosition } from '../../compiler/reference-roles.js';
 import { capList } from '../../core/caps.js';
 import { normalizePath } from '../../core/paths.js';
 import { LineIndex, codeIdentifiers, describeSpan } from '../../core/position.js';
+import { InvalidArgumentError } from '../../core/request-errors.js';
 import { USAGE_DEFAULT_CAP, capHits, type RawHit } from '../../core/results.js';
 import {
   assertOwnerHealthy,
@@ -63,6 +65,10 @@ export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string,
       const { projects: all } = refreshProjects(state);
       const owner = resolveIn(all, file);
       assertOwnerHealthy(state, owner);
+      const only = req.only;
+      if (only !== undefined && only !== 'writes' && only !== 'type-positions') {
+        throw new InvalidArgumentError(`only must be "writes" or "type-positions"; got ${JSON.stringify(only)}`);
+      }
       const loc = locate(owner, file, req);
       const seeing = projectsSeeing(healthy(state, all), file);
       const mk = hitFactory();
@@ -71,8 +77,16 @@ export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string,
         const raw = (p.getLanguageService().getReferencesAtPosition(file, loc.position) ?? []) as {
           fileName: string;
           textSpan: { start: number; length: number };
+          isWriteAccess?: boolean;
         }[];
-        for (const r of raw) hits.push(mk(p, r.fileName, r.textSpan.start, r.textSpan.length));
+        for (const r of raw) {
+          if (only === 'writes' && r.isWriteAccess !== true) continue;
+          if (only === 'type-positions') {
+            const sf = p.getProgram().getSourceFile(r.fileName);
+            if (!sf || !isTypePosition(state.ts, sf, r.textSpan.start)) continue;
+          }
+          hits.push(mk(p, r.fileName, r.textSpan.start, r.textSpan.length, r.isWriteAccess === true));
+        }
       }
       const failed = failedOf(state);
       return {
