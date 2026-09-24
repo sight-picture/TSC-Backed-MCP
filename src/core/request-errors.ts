@@ -1,6 +1,23 @@
 // Named request/argument failures. Worker errors cross the IPC as (name, code, message)
 // (core/error-codes.ts): a bare `Error` always resolves to 'Unknown', so every handler-local
 // failure gets a class here and a code in error-codes.ts.
+//
+// Only the message crosses the IPC (worker/entry.ts), so every agent-supplied string a message
+// interpolates goes through `echo`: one oversized argument must not become an oversized error.
+// Structured fields (`text`, `kind`, `file`) keep the full value for in-process callers.
+
+/** Longest agent-supplied token (a `text`, a request kind) a message repeats verbatim. */
+const ECHO_MAX = 80;
+/** Longest agent-supplied path a message repeats verbatim: room for any real path, not a 100 KB one. */
+const PATH_ECHO_MAX = 512;
+
+/** `s` for interpolation into a message: cut to `max` UTF-16 units plus a marker naming the full length. */
+export function echo(s: string, max = ECHO_MAX): string {
+  if (s.length <= max) return s;
+  // Never split a surrogate pair: a lone high surrogate is not valid text on the wire.
+  const cut = /[\uD800-\uDBFF]/.test(s.charAt(max - 1)) ? max - 1 : max;
+  return `${s.slice(0, cut)}… (${s.length} chars)`;
+}
 
 /** A caller-supplied value is malformed or out of range. */
 export class InvalidArgumentError extends Error {
@@ -13,7 +30,7 @@ export class InvalidArgumentError extends Error {
 /** The worker was sent a request kind it does not serve. */
 export class UnknownRequestKindError extends Error {
   constructor(readonly kind: string) {
-    super(`unknown request kind: ${kind}`);
+    super(`unknown request kind: ${echo(kind)}`);
     this.name = 'UnknownRequestKindError';
   }
 }
@@ -29,7 +46,7 @@ export class SourceUnreadableError extends Error {
 /** The requested file does not exist on disk (checked only when no project owns the path). */
 export class FileNotFoundError extends Error {
   constructor(readonly file: string) {
-    super(`file not found: ${file}`);
+    super(`file not found: ${echo(file, PATH_ECHO_MAX)}`);
     this.name = 'FileNotFoundError';
   }
 }
@@ -58,12 +75,13 @@ export class SymbolNotOnLineError extends Error {
     occurrence: number,
     readonly reserved = false,
   ) {
+    const shown = echo(text);
     super(
       reserved
-        ? `"${text}" is a reserved word, not a symbol; identifiers on line ${line}: ${candidates.join(', ') || '(none)'}`
+        ? `"${shown}" is a reserved word, not a symbol; identifiers on line ${line}: ${candidates.join(', ') || '(none)'}`
         : found > 0
-          ? `only ${found} occurrence(s) of "${text}" on line ${line}, but occurrence ${occurrence} was requested`
-          : `"${text}" is not a code token on line ${line}; tokens on that line: ${candidates.join(', ') || '(none)'}`,
+          ? `only ${found} occurrence(s) of "${shown}" on line ${line}, but occurrence ${occurrence} was requested`
+          : `"${shown}" is not a code token on line ${line}; tokens on that line: ${candidates.join(', ') || '(none)'}`,
     );
     this.name = 'SymbolNotOnLineError';
   }
@@ -83,7 +101,7 @@ export class LineOutOfRangeError extends Error {
 /** The compiler has nothing to say about the position (a keyword, punctuation, whitespace). */
 export class NoSymbolError extends Error {
   constructor(file: string, line: number, text: string) {
-    super(`no symbol at ${file}:${line} "${text}": it is a keyword or has no declaration; address an identifier`);
+    super(`no symbol at ${file}:${line} "${echo(text)}": it is a keyword or has no declaration; address an identifier`);
     this.name = 'NoSymbolError';
   }
 }
@@ -91,7 +109,7 @@ export class NoSymbolError extends Error {
 /** The position is not a function, method or class, so it has no call hierarchy. */
 export class NotCallableError extends Error {
   constructor(file: string, line: number, text: string) {
-    super(`"${text}" at ${file}:${line} is not a function, method or class, so it has no callers or callees`);
+    super(`"${echo(text)}" at ${file}:${line} is not a function, method or class, so it has no callers or callees`);
     this.name = 'NotCallableError';
   }
 }
@@ -104,7 +122,7 @@ export class NoDiagnosticError extends Error {
   constructor(file: string, line: number, code: number, onLine: number[], text?: string) {
     super(
       text !== undefined
-        ? `no diagnostic ${code} on ${file}:${line} whose span text is ${JSON.stringify(text)}`
+        ? `no diagnostic ${code} on ${file}:${line} whose span text is ${JSON.stringify(echo(text))}`
         : `no diagnostic ${code} on ${file}:${line}` +
             (onLine.length > 0 ? `; diagnostics on that line: ${onLine.join(', ')}` : '; that line has no diagnostics'),
     );
