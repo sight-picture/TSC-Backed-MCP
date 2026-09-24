@@ -125,10 +125,24 @@ const PROBE_SETS = [
 // UTF-16 character. JS strings are UTF-16, so a whole-token indexOf on the line IS the LSP
 // character under positionEncoding utf-16 (src/core/position.ts is 1-based, same code units).
 
-const ID = /[A-Za-z0-9_$\u0080-￿]/;
+const ID = /[A-Za-z0-9_$\u0080-\uffff]/;
 
+// Lines exactly as src/core/position.ts LineIndex numbers them: break on `\n` only, dropping a `\r`
+// that precedes it. LineIndex deliberately does NOT break on a lone `\r` or U+2028/U+2029 (its doc
+// comment), and the backend's `line` is LineIndex's, so splitting on those here would misalign
+// every later line against it. (LSP itself also breaks on a lone `\r`: see the design doc.)
 function lineTexts(text) {
   return text.split('\n').map((l) => (l.endsWith('\r') ? l.slice(0, -1) : l));
+}
+
+// 1-based UTF-16 column of `token` as a whole token on `file`:`line`, or null when the file is not
+// in `texts` or the token is not on that line (the diff key then shows `?`, never a guess).
+function colOf(texts, lineCache, file, line, token) {
+  if (typeof token !== 'string' || token === '' || !texts.has(file)) return null;
+  let lines = lineCache.get(file);
+  if (!lines) lineCache.set(file, (lines = lineTexts(texts.get(file))));
+  const c = tokenColumn(lines[line - 1] ?? '', token);
+  return c < 0 ? null : c + 1;
 }
 
 function tokenColumn(lineText, text) {
@@ -263,6 +277,8 @@ function memoryMb(pid) {
   }
 }
 
+// Direct children of `pid`, or null when they could not be enumerated: null is NOT "none", so the
+// leftover check reports it as unknown instead of passing.
 function childPids(pid) {
   try {
     if (process.platform === 'win32') {
@@ -276,8 +292,15 @@ function childPids(pid) {
     const out = execFileSync('ps', ['-o', 'pid=', '--ppid', String(pid)], { encoding: 'utf8' });
     return out.split(/\s+/).filter(Boolean).map(Number);
   } catch {
-    return [];
+    return null;
   }
+}
+
+// Alive pids among `known` plus the current children of `parent`; null when the children could
+// not be enumerated (the caller reports "unknown").
+function leftovers(known, parent) {
+  const kids = childPids(parent);
+  return kids === null ? null : [...new Set([...known, ...kids])].filter(alive);
 }
 
 function alive(pid) {
@@ -340,6 +363,7 @@ function normWorkspaceEdit(root, edit) {
 
 async function runLsp(opts, set, texts) {
   const root = opts.workspace;
+  const lineCache = new Map();
   let command;
   let args;
   if (opts.viaShim) {
@@ -353,7 +377,7 @@ async function runLsp(opts, set, texts) {
   const child = spawn(command, args, { cwd: root, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   const pids = new Set([child.pid]);
   const killAll = () => {
-    for (const pid of [...pids, ...childPids(child.pid)]) if (alive(pid)) try { process.kill(pid); } catch { /* gone */ }
+    for (const pid of [...pids, ...(childPids(child.pid) ?? [])]) if (alive(pid)) try { process.kill(pid); } catch { /* gone */ }
   };
   process.on('exit', killAll);
   const lsp = new LspClient(child, opts.trace);
@@ -460,7 +484,13 @@ async function runLsp(opts, set, texts) {
         const r = (await lsp.request('workspace/symbol', { query: q })) ?? [];
         return r
           .filter((s) => s.location?.uri && !/node_modules|\/lib\.|bundled:/.test(s.location.uri))
-          .map((s) => ({ file: relFromUri(root, s.location.uri), line: (s.location.range?.start.line ?? -1) + 1, name: s.name }));
+          .map((s) => {
+            const file = relFromUri(root, s.location.uri);
+            const line = (s.location.range?.start.line ?? -1) + 1;
+            // location.range is the whole declaration (it starts at `export`); the backend reports no
+            // column at all. Both sides therefore take the column of the NAME token on the line.
+            return { file, line, col: colOf(texts, lineCache, file, line, s.name), name: s.name };
+          });
       });
     }
     for (const f of set.diagnostics.filter((d) => texts.has(d))) {
@@ -490,7 +520,7 @@ async function runLsp(opts, set, texts) {
     if (lsp.exited === null) killAll();
     report.exit = lsp.exited ?? '(killed)';
     report.stderrTail = lsp.stderr.slice(-1500);
-    report.leftoverPids = [...pids, ...childPids(child.pid)].filter(alive);
+    report.leftoverPids = leftovers(pids, child.pid);
     process.off('exit', killAll);
   }
   return report;
@@ -530,7 +560,11 @@ function collectHits(node, file, out = []) {
   }
   if (node === null || typeof node !== 'object') return out;
   const f = typeof node.file === 'string' ? node.file : file;
-  if (typeof node.line === 'number' && f !== undefined) out.push({ file: f, line: node.line, ...(typeof node.text === 'string' ? { text: node.text } : {}) });
+  if (typeof node.line === 'number' && f !== undefined) {
+    const hit = { file: f, line: node.line };
+    for (const k of ['character', 'text', 'name', 'kind']) if (node[k] !== undefined) hit[k] = node[k];
+    out.push(hit);
+  }
   for (const [k, v] of Object.entries(node)) {
     if (k === 'at' || k === 'declaredAt') continue;
     if (v && typeof v === 'object' && !Array.isArray(v) && /\.(ts|tsx|mts|cts|d\.ts)$/.test(k)) collectHits(v, k, out);
@@ -540,7 +574,25 @@ function collectHits(node, file, out = []) {
   return out;
 }
 
-async function runBackend(opts, set) {
+// Give every backend hit the LSP side's 1-based UTF-16 `col`, from what the hit carries:
+//   `character` (diagnostics; already 1-based UTF-16, src/core/position.ts) is used as-is;
+//   `kind: 'module'` (a module-level caller, text '') is the file itself: col 1, which is what the
+//     LSP's File-kind `from.selectionRange` (0:0) normalizes to;
+//   otherwise the whole-token column of `text` (usage hits) or `name` (symbol_search) on the line,
+//     the same tokenColumn the LSP probe positions use. Not found -> null, shown as `?` in the key.
+function withCols(hits, texts, lineCache) {
+  return hits.map((h) => {
+    let col;
+    if (typeof h.character === 'number') col = h.character;
+    else if (h.kind === 'module') col = 1;
+    else col = colOf(texts, lineCache, h.file, h.line, h.text ?? h.name);
+    return { ...h, col };
+  });
+}
+
+async function runBackend(opts, set, texts) {
+  const lineCache = new Map();
+  const hits = (r) => withCols(collectHits(r), texts, lineCache);
   const cli = join(repoRoot, 'dist', 'host', 'cli.js');
   if (!existsSync(cli)) throw new Error(`${cli} missing: run npm run build first`);
   const report = { tools: {}, raw: {}, errors: [] };
@@ -567,23 +619,24 @@ async function runBackend(opts, set) {
     for (const p of set.probes) {
       const key = `${p.file}:${p.line}:${p.text}`;
       const pos = { file: p.file, line: p.line, text: p.text };
-      await record('references', key, 'find_references', { ...pos, cap: 1000 }, (r) => collectHits(r));
+      await record('references', key, 'find_references', { ...pos, cap: 1000 }, hits);
       await record('rename', key, 'rename_preview', { ...pos, newName: `${p.text}Renamed`, cap: 1000, diffLimit: 0 }, (r) => r.files ?? r);
-      await record('implementation', key, 'find_implementations', { ...pos, cap: 1000 }, (r) => collectHits(r));
-      await record('callers', key, 'callers_callees', { ...pos, direction: 'callers', cap: 1000 }, (r) => collectHits(r));
+      await record('implementation', key, 'find_implementations', { ...pos, cap: 1000 }, hits);
+      await record('callers', key, 'callers_callees', { ...pos, direction: 'callers', cap: 1000 }, hits);
     }
-    for (const q of set.symbols) await record('symbols', q, 'symbol_search', { query: q, cap: 1000 }, (r) => collectHits(r));
+    for (const q of set.symbols) await record('symbols', q, 'symbol_search', { query: q, cap: 1000 }, hits);
     const diagFiles = set.diagnostics.filter((d) => existsSync(join(opts.workspace, d)));
-    if (diagFiles.length) await record('diagnostics', 'files', 'project_diagnostics', { files: diagFiles, cap: 1000 }, (r) => collectHits(r));
+    if (diagFiles.length) await record('diagnostics', 'files', 'project_diagnostics', { files: diagFiles, cap: 1000 }, hits);
     // the backend's memory: the per-workspace worker is a child of the server process
     report.workerPids = serverPid ? childPids(serverPid) : [];
-    report.workerMemoryMb = report.workerPids.map((pid) => memoryMb(pid));
+    report.workerMemoryMb = report.workerPids === null ? 'unknown (child enumeration failed)' : report.workerPids.map((pid) => memoryMb(pid));
     await call('workspace_close', { workspaceId });
   } catch (e) {
     report.errors.push(String(e?.stack ?? e));
   } finally {
     await client.close().catch(() => {});
-    report.leftoverPids = serverPid && alive(serverPid) ? [serverPid] : [];
+    // the server and the workers seen above (a worker is orphaned, not reparented, if the server dies)
+    report.leftoverPids = serverPid ? leftovers([serverPid, ...(report.workerPids ?? [])], serverPid) : [];
   }
   return report;
 }
@@ -591,18 +644,23 @@ async function runBackend(opts, set) {
 // ---------------------------------------------------------------------------------------------
 // Diff
 
-const k3 = (h) => `${h.file}:${h.line}`;
+// file:line:col, col 1-based UTF-16; `?` = no column could be derived (never silently matched).
+const hitKey = (h) => `${h.file}:${h.line}:${h.col ?? '?'}`;
 
+function countKeys(hits) {
+  const m = new Map();
+  for (const h of hits) m.set(hitKey(h), (m.get(hitKey(h)) ?? 0) + 1);
+  return m;
+}
+
+// Multiset diff: a key reported twice on one side and once on the other shows up once in the
+// surplus side's list, so same-position duplicates are compared, not collapsed.
 function diffHits(lspHits, backendHits) {
   if (!Array.isArray(lspHits) || !Array.isArray(backendHits)) return { note: 'error on one side', lsp: lspHits, backend: backendHits };
-  const a = new Set(lspHits.map(k3));
-  const b = new Set(backendHits.map(k3));
-  return {
-    lsp: a.size,
-    backend: b.size,
-    onlyLsp: [...a].filter((x) => !b.has(x)),
-    onlyBackend: [...b].filter((x) => !a.has(x)),
-  };
+  const a = countKeys(lspHits);
+  const b = countKeys(backendHits);
+  const surplus = (x, y) => [...x].flatMap(([k, n]) => Array(Math.max(0, n - (y.get(k) ?? 0))).fill(k));
+  return { lsp: lspHits.length, backend: backendHits.length, onlyLsp: surplus(a, b), onlyBackend: surplus(b, a) };
 }
 
 function diffRename(lspHits, backendFiles) {
@@ -666,19 +724,19 @@ async function main() {
   console.log(`server->client requests: ${lsp.serverRequests?.join(', ') || 'none'}; notifications: ${lsp.notificationMethods?.join(', ') || 'none'}`);
   console.log(`projects loaded (last logged file count): ${JSON.stringify(lsp.projectsLoaded)}`);
   console.log(`UTF-16 column check (probe's own reference at the indexOf column): ${JSON.stringify(lsp.positionCheck)}`);
-  console.log(`exit: ${JSON.stringify(lsp.exit)}; leftover pids: ${JSON.stringify(lsp.leftoverPids)}`);
+  console.log(`exit: ${JSON.stringify(lsp.exit)}; leftover pids: ${lsp.leftoverPids === null ? 'unknown' : JSON.stringify(lsp.leftoverPids)}`);
   if (lsp.errors.length) console.log(`errors: ${lsp.errors.join(' | ')}`);
 
   let backend;
   if (opts.backend) {
-    backend = await runBackend(opts, set);
+    backend = await runBackend(opts, set, texts);
     console.log(`\n== backend: ${backend.load?.error ? `LOAD REFUSED: ${backend.load.error}` : JSON.stringify(backend.typescript)}`);
-    console.log(`worker memory MB: ${JSON.stringify(backend.workerMemoryMb)}; leftover pids: ${JSON.stringify(backend.leftoverPids)}`);
+    console.log(`worker memory MB: ${JSON.stringify(backend.workerMemoryMb)}; leftover pids: ${backend.leftoverPids === null ? 'unknown' : JSON.stringify(backend.leftoverPids)}`);
     if (backend.errors.length) console.log(`errors: ${backend.errors.join(' | ')}`);
   }
 
   const diff = compare(lsp, backend);
-  console.log('\n== per-tool diff (file:line; onlyLsp = LSP reported, backend did not)');
+  console.log('\n== per-tool diff (file:line:col multiset; rename = edits per file; onlyLsp = LSP reported, backend did not)');
   for (const [tool, byKey] of Object.entries(diff)) {
     for (const [key, d] of Object.entries(byKey)) {
       const ok = d.mismatch ? d.mismatch.length === 0 : d.onlyLsp?.length === 0 && d.onlyBackend?.length === 0;
@@ -689,9 +747,11 @@ async function main() {
     writeFileSync(opts.json, JSON.stringify({ opts, set: set.name, lsp, backend, diff }, null, 2));
     console.log(`\nfull report: ${opts.json}`);
   }
-  const leftovers = [...(lsp.leftoverPids ?? []), ...(backend?.leftoverPids ?? [])];
-  if (leftovers.length) {
-    console.log(`WARNING: leftover processes ${leftovers.join(', ')}`);
+  const sides = [['LSP', lsp.leftoverPids], ...(backend ? [['backend', backend.leftoverPids]] : [])];
+  for (const [side, pids] of sides) {
+    if (pids === null) console.log(`WARNING: ${side} leftover processes unknown (child enumeration failed)`);
+    else if (pids.length) console.log(`WARNING: ${side} leftover processes ${pids.join(', ')}`);
+    else continue;
     process.exitCode = 2;
   }
 }
