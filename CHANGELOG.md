@@ -20,12 +20,19 @@
 - Fixed: UTF-16-encoded source files are now refused at read time with an explicit `UnsupportedEncodingError` instead of a false "changed since preview" drift refusal; the one-text-source invariant is documented as UTF-8-only (reads still work on such files, edits refuse).
 - Fixed: `workspace_close`'s description no longer claims it discards undo history — applied edits' undo state survives a close and is restored by loading the same tsconfig again; only un-applied staged previews are dropped. The `readOnlyHint: true` annotation is correct and unchanged, and `ToolDescriptor` now documents what `readOnly` means.
 - Fixed: position validation now takes its bounds from the compiler's source snapshot instead of re-reading the file from disk on every request, and an unreadable file reports a cannot-read error instead of the misleading range 0 to 0.
+- Script versions are now content-based, so TypeScript reuses the program for deduplicated package copies instead of rebuilding it on every call.
+- Vitest hooks now get the same 30 s timeout as tests, removing a load-dependent flake in worker-spawning setup hooks.
+- Reverting an edit no longer reports a path-containment refusal as a retryable revert conflict.
+- `rename_preview` now reports a `SourceUnreadable` error for an affected file it cannot read, instead of emitting edits and a precondition hash computed against empty text; preview text now comes from the program snapshot the rename spans index rather than a fresh disk read.
+- Usage results cap in-root hits before external ones, so external matches can no longer crowd workspace hits out of a capped result.
+- workspace_load refuses files that are not TypeScript/JavaScript project configs and resolves a directory to its own tsconfig.json.
 
 ### Changed
 
 - **BREAKING:** `find_references`/`rename_preview` now search every sibling project whose program can see the queried file, not just its owner; `find_references` reports `projects` (was `project`).
 - **BREAKING:** **BREAKING:** `document_symbols` results are now capped (optional `cap`, default 100) and report the true total; import and re-export bindings (navigation-tree `alias` items) are omitted from `symbols` and counted in `importsOmitted`.
 - **BREAKING:** position tools (`find_references`, `goto_definition`, `rename_preview` and every new one) take `file` + `line` + `text` (+ `occurrence`) instead of a character offset, accept workspace-relative files, and return hits grouped by relative file as `{line, text, src}` (default cap 100). `document_symbols` items are `{name, kind, line, text}` (was `start`). `rename_preview` lists affected files workspace-relative (its diff headers stay absolute).
+- rename_preview diff headers name files workspace-relative instead of by absolute path.
 
 ### Maintenance
 
@@ -41,3 +48,5 @@
 - 11 read tools (24 in total): `find_implementations`, `goto_type_definition`, `type_hierarchy`, `callers_callees`, `symbol_search`, `symbol_info`, `enclosing_symbol`, `project_diagnostics`, `workspace_diagnostics`, `diagnostic_details`, `get_syntax_tree`; `find_references` gains `only: writes | type-positions`; `workspace_status` reports worker health (liveness, queued requests, TypeScript version).
 - Broken tsconfigs are attributed (`InvalidTsconfig`, names the path): fan-out results list the failing project in `failed` and still answer from the healthy ones; a request owned by the broken project throws.
 - Structural guards for the read surface: tool descriptions at most 400 characters, a `tools/list` size ceiling, registry parity between tool `workerKind`s and worker handlers, and no bare `throw new Error` under `src/worker/handlers/`; a contract table runs every read tool on TypeScript 5.6.3, 5.9.3 and 6.0.3.
+- GitHub Actions CI runs `npm run typecheck && npm test` on every pull request to main.
+- package.json declares the supported Node range and the test setup fails clearly outside it.
