@@ -97,8 +97,10 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
         if (!Number.isInteger(line) || line < 1 || line > index.lineCount) throw new LineOutOfRangeError(line, index.lineCount);
         // without: the chain at the line's first non-whitespace column (a blank line: its end, which
         // still lies inside any declaration that spans the line); leading `export const` etc. are
-        // stepped over to the declared name, whose span the navigation tree starts at
-        offset = lineAnchor(index, line, codeIdentifiers(index.text));
+        // stepped over to the declared name, whose span the navigation tree starts at. Only the file
+        // up to the line's end is tokenized: the lexer is a forward scanner, so string/template/comment
+        // state at the line is the same as for the whole file, and later tokens are never needed.
+        offset = lineAnchor(index, line, codeIdentifiers(index.text.slice(0, index.lineEnd(line))));
         at = index.positionAt(offset);
       }
       const tree = owner.getLanguageService().getNavigationTree(file) as NavNode;
