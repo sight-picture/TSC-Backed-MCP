@@ -3,12 +3,12 @@
   "generatedAt": "2026-09-24T20:14:06.916Z",
   "backlogSnapshot": "2026-09-24T19:18:08Z",
   "addendaLoaded": true,
-  "phase": "skeleton",
+  "phase": "complete",
   "cycleCount": 0,
   "maxCycles": 2,
   "completed": false,
-  "reviewStatus": "pending",
-  "readyForExecute": false,
+  "reviewStatus": "passed-with-warnings",
+  "readyForExecute": true,
   "initiatives": [
     {
       "id": "publish-plugin-packaging",
@@ -51,7 +51,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "3f0bf7ba4faf1be77927819766d96de1dd7901b0afad5935f3517ed81354f00e",
+      "stanzaHash": "43d1012a1ae693c254efdd19e696af7967e521d5bc60608fab5a3c3f4f05bfe7",
+      "reviewedStanzaHash": "43d1012a1ae693c254efdd19e696af7967e521d5bc60608fab5a3c3f4f05bfe7"
     },
     {
       "id": "worker-debug-kinds",
@@ -87,7 +90,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "dc49a43884b3f371e1fb3875e6605f6a5ef0f48ede5caadbf0f64075949907d0",
+      "stanzaHash": "0447a060952efb7a73488f299bbceddaa432e42a5ef3da261477c6d1bc66b13a",
+      "reviewedStanzaHash": "0447a060952efb7a73488f299bbceddaa432e42a5ef3da261477c6d1bc66b13a"
     },
     {
       "id": "worker-max-old-space-size",
@@ -125,7 +131,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "a130f6f25f48231ae3cfbd6a810dc6dc1369b7d4d52db1a0705c5862ea397c37",
+      "stanzaHash": "c70041d6bbdde326e0c6a524dc34d8bb90c1b4a75e1e282150f0aeea5d991206",
+      "reviewedStanzaHash": "c70041d6bbdde326e0c6a524dc34d8bb90c1b4a75e1e282150f0aeea5d991206"
     },
     {
       "id": "ts7-lsp-backend-spike",
@@ -161,7 +170,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "89fbc7415364f626816bfb738869662ab6aefc64d888336614536bfdd6c52fe0",
+      "stanzaHash": "2374a88c122b80c440088aa47d46dbea8c67c2c83ffb0b2a08e467dbe4e0b9d4",
+      "reviewedStanzaHash": "2374a88c122b80c440088aa47d46dbea8c67c2c83ffb0b2a08e467dbe4e0b9d4"
     },
     {
       "id": "runtime-read-dead-code",
@@ -201,7 +213,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "2b5a4eef92c01957cc7e30b7b4575ce642af36d70248f4d30ff4a6f0dc2dff68",
+      "stanzaHash": "7a8adb2a1831ebcb1df6803f9056a09a64abe49039af0c906b2f31485f5dd878",
+      "reviewedStanzaHash": "7a8adb2a1831ebcb1df6803f9056a09a64abe49039af0c906b2f31485f5dd878"
     },
     {
       "id": "position-lexer-hardening",
@@ -239,7 +254,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "226189e6a17682d57ee060eaedd8980a0475f87fc8df790256b49960904f6ad6",
+      "stanzaHash": "f59a69a73b062006332070e8a0349f850f3a1022052a3c5e8f08c23ce7d5e238",
+      "reviewedStanzaHash": "f59a69a73b062006332070e8a0349f850f3a1022052a3c5e8f08c23ce7d5e238"
     },
     {
       "id": "smoke-non-vacuous",
@@ -272,7 +290,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "0599246e3492626a3f3eb23372adc13bd051779ca2b227313b6023d326823a1b",
+      "stanzaHash": "b4eab0bc50515e3debf0901112634c1a1aff13d77ae77d61cb0728dca9c17b50",
+      "reviewedStanzaHash": "b4eab0bc50515e3debf0901112634c1a1aff13d77ae77d61cb0728dca9c17b50"
     },
     {
       "id": "find-implementations-non-identifier-names",
@@ -307,7 +328,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "a4bdef3679ebf11c4540b3a69a797e1f60591d35a38f8c4bd0301f026972bcef",
+      "stanzaHash": "935aeb2fe33d16ca6942fe3cbd60f4bfd1bb4f04cf1da07ca0640eee2d6a5acd",
+      "reviewedStanzaHash": "935aeb2fe33d16ca6942fe3cbd60f4bfd1bb4f04cf1da07ca0640eee2d6a5acd"
     },
     {
       "id": "callers-callees-followups",
@@ -342,7 +366,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "7b918f139a56c68722b69c015e06935539f7f0e5afd8f55bdce22cdbc6355954",
+      "stanzaHash": "ea02997feb978c026733bcbc4d174651ed5931172f732021d94ab04f96a734e5",
+      "reviewedStanzaHash": "ea02997feb978c026733bcbc4d174651ed5931172f732021d94ab04f96a734e5"
     },
     {
       "id": "get-syntax-tree-followups",
@@ -377,7 +404,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "4d104eacdfe9acc9807cf0586d00196126bde0892e2db9ea16feabf81bdc7782",
+      "stanzaHash": "e4cf19a786c35f5db0a1d7227ac57a9ed6da3335228d6a9bdfb73e884b3e60d8",
+      "reviewedStanzaHash": "e4cf19a786c35f5db0a1d7227ac57a9ed6da3335228d6a9bdfb73e884b3e60d8"
     },
     {
       "id": "enclosing-symbol-followups",
@@ -413,7 +443,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "daa2ea279be10f9c44ff14d470ed019217f63238609a2acc9c99a695c1511a55",
+      "stanzaHash": "e4b6ca92c64bf8277acb45ea6d81ca2432c8f66e736e539a3eb3b216d861e50a",
+      "reviewedStanzaHash": "e4b6ca92c64bf8277acb45ea6d81ca2432c8f66e736e539a3eb3b216d861e50a"
     },
     {
       "id": "symbol-info-followups",
@@ -452,12 +485,15 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "cecf2e87ff19d9dbfbcbbc9410ca2b0f6bd343d839cc2ed462bc5b6787015853",
+      "stanzaHash": "6e1789dccef9b26ecbe0e21dd966d6ba493b9dd8b945cd44162f36bbefda455f",
+      "reviewedStanzaHash": "6e1789dccef9b26ecbe0e21dd966d6ba493b9dd8b945cd44162f36bbefda455f"
     },
     {
       "id": "cap-upper-bound",
       "order": 14,
-      "status": "pending",
+      "status": "deferred",
       "backlogRowsClosed": [
         "cap-upper-bound"
       ],
@@ -492,7 +528,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": "held for operator: every Acceptance-compliant cap bound adds bytes to tools/list, and TOOLS_LIST_BYTES_CEILING (21548, exactly the measured size) may only be raised with operator sign-off (AGENTS.md:109, test/structural/read-surface.test.ts:18-19). Approve the ~+140 B raise (or pick byte-neutral trims) and re-run.",
+      "fileSetHash": "0f201157ef80b8ef73892c19c94cbef120e3553f7c12d39f5caa4acaba1a963a",
+      "stanzaHash": "aa1e6eaeb223e79a1fafd7606e1de870e39912dafa3a08f506b43bccca31bc94",
+      "reviewedStanzaHash": "aa1e6eaeb223e79a1fafd7606e1de870e39912dafa3a08f506b43bccca31bc94"
     },
     {
       "id": "symbol-info-alias-kind",
@@ -527,7 +566,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "f95cab415b26d1d53a3e9bec864df95e5166826048a77702117ec4e642574751",
+      "stanzaHash": "8e78d10db7a1a56a01544be88cfb773013a0183ea3122127e18e159e1c18f022",
+      "reviewedStanzaHash": "8e78d10db7a1a56a01544be88cfb773013a0183ea3122127e18e159e1c18f022"
     },
     {
       "id": "noowner-broken-at-build",
@@ -550,7 +592,7 @@
       "estimatedContextTokens": 20000,
       "toolPolicy": "edit-only",
       "scheduleHint": null,
-      "fanoutEstimate": null,
+      "fanoutEstimate": 2,
       "fanoutOversize": false,
       "deepenerStatus": "ok",
       "deepenerFlags": {
@@ -563,7 +605,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "4c9aa7a11ffed7ac56f98f0537c18e9aec0a7faa29ee2b391b9085eeef7878f7",
+      "stanzaHash": "6b5d0d66f8bffca4ff7f76bd14f1475fec9f36e8fd1bad4fc10e41204bec4a9f",
+      "reviewedStanzaHash": "6b5d0d66f8bffca4ff7f76bd14f1475fec9f36e8fd1bad4fc10e41204bec4a9f"
     },
     {
       "id": "rebuild-drops-lastgood-node",
@@ -599,7 +644,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "c693f535f056cd84d3dca05459c14f01b16720ef8954f10143c8930b35ed2249",
+      "stanzaHash": "b74a73b4ad1e41a2a0f4cbde3b59805346dd0871c79c09308adf01cc9c5f7dcf",
+      "reviewedStanzaHash": "b74a73b4ad1e41a2a0f4cbde3b59805346dd0871c79c09308adf01cc9c5f7dcf"
     },
     {
       "id": "broken-intermediate-descendants-unnamed",
@@ -634,7 +682,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "6f6630427732d0b27ef9ab64e184b881fd5042d6acf501de0ff9a02d97f03d18",
+      "stanzaHash": "3ed7ac0d1daff9c78b01ee65c457cfbbcde5c95b975a1c031b3ed5426ee78c0b",
+      "reviewedStanzaHash": "3ed7ac0d1daff9c78b01ee65c457cfbbcde5c95b975a1c031b3ed5426ee78c0b"
     },
     {
       "id": "repair-cycle-fails-fanouts",
@@ -669,7 +720,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "60071d472d2ee7e67756658ecc0e936b782e613ffd54ac2407082ada62ea64f7",
+      "stanzaHash": "eab6f2a8ada4f251ee24f22620012afb559e1c466eeabc9c26c43cad93be653f",
+      "reviewedStanzaHash": "eab6f2a8ada4f251ee24f22620012afb559e1c466eeabc9c26c43cad93be653f"
     },
     {
       "id": "document-symbols-source-order",
@@ -704,7 +758,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "acfec0eef384c99184d9081e1c163552c1e12dfb7eba3976425f6406caea6648",
+      "stanzaHash": "74a2155b8cb817150a13fea75959eb73ff811896657963af135bff82bed28255",
+      "reviewedStanzaHash": "74a2155b8cb817150a13fea75959eb73ff811896657963af135bff82bed28255"
     },
     {
       "id": "position-text-echo-unbounded",
@@ -739,7 +796,10 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "6b5d8d002306ee496f15178cd4968bfa87789c41a5f788396568b3b70638c6b1",
+      "stanzaHash": "ec0235f7d42ba95ee38d01a0bec310ccaa3dc295a903ccd26020c0dc1aa81796",
+      "reviewedStanzaHash": "ec0235f7d42ba95ee38d01a0bec310ccaa3dc295a903ccd26020c0dc1aa81796"
     },
     {
       "id": "writer-results-agent-shape",
@@ -780,14 +840,171 @@
       "worktreePath": null,
       "prUrl": null,
       "mergedAt": null,
-      "notes": null
+      "notes": null,
+      "fileSetHash": "5f3afc855cb65a2c071ba18b58a55fa5ef50d44f345e807ae650d166ebd798e9",
+      "stanzaHash": "c6ce5caa0263cc73e08bfbfe2d2b34f75911aeb3b19e5f088d32a8f2a37feb48",
+      "reviewedStanzaHash": "c6ce5caa0263cc73e08bfbfe2d2b34f75911aeb3b19e5f088d32a8f2a37feb48"
     }
   ],
-  "anchorVerification": "pending",
+  "anchorVerification": "performed",
   "conflictGraph": {
-    "edges": [],
-    "degrees": {},
-    "zeroDegreeInitiatives": []
+    "edges": [
+      {
+        "a": 3,
+        "b": 7,
+        "sharedFiles": [
+          "AGENTS.md"
+        ]
+      },
+      {
+        "a": 6,
+        "b": 16,
+        "sharedFiles": [
+          "test/broken-tsconfig.test.ts"
+        ]
+      },
+      {
+        "a": 6,
+        "b": 17,
+        "sharedFiles": [
+          "test/broken-tsconfig.test.ts"
+        ]
+      },
+      {
+        "a": 6,
+        "b": 18,
+        "sharedFiles": [
+          "test/broken-tsconfig.test.ts"
+        ]
+      },
+      {
+        "a": 6,
+        "b": 19,
+        "sharedFiles": [
+          "test/broken-tsconfig.test.ts"
+        ]
+      },
+      {
+        "a": 9,
+        "b": 13,
+        "sharedFiles": [
+          "test/navigation-tools.test.ts"
+        ]
+      },
+      {
+        "a": 9,
+        "b": 20,
+        "sharedFiles": [
+          "src/worker/handlers/navigation.ts"
+        ]
+      },
+      {
+        "a": 12,
+        "b": 13,
+        "sharedFiles": [
+          "src/worker/handlers/symbols.ts"
+        ]
+      },
+      {
+        "a": 12,
+        "b": 15,
+        "sharedFiles": [
+          "src/worker/handlers/symbols.ts"
+        ]
+      },
+      {
+        "a": 13,
+        "b": 15,
+        "sharedFiles": [
+          "src/worker/handlers/symbols.ts",
+          "test/tool-contracts.ts"
+        ]
+      },
+      {
+        "a": 13,
+        "b": 22,
+        "sharedFiles": [
+          "src/tools/shape.ts"
+        ]
+      },
+      {
+        "a": 16,
+        "b": 17,
+        "sharedFiles": [
+          "src/worker/context.ts",
+          "test/broken-tsconfig.test.ts"
+        ]
+      },
+      {
+        "a": 16,
+        "b": 18,
+        "sharedFiles": [
+          "test/broken-tsconfig.test.ts"
+        ]
+      },
+      {
+        "a": 16,
+        "b": 19,
+        "sharedFiles": [
+          "src/worker/context.ts",
+          "test/broken-tsconfig.test.ts"
+        ]
+      },
+      {
+        "a": 17,
+        "b": 18,
+        "sharedFiles": [
+          "src/compiler/project.ts",
+          "test/broken-tsconfig.test.ts"
+        ]
+      },
+      {
+        "a": 17,
+        "b": 19,
+        "sharedFiles": [
+          "src/worker/context.ts",
+          "test/broken-tsconfig.test.ts"
+        ]
+      },
+      {
+        "a": 18,
+        "b": 19,
+        "sharedFiles": [
+          "test/broken-tsconfig.test.ts"
+        ]
+      }
+    ],
+    "degrees": {
+      "1": 0,
+      "2": 0,
+      "3": 1,
+      "4": 0,
+      "6": 4,
+      "7": 1,
+      "8": 0,
+      "9": 2,
+      "10": 0,
+      "11": 0,
+      "12": 2,
+      "13": 4,
+      "15": 2,
+      "16": 4,
+      "17": 4,
+      "18": 4,
+      "19": 4,
+      "20": 1,
+      "21": 0,
+      "22": 1
+    },
+    "zeroDegreeInitiatives": [
+      1,
+      2,
+      4,
+      8,
+      10,
+      11,
+      21
+    ]
   },
   "selection": {
     "requestedCount": "auto",
@@ -838,5 +1055,149 @@
         ]
       }
     ]
-  }
+  },
+  "reviewFindings": {
+    "block": 0,
+    "warn": 15,
+    "info": 4
+  },
+  "lastReviewFindings": [
+    {
+      "initiativeId": "(plan)",
+      "severity": "warn",
+      "rule": "C2-graph-disagreement",
+      "evidence": "stored conflictGraph empty vs 19 rebuilt edges",
+      "resolved": true,
+      "resolution": "regenerated with `bsweep-state.mjs generations --persist` after review"
+    },
+    {
+      "initiativeId": "symbol-info-followups",
+      "severity": "warn",
+      "rule": "C2-wave-conflict",
+      "evidence": "orders 12-13 share symbols.ts",
+      "resolved": true,
+      "resolution": "generations serializes shared-file initiatives into different generations"
+    },
+    {
+      "initiativeId": "rebuild-drops-lastgood-node",
+      "severity": "warn",
+      "rule": "C2-wave-conflict",
+      "evidence": "orders 16-17 share context.ts + broken-tsconfig.test.ts",
+      "resolved": true,
+      "resolution": "generations serializes shared-file initiatives into different generations"
+    },
+    {
+      "initiativeId": "broken-intermediate-descendants-unnamed",
+      "severity": "warn",
+      "rule": "C2-wave-conflict",
+      "evidence": "orders 17-18 share project.ts + broken-tsconfig.test.ts",
+      "resolved": true,
+      "resolution": "generations serializes shared-file initiatives into different generations"
+    },
+    {
+      "initiativeId": "repair-cycle-fails-fanouts",
+      "severity": "warn",
+      "rule": "C2-wave-conflict",
+      "evidence": "orders 18-19 share broken-tsconfig.test.ts",
+      "resolved": true,
+      "resolution": "generations serializes shared-file initiatives into different generations"
+    },
+    {
+      "initiativeId": "cap-upper-bound",
+      "severity": "warn",
+      "rule": "3",
+      "evidence": "raising TOOLS_LIST_BYTES_CEILING needs operator sign-off (AGENTS.md:109, read-surface.test.ts:18-19); none recorded",
+      "resolved": true,
+      "resolution": "initiative deferred pending operator decision; not executed this run"
+    },
+    {
+      "initiativeId": "publish-plugin-packaging",
+      "severity": "warn",
+      "rule": "3",
+      "evidence": "package.json->npx hop of the defect-forced chain does not hold (package unpublished, npm view 404); plugin cannot start until publish-release-tooling lands"
+    },
+    {
+      "initiativeId": "writer-results-agent-shape",
+      "severity": "warn",
+      "rule": "3b",
+      "evidence": "tool-surface-only misapplied to a BREAKING result-shape change across 3 tool files",
+      "resolved": true,
+      "resolution": "Scope relabelled: one result-shape change across four writer tools, explicitly not tool-surface-only; TS2353 gate output must be recorded in the PR"
+    },
+    {
+      "initiativeId": "writer-results-agent-shape",
+      "severity": "warn",
+      "rule": "4",
+      "evidence": "two regression shapes (relative files/external; diagnostic line/character)"
+    },
+    {
+      "initiativeId": "get-syntax-tree-followups",
+      "severity": "warn",
+      "rule": "4",
+      "evidence": "four behaviours under one Acceptance bullet"
+    },
+    {
+      "initiativeId": "symbol-info-followups",
+      "severity": "warn",
+      "rule": "4",
+      "evidence": "three shapes across 3 test files"
+    },
+    {
+      "initiativeId": "callers-callees-followups",
+      "severity": "warn",
+      "rule": "4",
+      "evidence": "two shapes (callees scan skip; module-level src)"
+    },
+    {
+      "initiativeId": "enclosing-symbol-followups",
+      "severity": "warn",
+      "rule": "4",
+      "evidence": "two shapes (anchor correctness; bounded tokenization)"
+    },
+    {
+      "initiativeId": "find-implementations-non-identifier-names",
+      "severity": "warn",
+      "rule": "3",
+      "evidence": "edits shared test/fixtures/oop, absent from testFiles",
+      "resolved": true,
+      "resolution": "Scope now requires a per-test mkdtemp workspace and forbids editing test/fixtures/oop (same fix applied to callers-callees-followups and document-symbols-source-order)"
+    },
+    {
+      "initiativeId": "noowner-broken-at-build",
+      "severity": "warn",
+      "rule": "5b",
+      "evidence": "NoOwnerError constructor change with no fanout probe",
+      "resolved": true,
+      "resolution": "probe recorded in Risks (3 construct sites, optional param, no ripple; diagnostics.ts:181 path out of scope); fanoutEstimate 2"
+    },
+    {
+      "initiativeId": "writer-results-agent-shape",
+      "severity": "info",
+      "rule": "3",
+      "evidence": "gate-forced types.ts+diagnostics.ts pair holds (diagnostics.ts:17 TS2353)"
+    },
+    {
+      "initiativeId": "runtime-read-dead-code",
+      "severity": "info",
+      "rule": "4",
+      "evidence": "gate-forced claim holds (typecheck includes test/**; 33 sites / 6 files)"
+    },
+    {
+      "initiativeId": "worker-max-old-space-size",
+      "severity": "info",
+      "rule": "anchor",
+      "evidence": "minor line drift in AGENTS.md:95 / context.ts:45"
+    },
+    {
+      "initiativeId": "(plan)",
+      "severity": "info",
+      "rule": "stale-row",
+      "evidence": "all 21 rows present; plan.md header counts the split parent"
+    }
+  ],
+  "conflictGraphInputHash": "f8b8a21e453ad6628acd384e6f7722de30c162dcc5c539130236514e1768fc1b",
+  "planHash": "d1cf4b79bb3d3808964dc0c384a000050bdbddd536597ca03790d2ff8047749f",
+  "backlogSnapshotHash": "0bd7acbefe8fcacb6f9456542a2b39993d872897a97d71092e30c90a7a93b0d5",
+  "reviewedPlanHash": "d1cf4b79bb3d3808964dc0c384a000050bdbddd536597ca03790d2ff8047749f",
+  "reviewedBacklogSnapshotHash": "0bd7acbefe8fcacb6f9456542a2b39993d872897a97d71092e30c90a7a93b0d5"
 }
