@@ -20,19 +20,26 @@ export class PathEscapeError extends Error {
  *
  * `prefix` is `''` for a genuinely relative path; otherwise it always ends at the root boundary
  * (`//srv/share/`, `C:/`, `/`) except for the drive-relative form `C:` (`C:foo`), which is
- * relative to the drive's current directory and so must NOT clamp `..`.
+ * relative to the drive's current directory and so must NOT clamp `..`. `rooted` is true exactly
+ * when `prefix` is such a root boundary.
  */
-function splitRoot(slashed: string): { prefix: string; rest: string } {
+function splitRoot(slashed: string): { prefix: string; rest: string; rooted: boolean } {
+  const split = (prefix: string, rest: string) => ({
+    prefix,
+    rest,
+    rooted: prefix !== '' && prefix.endsWith('/'),
+  });
+
   // UNC: //server/share (both components required; a bare //server is not a root)
   const unc = /^\/\/([^/]+)\/([^/]+)(?:\/|$)/.exec(slashed);
-  if (unc) return { prefix: `//${unc[1]}/${unc[2]}/`, rest: slashed.slice(unc[0].length) };
+  if (unc) return split(`//${unc[1]}/${unc[2]}/`, slashed.slice(unc[0].length));
 
   const drive = /^([a-zA-Z]:)(\/?)/.exec(slashed);
   // Drive-absolute (C:/...) roots and clamps; drive-relative (C:...) does not.
-  if (drive) return { prefix: drive[1]! + drive[2]!, rest: slashed.slice(drive[0].length) };
+  if (drive) return split(drive[1]! + drive[2]!, slashed.slice(drive[0].length));
 
-  if (slashed.startsWith('/')) return { prefix: '/', rest: slashed.slice(1) };
-  return { prefix: '', rest: slashed };
+  if (slashed.startsWith('/')) return split('/', slashed.slice(1));
+  return split('', slashed);
 }
 
 /** Normalize the below-root remainder, clamping leading `..` at the root as `path.win32.resolve` does. */
@@ -43,13 +50,14 @@ function normalizeBelowRoot(rest: string): string {
 
 export function normalizePath(p: string): string {
   const slashed = p.replace(/\\/g, '/');
-  const { prefix, rest } = splitRoot(slashed);
+  const { prefix, rest, rooted } = splitRoot(slashed);
 
   let norm: string;
-  if (prefix === '' || !prefix.endsWith('/')) {
+  if (!rooted) {
     // Relative, or drive-relative (`C:foo`): `..` is meaningful, so do not clamp it.
     norm = prefix + (rest === '' ? '' : posix.normalize(rest));
-    if (norm === '') norm = posix.normalize(slashed);
+    // Only the empty input reaches here empty (a drive-relative prefix is never ''); it means "here".
+    if (norm === '') norm = '.';
   } else {
     // Rooted: the root is preserved verbatim and a bare root keeps its trailing slash.
     norm = prefix + normalizeBelowRoot(rest);
@@ -67,8 +75,8 @@ export function normalizePath(p: string): string {
  */
 export function parentDir(p: string): string {
   const n = normalizePath(p);
-  const { prefix, rest } = splitRoot(n);
-  if (prefix === '' || !prefix.endsWith('/')) return posix.dirname(n);
+  const { prefix, rest, rooted } = splitRoot(n);
+  if (!rooted) return posix.dirname(n);
   const below = rest.replace(/\/+$/, '');
   if (below === '') return prefix; // already a root
   const idx = below.lastIndexOf('/');
