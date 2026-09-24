@@ -8,15 +8,17 @@ import { SERVER_NAME, SERVER_VERSION } from '../tools/server-info.js';
 import type { ToolDescriptor } from '../tools/types.js';
 import { Runtime } from './runtime.js';
 import { WorkerRemoteError } from './supervisor.js';
+import { WorkspaceRegistryError } from '../core/workspace-registry.js';
 
 export { listTools };
 
 function errorText(e: unknown): string {
   if (!(e instanceof Error)) return String(e);
-  // A worker-origin failure carries a stable code the client can branch on; host-thrown errors
-  // have none and keep their previous text exactly. Matched by class, not by a `code` property:
-  // Node's own fs/IPC errors carry an unrelated string `code` (ENOENT, EPIPE, ...).
-  const suffix = e instanceof WorkerRemoteError ? ` [${e.code}]` : '';
+  // Worker-origin failures and workspace-resolution failures carry a stable code the client can
+  // branch on; other host-thrown errors have none and keep their previous text exactly. Matched by
+  // class, not by a `code` property: Node's own fs/IPC errors carry an unrelated string `code`
+  // (ENOENT, EPIPE, ...).
+  const suffix = e instanceof WorkerRemoteError || e instanceof WorkspaceRegistryError ? ` [${e.code}]` : '';
   return `${e.name}: ${e.message}${suffix}`;
 }
 

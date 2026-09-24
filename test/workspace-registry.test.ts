@@ -6,9 +6,21 @@ import { FileWriter } from '../src/host/file-writer.js';
 import { PathEscapeError } from '../src/core/paths.js';
 import {
   AmbiguousWorkspaceError,
+  NoWorkspaceLoadedError,
+  UnknownWorkspaceError,
   WorkspaceIdRequiredError,
   WorkspaceRegistry,
+  WorkspaceRegistryError,
 } from '../src/core/workspace-registry.js';
+
+function thrown(fn: () => unknown): unknown {
+  try {
+    fn();
+  } catch (e) {
+    return e;
+  }
+  throw new Error('should have thrown');
+}
 
 describe('WorkspaceRegistry', () => {
   it('a read may omit workspaceId when exactly one is loaded', () => {
@@ -113,5 +125,56 @@ describe('WorkspaceRegistry', () => {
   it('a read with zero workspaces loaded is an error, not a silent empty', () => {
     const r = new WorkspaceRegistry();
     expect(() => r.resolve(undefined, { mutating: false })).toThrowError(/no workspace/i);
+  });
+
+  describe('every resolution failure is a coded WorkspaceRegistryError', () => {
+    it('WorkspaceIdRequired', () => {
+      const r = new WorkspaceRegistry();
+      r.add('/a');
+      const e = thrown(() => r.resolve(undefined, { mutating: true }));
+      expect(e).toBeInstanceOf(WorkspaceRegistryError);
+      expect(e).toBeInstanceOf(WorkspaceIdRequiredError);
+      expect((e as WorkspaceRegistryError).code).toBe('WorkspaceIdRequired');
+    });
+
+    it('AmbiguousWorkspace', () => {
+      const r = new WorkspaceRegistry();
+      r.add('/a');
+      r.add('/b');
+      const e = thrown(() => r.resolve(undefined, { mutating: false }));
+      expect(e).toBeInstanceOf(WorkspaceRegistryError);
+      expect(e).toBeInstanceOf(AmbiguousWorkspaceError);
+      expect((e as WorkspaceRegistryError).code).toBe('AmbiguousWorkspace');
+    });
+
+    it('UnknownWorkspace lists the loaded ids', () => {
+      const r = new WorkspaceRegistry();
+      const a = r.add('/a');
+      const b = r.add('/b');
+      const e = thrown(() => r.resolve('ws_nope', { mutating: false }));
+      expect(e).toBeInstanceOf(WorkspaceRegistryError);
+      expect(e).toBeInstanceOf(UnknownWorkspaceError);
+      expect((e as UnknownWorkspaceError).code).toBe('UnknownWorkspace');
+      expect((e as UnknownWorkspaceError).name).toBe('UnknownWorkspaceError');
+      expect((e as UnknownWorkspaceError).loaded).toEqual([a, b]);
+      expect((e as Error).message).toBe(`Unknown workspaceId: ws_nope. Loaded: ${a}, ${b}`);
+    });
+
+    it('UnknownWorkspace says none when nothing is loaded', () => {
+      const r = new WorkspaceRegistry();
+      const e = thrown(() => r.resolve('ws_nope', { mutating: true }));
+      expect(e).toBeInstanceOf(UnknownWorkspaceError);
+      expect((e as Error).message).toBe('Unknown workspaceId: ws_nope. Loaded: none');
+    });
+
+    it('NoWorkspaceLoaded', () => {
+      const r = new WorkspaceRegistry();
+      const e = thrown(() => r.resolve(undefined, { mutating: false }));
+      expect(e).toBeInstanceOf(WorkspaceRegistryError);
+      expect(e).toBeInstanceOf(NoWorkspaceLoadedError);
+      expect((e as WorkspaceRegistryError).code).toBe('NoWorkspaceLoaded');
+      expect((e as Error).name).toBe('NoWorkspaceLoadedError');
+      expect((e as Error).message).toBe('No workspace is loaded; call workspace_load first.');
+    });
   });
 });
