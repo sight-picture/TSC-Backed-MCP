@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import type { Tool } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
 import { SPINE_TOOLS } from '../../src/tools/catalog.js';
+import { toWireInputSchema } from '../../src/tools/schema.js';
 import { createApplyIo } from '../../src/tools/apply-io.js';
 import { createServer } from '../../src/host/server.js';
 import { Runtime } from '../../src/host/runtime.js';
@@ -13,15 +16,15 @@ import { srcFiles, stripComments, throwsBareError } from './scan.js';
 const DESCRIPTION_LIMIT = 400;
 // The serialized tools/list result exactly as a client receives it, for the full (writable) surface.
 // Every tool schema is paid for in every agent session; this only ever goes DOWN without operator
-// sign-off. Re-baselined 2026-09-24 with operator sign-off from a hand-built mirror (23800, which
-// did not match the SDK's serialization) to the measured wire payload including
-// `openWorldHint: false` on every tool.
-const TOOLS_LIST_BYTES_CEILING = 24446;
+// sign-off. History: 24446 was the measured SDK-built payload including `openWorldHint: false`;
+// lowered 2026-09-24 to the measured size once server.ts built the list itself without `$schema`,
+// the safe-integer bounds and `execution` (no description or annotation removed).
+const TOOLS_LIST_BYTES_CEILING = 21292;
 
-// Measured through the real server and SDK client, not a reconstruction: the SDK chooses the JSON
-// Schema dialect and adds per-tool fields (`execution`), and annotations come from server.ts, so a
-// mirror silently misses changes to either.
-async function toolsListBytes(): Promise<{ bytes: number; count: number }> {
+// Measured through the real server and SDK client, not a reconstruction: server.ts builds each
+// entry (schema conversion + annotations) and the SDK serializes it, so a mirror silently misses
+// changes to either.
+async function listedTools(): Promise<Tool[]> {
   const saved = process.env.TS_MCP_READONLY;
   delete process.env.TS_MCP_READONLY; // the full surface, writers included, is the budgeted payload
   const runtime = new Runtime(createApplyIo);
@@ -31,8 +34,7 @@ async function toolsListBytes(): Promise<{ bytes: number; count: number }> {
     const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
     await server.connect(serverSide);
     await client.connect(clientSide);
-    const { tools } = await client.listTools();
-    return { bytes: Buffer.byteLength(JSON.stringify(tools), 'utf8'), count: tools.length };
+    return (await client.listTools()).tools;
   } finally {
     await client.close();
     await server.close();
@@ -62,9 +64,50 @@ describe('structural: tool descriptions are budgeted', () => {
   });
 
   it('the serialized tools/list, as a client receives it, stays under the ceiling', async () => {
-    const { bytes, count } = await toolsListBytes();
-    expect(count, 'measured a partial surface').toBe(SPINE_TOOLS.length);
-    expect(bytes).toBeLessThanOrEqual(TOOLS_LIST_BYTES_CEILING);
+    const tools = await listedTools();
+    expect(tools.length, 'measured a partial surface').toBe(SPINE_TOOLS.length);
+    expect(Buffer.byteLength(JSON.stringify(tools), 'utf8')).toBeLessThanOrEqual(TOOLS_LIST_BYTES_CEILING);
+  });
+
+  it('tools/list carries no lossless overhead: no $schema, no safe-integer bounds, no execution', async () => {
+    const wire = JSON.stringify(await listedTools());
+    expect(wire).not.toContain('"$schema"');
+    expect(wire).not.toContain(String(Number.MAX_SAFE_INTEGER));
+    expect(wire).not.toContain('"execution"');
+  });
+});
+
+describe('structural: toWireInputSchema', () => {
+  it('drops only the safe-integer bounds; a real bound and every description survive', () => {
+    const wire = toWireInputSchema({
+      n: z.number().int().min(1).describe('count'),
+      m: z.number().int().max(5),
+      s: z.string().optional(),
+    });
+    expect(wire).toEqual({
+      type: 'object',
+      properties: {
+        n: { type: 'integer', minimum: 1, description: 'count' },
+        m: { type: 'integer', maximum: 5 },
+        s: { type: 'string' },
+      },
+      required: ['n', 'm'],
+    });
+  });
+
+  it('a shape-less tool advertises an empty object schema', () => {
+    expect(toWireInputSchema({})).toEqual({ type: 'object', properties: {} });
+  });
+});
+
+describe('structural: workspaceId field text is stated once in source', () => {
+  it('no tool module restates a shared workspaceId description', () => {
+    const texts = ['Omit only when exactly one workspace is loaded.', 'Required: mutating tools never guess the workspace.'];
+    const restated = srcFiles()
+      .filter((f) => f.file.startsWith('src/tools/') && f.file !== 'src/tools/schema.ts')
+      .filter((f) => texts.some((t) => f.code.includes(t)))
+      .map((f) => f.file);
+    expect(restated).toEqual([]);
   });
 });
 

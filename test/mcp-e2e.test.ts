@@ -66,6 +66,15 @@ describe('MCP server over stdio', () => {
       expect(t.description, t.name).toBeTruthy();
     }
     expect((byName.rename_apply!.inputSchema.required ?? []) as string[]).toEqual(expect.arrayContaining(['workspaceId', 'editId']));
+    // The hand-built list keeps every field description and the declared bounds.
+    const renameProps = byName.rename_apply!.inputSchema.properties as Record<string, { description?: string }>;
+    expect(renameProps.workspaceId!.description).toBe('Required: mutating tools never guess the workspace.');
+    const findRefs = byName.find_references!.inputSchema;
+    expect(findRefs.required ?? []).toEqual(expect.arrayContaining(['file', 'line', 'text']));
+    const findProps = findRefs.properties as Record<string, { description?: string; minimum?: number; maximum?: number }>;
+    expect(findProps.workspaceId!.description).toBe('Omit only when exactly one workspace is loaded.');
+    expect(findProps.line).toMatchObject({ type: 'integer', minimum: 1, description: '1-based line, as shown by Read/grep.' });
+    expect(findProps.line!.maximum).toBeUndefined();
     expect(Object.keys(byName.rename_preview!.inputSchema.properties ?? {})).toEqual(expect.arrayContaining(['cap', 'diffLimit']));
   });
 
