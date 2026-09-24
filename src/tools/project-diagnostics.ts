@@ -7,7 +7,7 @@ export const projectDiagnosticsTool = {
   name: 'project_diagnostics',
   readOnly: true,
   description:
-    'Compiler errors/warnings, grouped by file as {line, character, code, severity, message}, with a summary of counts by code and severity (true counts even when capped). `files` checks exactly those files (use it after an edit); `project` restricts to one tsconfig; default is every project. Files no project owns are listed in `unchecked`.',
+    'Compiler errors/warnings by file as {line, character, code, severity, message}, with a summary of counts by code and severity (true counts even when capped). `files` checks just those (use after an edit); `project` restricts to one tsconfig; default: every project. Unowned files go to `unchecked`; a missing path fails FileNotFound.',
   workerKind: 'projectDiagnostics',
   inputSchema: {
     workspaceId: workspaceIdField,

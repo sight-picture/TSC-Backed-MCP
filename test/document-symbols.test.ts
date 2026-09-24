@@ -41,11 +41,11 @@ describe('document_symbols', () => {
     expect(r.projects.every((p) => p.fileCount > 0)).toBe(true);
   });
 
-  it('errors with candidates when the file is owned by no project', async () => {
+  it('errors with candidates when an existing file is owned by no project', async () => {
     sup = new Supervisor();
     await sup.spawn('ws_1', flat);
     await expect(
-      sup.request('ws_1', { kind: 'documentSymbols', file: resolve('test/fixtures/flat/nope.ts') }),
+      sup.request('ws_1', { kind: 'documentSymbols', file: flat }),
     ).rejects.toThrowError(/No registered project owns/);
   });
 

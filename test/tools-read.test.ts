@@ -66,9 +66,21 @@ describe('goto_definition (agent-facing)', () => {
     expect(err.message).toMatch(/tokens on that line: export, const, greeting, greet/);
   });
 
-  it('a workspace-relative file that no project owns is an attributed NoOwner error', async () => {
+  it('a workspace-relative file that does not exist is FileNotFound naming the resolved path, not NoOwner', async () => {
     const err = (await gotoDefinitionTool.run(rt, { file: 'src/missing.ts', line: 1, text: 'x' }).catch((e: unknown) => e)) as WorkerRemoteError;
+    expect(err.code).toBe('FileNotFound');
+    expect(err.message).toContain(`file not found: ${resolve('test/fixtures/flat/src/missing.ts').replace(/\\/g, '/')}`);
+  });
+
+  it('an existing file no project owns is still an attributed NoOwner error', async () => {
+    const err = (await documentSymbolsTool.run(rt, { file: 'tsconfig.json' }).catch((e: unknown) => e)) as WorkerRemoteError;
     expect(err.code).toBe('NoOwner');
+  });
+
+  it.each(['src', ''])('a directory (%j) is refused as not a file', async (file) => {
+    const err = (await findReferencesTool.run(rt, { file, line: 1, text: 'x' }).catch((e: unknown) => e)) as WorkerRemoteError;
+    expect(err.code).toBe('InvalidArgument');
+    expect(err.message).toMatch(/is a directory, not a file/);
   });
 });
 

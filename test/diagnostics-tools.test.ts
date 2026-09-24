@@ -47,10 +47,18 @@ describe('projectDiagnostics', () => {
     expect(r.total).toBe(1);
   });
 
-  it('a file no project owns is reported in `unchecked`, not treated as clean and not an error', async () => {
-    const r = (await ask('projectDiagnostics', { files: [normalizePath(resolve('test/fixtures/oop/src/missing.ts'))] })) as unknown as Project;
+  it('an existing file no project owns is reported in `unchecked`, not treated as clean and not an error', async () => {
+    const r = (await ask('projectDiagnostics', { files: [normalizePath(oopTsconfig)] })) as unknown as Project;
     expect(r.total).toBe(0);
-    expect(r.unchecked).toHaveLength(1);
+    expect(r.unchecked).toEqual([normalizePath(oopTsconfig)]);
+  });
+
+  it('a path that does not exist fails the request with FileNotFound, never `unchecked`', async () => {
+    const missing = normalizePath(resolve('test/fixtures/oop/src/missing.ts'));
+    const err = await ask('projectDiagnostics', { files: [normalizePath(bad), missing] }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WorkerRemoteError);
+    expect((err as WorkerRemoteError).code).toBe('FileNotFound');
+    expect((err as WorkerRemoteError).message).toContain(`file not found: ${missing}`);
   });
 
   it('severity filters both the details and the summary', async () => {

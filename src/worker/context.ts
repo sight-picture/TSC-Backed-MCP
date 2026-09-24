@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { buildProjects, projectsSeeing, readConfigWith, type ProjectHost } from '../compiler/project.js';
 import { inputsUnchanged, readConfigTracked } from '../compiler/config-inputs.js';
@@ -7,7 +8,7 @@ import { NoOwnerError, resolveOwner } from '../core/ownership.js';
 import { normalizePath, pathKey } from '../core/paths.js';
 import { LineIndex, codeIdentifiers, describeSpan, resolveToken, type Token } from '../core/position.js';
 import type { FailedProject, RawHit } from '../core/results.js';
-import { InvalidArgumentError, InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
+import { FileNotFoundError, InvalidArgumentError, InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
 import type { Diagnostic } from '../core/types.js';
 
 export type WorkerState = {
@@ -187,8 +188,31 @@ export function assertOwnerHealthy(state: WorkerState, owner: ProjectHost): void
   if (detail !== undefined) throw new InvalidTsconfigError(owner.node.path, detail);
 }
 
+/**
+ * A path no project owns may simply not exist, or name a directory: say which, rather than NoOwner.
+ * Returns normally for an existing regular file (the caller keeps its NoOwner). Called only on an
+ * owner miss, so an owned path never pays for the stat.
+ */
+export function assertIsFile(file: string): void {
+  const s = statSync(file, { throwIfNoEntry: false });
+  if (s === undefined) throw new FileNotFoundError(file);
+  if (s.isDirectory()) throw new InvalidArgumentError(`${file} is a directory, not a file`);
+}
+
+/**
+ * The owning project. On a miss a missing path is FileNotFound and a directory InvalidArgument; only
+ * an existing unowned file is NoOwner (so ownerOf's refresh-and-retry and resolveReader's membership
+ * fallback still see NoOwner for a file created since load).
+ */
 export function resolveIn(ps: ProjectHost[], file: string): ProjectHost {
-  const node = resolveOwner(normalizePath(file), ps.map((p) => p.node));
+  const f = normalizePath(file);
+  let node: ProjectHost['node'];
+  try {
+    node = resolveOwner(f, ps.map((p) => p.node));
+  } catch (e) {
+    if (e instanceof NoOwnerError) assertIsFile(f);
+    throw e;
+  }
   return ps.find((p) => p.node.path === node.path)!;
 }
 
@@ -342,9 +366,10 @@ export async function diagnosticsByOwner(
     try {
       owner = ownerOf(state, f);
     } catch (e) {
-      // no owner, or an owner whose tsconfig is broken (reported by the fan-outs via `failed`): the
+      // no owner, no such file (a rename's before/after batch names files that exist on only one
+      // side), or an owner whose tsconfig is broken (reported by the fan-outs via `failed`): the
       // file cannot be checked honestly, so it is `unchecked` rather than failing the whole batch
-      if (e instanceof NoOwnerError || e instanceof InvalidTsconfigError) {
+      if (e instanceof NoOwnerError || e instanceof FileNotFoundError || e instanceof InvalidTsconfigError) {
         unchecked.push(f);
         continue;
       }

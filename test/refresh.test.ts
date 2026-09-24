@@ -76,7 +76,7 @@ describe('C1: files created after workspace_load', () => {
     });
     expect(r.items.map((i) => i.file)).not.toContain(normalizePath(created()));
     expect(r.items.length).toBeGreaterThan(0);
-    await expect(rt.read('documentSymbols', { workspaceId: ws, file: created() })).rejects.toThrowError(/No registered project owns/);
+    await expect(rt.read('documentSymbols', { workspaceId: ws, file: created() })).rejects.toThrowError(/file not found: /);
   });
 });
 
