@@ -6,7 +6,9 @@ export const workspaceLoadTool = {
   readOnly: true,
   description:
     'Load a workspace from an ABSOLUTE path to its root tsconfig.json (solution-style roots expand to their referenced projects). Uses the TypeScript installed in that workspace. Repeating the call with the same path reuses the workspace and respawns a crashed worker.',
-  inputSchema: { path: z.string().describe('Absolute path to the workspace root tsconfig.json.') },
+  inputSchema: {
+    path: z.string().describe('Absolute root tsconfig.json path, or its directory. Non-config files (package.json) are refused.'),
+  },
   run: (rt, args: { path: string }) => rt.load(args.path),
 } satisfies ToolDescriptor;
 

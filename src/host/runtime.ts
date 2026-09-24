@@ -1,5 +1,5 @@
-import { existsSync, statSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { basename, isAbsolute, join, resolve } from 'node:path';
 import { PathEscapeError, assertWithinRoot, normalizePath } from '../core/paths.js';
 import { WorkspaceRegistry, type WorkspaceEntry } from '../core/workspace-registry.js';
 import type { EditPreview } from '../core/types.js';
@@ -38,6 +38,66 @@ export class RenameOutsideRootError extends PathEscapeError {
   }
 }
 
+const CONFIG_NAME = /^(ts|js)config(\..+)?\.json$/i;
+const CONFIG_KEYS = ['compilerOptions', 'files', 'include', 'references', 'extends'] as const;
+
+/**
+ * Turn a workspace_load `path` into the project config it names, or refuse it. A directory resolves
+ * to its own tsconfig.json; a file must be a TS/JS project config — `tsconfig*.json`/`jsconfig*.json`
+ * by name, or JSON(C) carrying at least one config key. Anything else (e.g. package.json) would load
+ * as a default-options project over the whole directory, so it is refused rather than guessed at.
+ */
+function resolveConfigPath(path: string): string {
+  if (!existsSync(path)) throw new WorkspaceLoadError(`No tsconfig file at ${path}`);
+  if (statSync(path).isDirectory()) {
+    const candidate = join(path, 'tsconfig.json');
+    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
+    throw new WorkspaceLoadError(
+      `${path} is a directory and ${candidate} does not exist; pass the absolute path of the workspace's tsconfig.json`,
+    );
+  }
+  if (!statSync(path).isFile()) throw new WorkspaceLoadError(`No tsconfig file at ${path}`);
+  if (CONFIG_NAME.test(basename(path))) return path;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stripJsonc(readFileSync(path, 'utf8')));
+  } catch {
+    parsed = undefined;
+  }
+  const isConfig =
+    parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) && CONFIG_KEYS.some((k) => k in parsed);
+  if (!isConfig) {
+    throw new WorkspaceLoadError(
+      `${path} is not a TypeScript/JavaScript project config: expected a tsconfig*.json/jsconfig*.json file, ` +
+        `or a JSON file with at least one of ${CONFIG_KEYS.join(', ')}`,
+    );
+  }
+  return path;
+}
+
+/** Drop `//` and block comments (outside strings) and trailing commas so tsconfig-style JSONC parses. */
+function stripJsonc(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (c === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      out += text.slice(i, j + 1);
+      i = j;
+    } else if (c === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      out += '\n';
+    } else if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end === -1 ? text.length : end + 1;
+    } else {
+      out += c;
+    }
+  }
+  return out.replace(/,(\s*[}\]])/g, '$1');
+}
+
 export type ProjectInfo = { path: string; fileCount: number };
 export type WorkspaceSummary = { workspaceId: string; configPath: string; rootDir: string; running: boolean };
 
@@ -58,9 +118,7 @@ export class Runtime {
     if (typeof path !== 'string' || !isAbsolute(path)) {
       throw new WorkspaceLoadError(`workspace_load needs an ABSOLUTE path to a tsconfig.json; got ${JSON.stringify(path)}`);
     }
-    if (!existsSync(path) || !statSync(path).isFile()) {
-      throw new WorkspaceLoadError(`No tsconfig file at ${path}`);
-    }
+    path = resolveConfigPath(path);
     const existed = this.registry.list().length;
     const id = this.registry.add(path);
     const entry = this.registry.resolve(id, { mutating: false });
