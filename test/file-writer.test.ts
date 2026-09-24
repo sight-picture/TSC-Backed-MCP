@@ -5,7 +5,7 @@ import { join, dirname } from 'node:path';
 import { FileWriter, ReadOnlyViolationError } from '../src/host/file-writer.js';
 import { PathEscapeError } from '../src/core/paths.js';
 import { UnsupportedEncodingError } from '../src/core/source-text.js';
-import { EditStore, PreconditionDriftError } from '../src/host/edit-store.js';
+import { EditStore, PreconditionDriftError, RevertConflictError } from '../src/host/edit-store.js';
 import { hashContent } from '../src/core/hash.js';
 
 // Lets one test make the temp-file write inside FileWriter#write() fail while
@@ -329,5 +329,39 @@ describe('FileWriter BOM handling (single text source, matches ts.sys.readFile)'
     expect(err).toBeInstanceOf(UnsupportedEncodingError);
     expect(err).not.toBeInstanceOf(PreconditionDriftError);
     expect((err as Error).message).toContain('UTF-16LE');
+  });
+
+  it('through EditStore.revertLast the refusal surfaces as UnsupportedEncodingError, not RevertConflictError', () => {
+    const f = join(root, 'utf16-revert.ts');
+    writeFileSync(f, Buffer.from('abc\r\ndef\r\n', 'utf8'));
+    const w = new FileWriter(root);
+    const before = w.read(f);
+    const store = new EditStore('ws_1');
+    store.stage({
+      editId: 'e1',
+      workspaceId: 'ws_1',
+      fileChanges: [{ fileName: f, textChanges: [{ span: { start: 0, length: 1 }, newText: 'Z' }] }],
+      diff: '',
+      affectedFiles: [f],
+      preconditions: { [f]: hashContent(before) },
+      diagnosticsBefore: [],
+    });
+    const { sequence } = store.commit('e1', w);
+    const after = readFileSync(f, 'utf8');
+    // Rewrite the committed target as UTF-16LE-with-BOM: the revert's re-read hits the refusal.
+    writeFileSync(f, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(after, 'utf16le')]));
+    let err: unknown;
+    try {
+      store.revertLast(w);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(UnsupportedEncodingError);
+    expect(err).not.toBeInstanceOf(RevertConflictError);
+    expect((err as Error).message).toContain('UTF-16LE');
+    // The refusal dropped nothing: restore the UTF-8 post-edit bytes and the same record reverts.
+    writeFileSync(f, Buffer.from(after, 'utf8'));
+    expect(store.revertLast(w)).toBe(sequence);
+    expect(readFileSync(f, 'utf8')).toBe(before);
   });
 });
