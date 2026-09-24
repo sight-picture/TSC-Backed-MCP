@@ -1,19 +1,19 @@
 {
   "schemaVersion": 4,
   "generatedAt": "2026-09-24T17:14:29.108Z",
-  "backlogSnapshot": "2026-09-24T16:56:33Z",
+  "backlogSnapshot": "2026-09-24T17:47:09Z",
   "addendaLoaded": true,
   "phase": "complete",
   "cycleCount": 0,
   "maxCycles": 2,
-  "completed": false,
+  "completed": true,
   "reviewStatus": "passed-with-warnings",
   "readyForExecute": true,
   "initiatives": [
     {
       "id": "tools-list-schema-dedup",
       "order": 1,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "tools-list-schema-dedup"
       ],
@@ -44,14 +44,24 @@
         "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/tools-list-schema-dedup",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/90",
+      "mergedAt": "2026-09-24T17:45:07Z",
       "notes": null,
       "fileSetHash": "c1cabf51cdba43b64eebe02e35091635b237e6949e69b4f9175991a8c1c509cc",
       "stanzaHash": "aabc84dcef142fe3074cda218892ff7510fe266daf9dfe43bc8ac503a7224328",
-      "reviewedStanzaHash": "aabc84dcef142fe3074cda218892ff7510fe266daf9dfe43bc8ac503a7224328"
+      "reviewedStanzaHash": "aabc84dcef142fe3074cda218892ff7510fe266daf9dfe43bc8ac503a7224328",
+      "integrationGate": {
+        "pr": 90,
+        "base": "main",
+        "mainOid": "c693ec0b438459c5ecdf20640e2e648d1e5a3981",
+        "headOid": "4bd9a594e87d3c9083ef2c87074f48ccb2955b46",
+        "gatedTree": "421b7447b6898ae347b6cbbf99692e93dc28bb8e",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/a5c5e8f5-8f3b-4a76-a66a-863d1af0e83f/scratchpad/20260924T171428Z_backlog-remediate/gate-logs/gate-tools-list-schema-dedup-pr90-20260924T174346820Z-35412.log",
+        "gatedAt": "2026-09-24T17:44:58.095Z"
+      }
     }
   ],
   "anchorVerification": "performed",
@@ -120,5 +130,6 @@
   "planHash": "cee9a38dfc3cbeed45fca61a2c16574fa2f6517acfcb4cd3495d7d1079a2cc21",
   "backlogSnapshotHash": "175ee0479d4d8d7252c20f68ec0a9b5db126fedbb178a93877b33c7bb2acc203",
   "reviewedPlanHash": "cee9a38dfc3cbeed45fca61a2c16574fa2f6517acfcb4cd3495d7d1079a2cc21",
-  "reviewedBacklogSnapshotHash": "175ee0479d4d8d7252c20f68ec0a9b5db126fedbb178a93877b33c7bb2acc203"
+  "reviewedBacklogSnapshotHash": "175ee0479d4d8d7252c20f68ec0a9b5db126fedbb178a93877b33c7bb2acc203",
+  "completedAt": "2026-09-24T17:47:55.873Z"
 }

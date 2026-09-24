@@ -53,6 +53,7 @@
 - The rename-edit builder types its LanguageService argument structurally instead of `any`, so the strict typecheck covers its compiler calls.
 - The backlog-sweep addenda's hotspot sizes and CHANGELOG convention note now match the repository.
 - The UTF-8 BOM constant is written as a `\uFEFF` escape instead of a raw invisible character.
+- tools/list is about 13% smaller: the `$schema` URI, safe-integer bounds and `execution` field are no longer sent, with no descriptions or annotations lost; repeated workspace field text is shared in source; ceiling lowered to the measured size.
 
 ### Maintenance
 
