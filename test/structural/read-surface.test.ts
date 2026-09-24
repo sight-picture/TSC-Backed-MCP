@@ -18,8 +18,10 @@ const DESCRIPTION_LIMIT = 400;
 // Every tool schema is paid for in every agent session; this only ever goes DOWN without operator
 // sign-off. History: 24446 was the measured SDK-built payload including `openWorldHint: false`;
 // lowered 2026-09-24 to the measured size once server.ts built the list itself without `$schema`,
-// the safe-integer bounds and `execution` (no description or annotation removed).
-const TOOLS_LIST_BYTES_CEILING = 21292;
+// the safe-integer bounds and `execution` (no description or annotation removed). Raised 2026-09-24
+// by exactly +256 B (21292 -> 21548), the measured cost of describing the five bare inputs
+// (workspace_close/revert_apply_by_sequence workspaceId, both editIds, sequence).
+const TOOLS_LIST_BYTES_CEILING = 21548;
 
 // Measured through the real server and SDK client, not a reconstruction: server.ts builds each
 // entry (schema conversion + annotations) and the SDK serializes it, so a mirror silently misses
@@ -67,6 +69,17 @@ describe('structural: tool descriptions are budgeted', () => {
     const tools = await listedTools();
     expect(tools.length, 'measured a partial surface').toBe(SPINE_TOOLS.length);
     expect(Buffer.byteLength(JSON.stringify(tools), 'utf8')).toBeLessThanOrEqual(TOOLS_LIST_BYTES_CEILING);
+  });
+
+  it('every tool input property on the wire carries a non-empty description', async () => {
+    const tools = await listedTools();
+    const bare = tools.flatMap((t) =>
+      Object.entries(t.inputSchema.properties ?? {})
+        .filter(([, p]) => typeof (p as { description?: unknown }).description !== 'string' || !(p as { description: string }).description.trim())
+        .map(([name]) => `${t.name}.${name}`),
+    );
+    expect(tools.length, 'measured a partial surface').toBe(SPINE_TOOLS.length);
+    expect(bare).toEqual([]);
   });
 
   it('tools/list carries no lossless overhead: no $schema, no safe-integer bounds, no execution', async () => {
