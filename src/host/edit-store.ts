@@ -89,8 +89,41 @@ export class RevertFailedError extends Error {
   }
 }
 
+/**
+ * Why `commit` has no staged preview for an editId:
+ * - `evicted`  — pushed out by the `MAX_STAGED_PREVIEWS` cap before it was applied;
+ * - `consumed` — already taken by an earlier `commit` (applied, or refused e.g. on drift);
+ * - `unknown`  — never staged in this store, or its tombstone aged out of `MAX_EDITID_TOMBSTONES`.
+ */
+export type UnknownEditIdReason = 'evicted' | 'consumed' | 'unknown';
+
+function unknownEditIdDetail(reason: UnknownEditIdReason): string {
+  switch (reason) {
+    case 'evicted':
+      return `evicted: only the newest ${MAX_STAGED_PREVIEWS} unapplied previews are kept`;
+    case 'consumed':
+      return 'consumed: an earlier apply already used it (applied or refused)';
+    case 'unknown':
+      return 'never issued by this workspace, or too old to remember';
+  }
+}
+
+export class UnknownEditIdError extends Error {
+  constructor(
+    readonly editId: string,
+    readonly reason: UnknownEditIdReason,
+  ) {
+    // Keep the `unknown editId: <id>` prefix: callers and tests match on it.
+    super(`unknown editId: ${editId} (${unknownEditIdDetail(reason)}). Re-run rename_preview for a fresh editId.`);
+    this.name = 'UnknownEditIdError';
+  }
+}
+
 /** Staged-but-never-applied previews kept per store; the oldest is evicted first. */
 export const MAX_STAGED_PREVIEWS = 25;
+
+/** EditIds remembered as evicted/consumed so `commit` can say why an id is gone; the oldest is forgotten first. */
+export const MAX_EDITID_TOMBSTONES = 100;
 
 /**
  * Undo records kept per store, and the cap on their total retained text (`before` + `after` for
@@ -109,6 +142,8 @@ function recordBytes(r: UndoRecord): number {
 
 export class EditStore {
   #staged = new Map<string, EditPreview>();
+  /** Insertion-ordered (FIFO) record of editIds that left `#staged`, bounded by `MAX_EDITID_TOMBSTONES`. */
+  #tombstones = new Map<string, 'evicted' | 'consumed'>();
   #undo: UndoRecord[];
   #seq: number;
 
@@ -159,12 +194,24 @@ export class EditStore {
     }
     // Clone after validation so later mutation of the caller's object cannot alter what commit applies.
     this.#staged.delete(p.editId); // re-staging refreshes recency instead of counting twice
+    this.#tombstones.delete(p.editId); // a re-staged id is live again
     this.#staged.set(p.editId, structuredClone(p));
     // rename_preview is read-only-callable, so abandoned previews would otherwise pile up: keep the newest.
     while (this.#staged.size > MAX_STAGED_PREVIEWS) {
       const oldest = this.#staged.keys().next().value;
       if (oldest === undefined) break; // never true while size > 0, but keeps this loop provably terminating
       this.#staged.delete(oldest);
+      this.#tombstone(oldest, 'evicted');
+    }
+  }
+
+  #tombstone(editId: string, reason: 'evicted' | 'consumed'): void {
+    this.#tombstones.delete(editId); // re-insert so the newest tombstone is the last one forgotten
+    this.#tombstones.set(editId, reason);
+    while (this.#tombstones.size > MAX_EDITID_TOMBSTONES) {
+      const oldest = this.#tombstones.keys().next().value;
+      if (oldest === undefined) break; // never true while size > 0, but keeps this loop provably terminating
+      this.#tombstones.delete(oldest);
     }
   }
 
@@ -188,9 +235,10 @@ export class EditStore {
     io: EditIo,
   ): { sequence: number; files: string[]; diagnosticsBefore: Diagnostic[]; evicted: number } {
     const p = this.#staged.get(editId);
-    if (!p) throw new Error(`unknown editId: ${editId}`);
+    if (!p) throw new UnknownEditIdError(editId, this.#tombstones.get(editId) ?? 'unknown');
     // Every outcome below consumes the editId: a preview that no longer describes reality must not be retried.
     this.#staged.delete(editId);
+    this.#tombstone(editId, 'consumed');
 
     // Read each guarded file exactly once; the hash-verified text is the `before` we splice and undo to.
     const current = new Map<string, string>();
