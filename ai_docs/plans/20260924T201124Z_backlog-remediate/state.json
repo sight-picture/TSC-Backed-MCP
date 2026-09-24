@@ -802,13 +802,15 @@
     {
       "id": "broken-intermediate-descendants-unnamed",
       "order": 18,
-      "status": "in-progress",
+      "status": "in-review",
       "backlogRowsClosed": [
         "broken-intermediate-descendants-unnamed"
       ],
-      "productionFilesTouched": 1,
+      "productionFilesTouched": 3,
       "productionFiles": [
-        "src/compiler/project.ts"
+        "src/compiler/project.ts",
+        "src/compiler/config-inputs.ts",
+        "src/worker/context.ts"
       ],
       "testFilesAdded": 1,
       "testFiles": [
@@ -830,12 +832,21 @@
       "dependsOn": [],
       "branch": "remediation/broken-intermediate-descendants-unnamed",
       "worktreePath": ".worktrees/broken-intermediate-descendants-unnamed",
-      "prUrl": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/121",
       "mergedAt": null,
       "notes": null,
       "fileSetHash": "6f6630427732d0b27ef9ab64e184b881fd5042d6acf501de0ff9a02d97f03d18",
-      "stanzaHash": "3ed7ac0d1daff9c78b01ee65c457cfbbcde5c95b975a1c031b3ed5426ee78c0b",
-      "reviewedStanzaHash": "3ed7ac0d1daff9c78b01ee65c457cfbbcde5c95b975a1c031b3ed5426ee78c0b"
+      "stanzaHash": "6af530d14eec739214a56136a47b2ba13368660bc31deca19aeb132abcc5b7d1",
+      "reviewedStanzaHash": "6af530d14eec739214a56136a47b2ba13368660bc31deca19aeb132abcc5b7d1",
+      "amendments": [
+        {
+          "at": "2026-09-24T23:23:19.341Z",
+          "finding": "executor re-vet: stanza premise partly wrong (JSON-valid bad-option configs do not break at build) and Scope missed the shared reference resolver + refresh re-read path",
+          "reason": "Scope widened to the two companions the fix needs (shared resolveReferencePath per Risks; refreshProjects re-read would drop the stated reason), premise corrected; still one regression shape",
+          "previousStanzaHash": "3ed7ac0d1daff9c78b01ee65c457cfbbcde5c95b975a1c031b3ed5426ee78c0b",
+          "stanzaHash": "6af530d14eec739214a56136a47b2ba13368660bc31deca19aeb132abcc5b7d1"
+        }
+      ]
     },
     {
       "id": "repair-cycle-fails-fanouts",
@@ -1386,8 +1397,8 @@
     }
   ],
   "conflictGraphInputHash": "f8b8a21e453ad6628acd384e6f7722de30c162dcc5c539130236514e1768fc1b",
-  "planHash": "75b9dd8af97fa03b8026d546b34e1ec547180994d595b0bfff3ba40fb17b99e2",
+  "planHash": "d7041884ae5f34ebf3e6180eed06c18d0aac9ae685d79ec5f007925a2c1697ad",
   "backlogSnapshotHash": "0bd7acbefe8fcacb6f9456542a2b39993d872897a97d71092e30c90a7a93b0d5",
-  "reviewedPlanHash": "75b9dd8af97fa03b8026d546b34e1ec547180994d595b0bfff3ba40fb17b99e2",
+  "reviewedPlanHash": "d7041884ae5f34ebf3e6180eed06c18d0aac9ae685d79ec5f007925a2c1697ad",
   "reviewedBacklogSnapshotHash": "0bd7acbefe8fcacb6f9456542a2b39993d872897a97d71092e30c90a7a93b0d5"
 }
