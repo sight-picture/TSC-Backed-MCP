@@ -153,6 +153,9 @@ describe('MCP server over stdio', () => {
     const applied = await call(client, 'rename_apply', { workspaceId: 'ws_1', editId });
     expect(applied.isError, applied.text).toBe(false);
     expect(applied.json).toMatchObject({ sequence: 1, warnings: [] });
+    // writer results carry workspace-relative files, like rename_preview's summary
+    expect(applied.json.files).toEqual(['src/index.ts']);
+    expect(applied.json).not.toHaveProperty('external');
     expect(readFileSync(file, 'utf8')).toContain('export function salute(');
 
     // the compiler behind the server sees the applied text (invalidate seam, end to end)
@@ -161,6 +164,7 @@ describe('MCP server over stdio', () => {
 
     const reverted = await call(client, 'revert_last_apply', { workspaceId: 'ws_1' });
     expect(reverted.isError, reverted.text).toBe(false);
+    expect(reverted.json).toMatchObject({ sequence: 1, files: ['src/index.ts'], warnings: [] });
     expect(readFileSync(file).equals(original)).toBe(true);
     const back = await call(client, 'document_symbols', { file });
     expect(back.json.symbols.map((s: { name: string }) => s.name)).toContain('greet');
