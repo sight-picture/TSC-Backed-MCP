@@ -1,0 +1,146 @@
+server_info                                       2ms      62B  {"name":"tsc-backed-mcp","version":"0.1.0","protocol":"stdio"}
+workspace_list empty                              0ms      17B  {"workspaces":[]}
+workspace_status none loaded                      0ms      57B ERR  Error: No workspace is loaded; call workspace_load first.
+find_refs none loaded                             1ms      57B ERR  Error: No workspace is loaded; call workspace_load first.
+load relative path                                1ms     101B ERR  WorkspaceLoadError: workspace_load needs an ABSOLUTE path to a tsconfig.json; got "oop/tsconfig.json"
+load nonexistent                                  1ms      61B ERR  WorkspaceLoadError: No tsconfig file at C:/nope/tsconfig.json
+load package.json                                 0ms     202B ERR  WorkspaceLoadError: No tsconfig file at <scratch>\ws\oop\../../../node_modules/zod/package.json
+load empty string                                 0ms      84B ERR  WorkspaceLoadError: workspace_load needs an ABSOLUTE path to a tsconfig.json; got ""
+load missing arg                                  1ms     143B ERR  MCP error -32602: Input validation error: Invalid arguments for tool workspace_load: Invalid input: expected string, received undefined at path
+load wrong type                                   0ms     140B ERR  MCP error -32602: Input validation error: Invalid arguments for tool workspace_load: Invalid input: expected string, received number at path
+load oop                                        285ms     520B  {"workspaceId":"ws_1","configPath":"<scratch>/ws/oop/tsconfig.json","rootDir":"<scratch>/ws/oop","running":true,"version":"5.9.3","projects":[{"path":"<scratch>…
+load oop again (reuse)                            4ms     520B  {"workspaceId":"ws_1","configPath":"<scratch>/ws/oop/tsconfig.json","rootDir":"<scratch>/ws/oop","running":true,"version":"5.9.3","projects":[{"path":"<scratch>…
+load oop dir form                                 3ms     520B  {"workspaceId":"ws_1","configPath":"<scratch>/ws/oop/tsconfig.json","rootDir":"<scratch>/ws/oop","running":true,"version":"5.9.3","projects":[{"path":"<scratch>…
+workspace_list                                    0ms     343B  {"workspaces":[{"workspaceId":"ws_1","configPath":"<scratch>/ws/oop/tsconfig.json","rootDir":"<scratch>/ws/oop","running":true}]}
+workspace_status                                  1ms     733B  {"workspaceId":"ws_1","configPath":"<scratch>/ws/oop/tsconfig.json","rootDir":"<scratch>/ws/oop","running":true,"pendingRequests":0,"version":"5.9.3","resolvedFrom":"<scratch>…
+workspace_status bad id                           0ms      35B ERR  Error: Unknown workspaceId: ws-nope
+document_symbols                                496ms     410B  {"symbols":[{"name":"Abs","kind":"class","line":24,"text":"Abs"},{"name":"Base","kind":"class","line":5,"text":"Base"},{"name":"Derived","kind":"class","line":16,"text":"Derived"},{"name":"Impl","kind":"class","line":28,"text":"Impl"},{"name":"Leaf","kind":"class","line":22,"text":"Leaf"},{"name":"Shape","kind":"interface","line":1,"text":"Shape"}],"importsOmitted":0,"total":6,"omitted":0,"truncat
+document_symbols abs path                        16ms     410B  {"symbols":[{"name":"Abs","kind":"class","line":24,"text":"Abs"},{"name":"Base","kind":"class","line":5,"text":"Base"},{"name":"Derived","kind":"class","line":16,"text":"Derived"},{"name":"Impl","kind":"class","line":28,"text":"Impl"},{"name":"Leaf","kind":"class","line":22,"text":"Leaf"},{"name":"Shape","kind":"interface","line":1,"text":"Shape"}],"importsOmitted":0,"total":6,"omitted":0,"truncat
+find_references Base                             18ms     542B  {"results":{"src/shapes.ts":[{"line":5,"text":"Base","src":"export class Base implements Shape {","w":true},{"line":16,"text":"Base","src":"export class Derived extends Base {"}],"src/use.ts":[{"line":1,"text":"Base","src":"import { Base, Derived, type Shape } from './shapes';","w":true},{"line":3,"text":"Base","src":"export function use(b: Base): string {"},{"line":13,"text":"Base","src":"export 
+find_references name writes                      63ms     264B  {"results":{"src/shapes.ts":[{"line":6,"text":"name","src":"name = 'base';","w":true}],"src/use.ts":[{"line":4,"text":"name","src":"b.name = 'renamed';","w":true}]},"total":2,"omitted":0,"truncated":false,"projects":["tsconfig.json"],"at":{"line":6,"character":3}}
+find_references type-positions                    8ms     367B  {"results":{"src/shapes.ts":[{"line":16,"text":"Base","src":"export class Derived extends Base {"}],"src/use.ts":[{"line":3,"text":"Base","src":"export function use(b: Base): string {"},{"line":13,"text":"Base","src":"export const shapes: Shape[] = [new Base()];"}]},"total":3,"omitted":0,"truncated":false,"projects":["tsconfig.json"],"at":{"line":5,"character":14}}
+find_references cap 1                             8ms     209B  {"results":{"src/shapes.ts":[{"line":5,"text":"Base","src":"export class Base implements Shape {","w":true}]},"total":5,"omitted":4,"truncated":true,"projects":["tsconfig.json"],"at":{"line":5,"character":14}}
+goto_definition greet                            10ms     200B  {"results":{"src/shapes.ts":[{"line":11,"text":"greet","src":"greet(): string {","kind":"method"}]},"total":1,"omitted":0,"truncated":false,"projects":["tsconfig.json"],"at":{"line":6,"character":12}}
+goto_type_definition b                            8ms     216B  {"results":{"src/shapes.ts":[{"line":5,"text":"Base","src":"export class Base implements Shape {","kind":"class"}]},"total":1,"omitted":0,"truncated":false,"projects":["tsconfig.json"],"at":{"line":3,"character":21}}
+find_implementations Shape                       13ms     390B  {"results":{"src/shapes.ts":[{"line":5,"text":"Base","src":"export class Base implements Shape {","kind":"class"},{"line":16,"text":"Derived","src":"export class Derived extends Base {","kind":"class"},{"line":22,"text":"Leaf","src":"export class Leaf extends Derived {}","kind":"class"}]},"total":3,"omitted":0,"truncated":false,"projects":["tsconfig.json"],"at":{"line":1,"character":18}}
+type_hierarchy Derived                           10ms     332B  {"supers":[{"name":"Base","kind":"class","file":"src/shapes.ts","line":5,"rel":"extends","depth":1},{"name":"Shape","kind":"interface","file":"src/shapes.ts","line":1,"rel":"implements","depth":2}],"subs":[{"name":"Leaf","kind":"class","file":"src/shapes.ts","line":22}],"at":{"line":16,"character":14},"projects":["tsconfig.json"]}
+type_hierarchy Multi                              9ms     416B  {"supers":[{"name":"Generic","kind":"class","file":"src/hier.ts","line":8,"rel":"extends","depth":1},{"name":"A","kind":"interface","file":"src/hier.ts","line":1,"rel":"implements","depth":1},{"name":"B","kind":"interface","file":"src/hier.ts","line":4,"rel":"implements","depth":1}],"subs":[{"name":"Deep","kind":"class","file":"src/hier.ts","line":15}],"at":{"line":11,"character":14},"projects":["
+callers_callees use                               8ms     377B  {"callers":{"results":{"src/use.ts":[{"line":9,"text":"outer","src":"export function outer(): string {","kind":"function"}]},"total":1,"omitted":0,"truncated":false},"callees":{"results":{"src/shapes.ts":[{"line":11,"text":"greet","src":"greet(): string {","kind":"method"}]},"total":1,"omitted":0,"truncated":false},"at":{"line":3,"character":17},"projects":["tsconfig.json"]}
+symbol_info greet                                13ms     176B  {"name":"greet","kind":"method","type":"() => string","signatures":["(): string"],"declaredAt":{"file":"src/shapes.ts","line":11,"text":"greet"},"at":{"line":6,"character":12}}
+symbol_info Base import                           8ms     169B  {"name":"Base","kind":"alias","type":"typeof Base","signatures":["(): Base"],"declaredAt":{"file":"src/shapes.ts","line":5,"text":"Base"},"at":{"line":1,"character":10}}
+enclosing_symbol line 5                           7ms     144B  {"chain":[{"name":"use","kind":"function","line":3,"endLine":7},{"name":"n","kind":"const","line":5,"endLine":5}],"at":{"line":5,"character":9}}
+symbol_search Base                                8ms     116B  {"results":[{"name":"Base","kind":"class","file":"src/shapes.ts","line":5}],"total":1,"omitted":0,"truncated":false}
+symbol_search kinds class                         6ms      54B  {"results":[],"total":0,"omitted":0,"truncated":false}
+symbol_search declarations                        5ms      54B  {"results":[],"total":0,"omitted":0,"truncated":false}
+project_diagnostics                              18ms     269B  {"results":{"src/bad.ts":[{"line":1,"character":14,"code":2322,"severity":"error","message":"Type 'string' is not assignable to type 'number'."}]},"total":1,"omitted":0,"truncated":false,"summary":{"total":1,"bySeverity":{"error":1},"byCode":[{"code":2322,"count":1}]}}
+project_diagnostics files                         6ms     269B  {"results":{"src/bad.ts":[{"line":1,"character":14,"code":2322,"severity":"error","message":"Type 'string' is not assignable to type 'number'."}]},"total":1,"omitted":0,"truncated":false,"summary":{"total":1,"bySeverity":{"error":1},"byCode":[{"code":2322,"count":1}]}}
+project_diagnostics project                       6ms     269B  {"results":{"src/bad.ts":[{"line":1,"character":14,"code":2322,"severity":"error","message":"Type 'string' is not assignable to type 'number'."}]},"total":1,"omitted":0,"truncated":false,"summary":{"total":1,"bySeverity":{"error":1},"byCode":[{"code":2322,"count":1}]}}
+workspace_diagnostics                             5ms     183B  {"summary":{"total":1,"bySeverity":{"error":1},"byCode":[{"code":2322,"count":1}]},"topFiles":[{"file":"src/bad.ts","count":1}],"filesChecked":5,"filesWithDiagnostics":1,"projects":1}
+diagnostic_details                               11ms     164B  {"file":"src/bad.ts","diagnostic":{"line":1,"character":14,"code":2322,"severity":"error","message":"Type 'string' is not assignable to type 'number'."},"fixes":[]}
+get_syntax_tree                                   6ms     386B  {"tree":{"kind":"SourceFile","line":1,"endLine":13,"children":[{"kind":"FunctionDeclaration","line":3,"endLine":7,"children":[{"kind":"ExportKeyword","line":3,"endLine":3},{"kind":"Identifier","line":3,"endLine":3,"text":"use"},{"kind":"Parameter","line":3,"endLine":3,"more":2},{"kind":"StringKeyword","line":3,"endLine":3},{"kind":"Block","line":3,"endLine":7,"more":1}]}]},"nodes":7}
+get_syntax_tree whole                             6ms    2826B  {"tree":{"kind":"SourceFile","line":1,"endLine":15,"children":[{"kind":"InterfaceDeclaration","line":1,"endLine":3,"children":[{"kind":"ExportKeyword","line":1,"endLine":1},{"kind":"Identifier","line":1,"endLine":1,"text":"A"},{"kind":"MethodSignature","line":2,"endLine":2,"children":[{"kind":"Identifier","line":2,"endLine":2,"text":"a"},{"kind":"VoidKeyword","line":2,"endLine":2}]}]},{"kind":"Int
+IDEMPOTENT find_references: true
+IDEMPOTENT project_diagnostics: true
+find_refs missing text                            0ms     144B ERR  MCP error -32602: Input validation error: Invalid arguments for tool find_references: Invalid input: expected string, received undefined at text
+find_refs line string                             0ms     141B ERR  MCP error -32602: Input validation error: Invalid arguments for tool find_references: Invalid input: expected number, received string at line
+find_refs line 0                                  0ms     130B ERR  MCP error -32602: Input validation error: Invalid arguments for tool find_references: Too small: expected number to be >=1 at line
+find_refs line -1                                 0ms     130B ERR  MCP error -32602: Input validation error: Invalid arguments for tool find_references: Too small: expected number to be >=1 at line
+find_refs line 1.5                                0ms     138B ERR  MCP error -32602: Input validation error: Invalid arguments for tool find_references: Invalid input: expected int, received number at line
+find_refs unknown arg limit                       7ms     268B  {"results":{"src/use.ts":[{"line":3,"text":"use","src":"export function use(b: Base): string {","w":true},{"line":10,"text":"use","src":"return use(new Derived());"}]},"total":2,"omitted":0,"truncated":false,"projects":["tsconfig.json"],"at":{"line":3,"character":17}}
+find_refs misspelled only                         7ms     268B  {"results":{"src/use.ts":[{"line":3,"text":"use","src":"export function use(b: Base): string {","w":true},{"line":10,"text":"use","src":"return use(new Derived());"}]},"total":2,"omitted":0,"truncated":false,"projects":["tsconfig.json"],"at":{"line":3,"character":17}}
+find_refs bad only enum                           0ms     151B ERR  MCP error -32602: Input validation error: Invalid arguments for tool find_references: Invalid option: expected one of "writes"|"type-positions" at only
+find_refs null text                               0ms     139B ERR  MCP error -32602: Input validation error: Invalid arguments for tool find_references: Invalid input: expected string, received null at text
+find_refs cap 0                                   0ms     129B ERR  MCP error -32602: Input validation error: Invalid arguments for tool find_references: Too small: expected number to be >=1 at cap
+find_refs text not on line                        5ms     144B ERR  SymbolNotOnLineError: [ws_1] "nope" is not a code token on line 3; tokens on that line: export, function, use, b, Base, string [SymbolNotOnLine]
+find_refs text in comment/str                     4ms     110B ERR  SymbolNotOnLineError: [ws_1] "base" is not a code token on line 6; tokens on that line: name [SymbolNotOnLine]
+find_refs line out of range                       4ms     113B ERR  LineOutOfRangeError: [ws_1] line 9999 is outside the file (it has 14 line(s); lines are 1-based) [LineOutOfRange]
+find_refs nonexistent file                        6ms     344B ERR  NoOwnerError: [ws_1] No registered project owns <scratch>/ws/oop/src/nope.ts. Registered: <scratch>/ws/oop/tsconfig.json [NoOwner]
+find_refs empty file                              5ms     332B ERR  NoOwnerError: [ws_1] No registered project owns <scratch>/ws/oop. Registered: <scratch>/ws/oop/tsconfig.json [NoOwner]
+find_refs traversal file                          5ms     265B ERR  NoOwnerError: [ws_1] No registered project owns <temp>/Windows/win.ini Registered: <scratch>/ws/oop/tsconfig.json [NoOwner]
+find_refs unicode text                            5ms     143B ERR  SymbolNotOnLineError: [ws_1] "ü漢字" is not a code token on line 3; tokens on that line: export, function, use, b, Base, string [SymbolNotOnLine]
+find_refs long text                               5ms  100140B ERR  SymbolNotOnLineError: [ws_1] "x…<370 chars>
+find_refs occurrence 5                            5ms     118B ERR  SymbolNotOnLineError: [ws_1] only 1 occurrence(s) of "use" on line 3, but occurrence 5 was requested [SymbolNotOnLine]
+find_refs keyword text                            6ms     267B  {"results":{"src/use.ts":[{"line":3,"text":"use","src":"export function use(b: Base): string {","w":true},{"line":10,"text":"use","src":"return use(new Derived());"}]},"total":2,"omitted":0,"truncated":false,"projects":["tsconfig.json"],"at":{"line":3,"character":8}}
+find_refs partial token                           5ms     142B ERR  SymbolNotOnLineError: [ws_1] "us" is not a code token on line 3; tokens on that line: export, function, use, b, Base, string [SymbolNotOnLine]
+find_refs bad workspaceId                         1ms      32B ERR  Error: Unknown workspaceId: nope
+find_refs deep nesting                            0ms     141B ERR  MCP error -32602: Input validation error: Invalid arguments for tool find_references: Invalid input: expected string, received object at file
+symbol_search empty query                         0ms     142B ERR  MCP error -32602: Input validation error: Invalid arguments for tool symbol_search: Too small: expected string to have >=1 characters at query
+symbol_search bad kind                            6ms      54B  {"results":[],"total":0,"omitted":0,"truncated":false}
+symbol_search regex chars                         6ms      54B  {"results":[],"total":0,"omitted":0,"truncated":false}
+project_diagnostics files []                      0ms     142B ERR  MCP error -32602: Input validation error: Invalid arguments for tool project_diagnostics: Too small: expected array to have >=1 items at files
+project_diagnostics bad project                   1ms     352B ERR  InvalidArgumentError: [ws_1] unknown project <scratch>/ws/oop/nope.json; loaded projects: <scratch>/ws/oop/tsconfig.json [InvalidArgument]
+project_diagnostics nonexistent file              1ms     132B  {"results":{},"total":0,"omitted":0,"truncated":false,"summary":{"total":0,"bySeverity":{},"byCode":[]},"unchecked":["src/nope.ts"]}
+project_diagnostics bad severity                  0ms     174B ERR  MCP error -32602: Input validation error: Invalid arguments for tool project_diagnostics: Invalid option: expected one of "error"|"warning"|"suggestion"|"message" at severity
+diagnostic_details wrong code                     5ms     231B ERR  NoDiagnosticError: [ws_1] no diagnostic 9999 on <scratch>/ws/oop/src/bad.ts:1; diagnostics on that line: 2322 [NoDiagnostic]
+diagnostic_details clean line                     5ms     229B ERR  NoDiagnosticError: [ws_1] no diagnostic 2322 on <scratch>/ws/oop/src/use.ts:3; that line has no diagnostics [NoDiagnostic]
+get_syntax_tree endLine<line                      7ms      78B ERR  InvalidArgumentError: [ws_1] endLine must not be before line [InvalidArgument]
+get_syntax_tree line OOR                          5ms     112B ERR  LineOutOfRangeError: [ws_1] line 999 is outside the file (it has 14 line(s); lines are 1-based) [LineOutOfRange]
+get_syntax_tree depth 21                          0ms     130B ERR  MCP error -32602: Input validation error: Invalid arguments for tool get_syntax_tree: Too big: expected number to be <=20 at depth
+enclosing_symbol line OOR                         7ms     112B ERR  LineOutOfRangeError: [ws_1] line 999 is outside the file (it has 14 line(s); lines are 1-based) [LineOutOfRange]
+enclosing_symbol top level                        8ms      42B  {"chain":[],"at":{"line":1,"character":1}}
+callers_callees bad direction                     0ms     157B ERR  MCP error -32602: Input validation error: Invalid arguments for tool callers_callees: Invalid option: expected one of "callers"|"callees"|"both" at direction
+callers_callees on variable                       6ms     256B ERR  NotCallableError: [ws_1] "shapes" at <scratch>/ws/oop/src/use.ts:13 is not a function, method or class, so it has no callers or callees [NotCallable]
+type_hierarchy on function                       11ms      83B  {"supers":[],"subs":[],"at":{"line":3,"character":17},"projects":["tsconfig.json"]}
+find_implementations on class                    10ms     213B  {"results":{"src/shapes.ts":[{"line":28,"text":"Impl","src":"export class Impl extends Abs {","kind":"class"}]},"total":1,"omitted":0,"truncated":false,"projects":["tsconfig.json"],"at":{"line":24,"character":23}}
+goto_definition on keyword                        7ms     215B  {"results":{"src/use.ts":[{"line":3,"text":"b","src":"export function use(b: Base): string {","kind":"parameter"}]},"total":1,"omitted":0,"truncated":false,"projects":["tsconfig.json"],"at":{"line":4,"character":3}}
+document_symbols dir                              6ms     336B ERR  NoOwnerError: [ws_1] No registered project owns <scratch>/ws/oop/src. Registered: <scratch>/ws/oop/tsconfig.json [NoOwner]
+document_symbols tsx                              6ms     122B  {"symbols":[{"name":"el","kind":"const","line":2,"text":"el"}],"importsOmitted":0,"total":1,"omitted":0,"truncated":false}
+document_symbols lib.d.ts                        28ms     291B  {"symbols":[{"name":"Array","kind":"var","line":1524,"text":"Array"},{"name":"Array","kind":"interface","line":1325,"text":"Array"},{"name":"ArrayBuffer","kind":"var","line":1727,"text":"ArrayBuffer"}],"importsOmitted":0,"total":144,"omitted":141,"truncated":true,"queriedFileExternal":true}
+rename_preview missing newName                    0ms     146B ERR  MCP error -32602: Input validation error: Invalid arguments for tool rename_preview: Invalid input: expected string, received undefined at newName
+rename_preview invalid newName                    7ms     105B ERR  InvalidIdentifierError: [ws_1] "1bad name" is not a valid new name: not an identifier [InvalidIdentifier]
+rename_preview empty newName                      6ms      84B ERR  InvalidIdentifierError: [ws_1] "" is not a valid new name: empty [InvalidIdentifier]
+rename_preview same name                         10ms     365B  {"editId":"137fc2a3-8b03-41ba-a16e-44ceb3be2df6","workspaceId":"ws_1","totalFiles":1,"totalLocations":1,"files":[{"fileName":"src/use.ts","changes":1}],"truncated":false,"diff":"Index: src/use.ts\n===================================================================\n--- src/use.ts\n+++ src/use.ts\n","diffTruncated":false,"diffChars":116,"diagnosticsBeforeCount":0}
+rename_preview keyword newName                    5ms      97B ERR  InvalidIdentifierError: [ws_1] "class" is not a valid new name: reserved word [InvalidIdentifier]
+rename_preview lib symbol                         8ms    1110B  {"editId":"6d22fbae-0d0b-4075-8842-26611c866fac","workspaceId":"ws_1","totalFiles":2,"totalLocations":3,"files":[{"fileName":"src/shapes.ts","changes":2},{"fileName":"src/use.ts","changes":1}],"truncated":false,"diff":"Index: src/shapes.ts\n===================================================================\n--- src/shapes.ts\n+++ src/shapes.ts\n@@ -7,15 +7,15 @@\n   bare: string | undefined;\r\n 
+rename_preview lib toString                       7ms     245B  {"editId":"dae15f45-81ec-48d5-ae68-e6f873918d98","workspaceId":"ws_1","totalFiles":1,"totalLocations":3,"files":[{"fileName":"src/hier.ts","changes":3}],"truncated":false,"diff":"","diffTruncated":true,"diffChars":569,"diagnosticsBeforeCount":0}
+rename_apply no workspaceId                       0ms     148B ERR  MCP error -32602: Input validation error: Invalid arguments for tool rename_apply: Invalid input: expected string, received undefined at workspaceId
+rename_apply bad editId                           1ms     140B ERR  UnknownEditIdError: unknown editId: nope (never issued by this workspace, or too old to remember). Re-run rename_preview for a fresh editId.
+revert_last nothing                               0ms      25B ERR  Error: Nothing to revert.
+revert_by_seq 99                                  0ms      39B ERR  Error: No applied edit with sequence 99
+revert_by_seq 0                                   0ms     143B ERR  MCP error -32602: Input validation error: Invalid arguments for tool revert_apply_by_sequence: Too small: expected number to be >=1 at sequence
+READ-PHASE CHANGED FILES: []
+rename_preview outer->outerX                      7ms     623B  {"editId":"ef037ba2-9407-461c-8fbf-1fe6ee58e485","workspaceId":"ws_1","totalFiles":1,"totalLocations":1,"files":[{"fileName":"src/use.ts","changes":1}],"truncated":false,"diff":"Index: src/use.ts\n===================================================================\n--- src/use.ts\n+++ src/use.ts\n@@ -5,9 +5,9 @@\n   const n: string = b.name;\r\n   return b.greet() + n;\r\n }\r\n \r\n-export functi
+DIFF:
+Index: src/use.ts
+===================================================================
+--- src/use.ts
++++ src/use.ts
+@@ -5,9 +5,9 @@
+   const n: string = b.name;
+   return b.greet() + n;
+ }
+ 
+-export function outer(): string {
++export function outerX(): string {
+   return use(new Derived());
+ }
+ 
+ export const shapes: Shape[] = [new Base()];
+
+PREVIEW CHANGED FILES: []
+rename_apply outerX                              35ms     220B  {"sequence":1,"files":["<scratch>/ws/oop/src/use.ts"],"warnings":[],"diagnosticsDelta":{"added":[],"removed":[]}}
+APPLY CHANGED FILES: ["\\oop\\src\\use.ts"]
+use.ts now: "import { Base, Derived, type Shape } from './shapes';\r\n\r\nexport function use(b: Base): string {\r\n  b.name = 'renamed';\r\n  const n: string = b.name;\r\n  return b.greet() + n;\r\n}\r\n\r\nexport function outerX(): string {\r\n  return use(new Derived());\r\n}\r\n\r\nexport const shapes: Shape[] = [new Base()];\r\n"
+rename_apply same editId twice                    0ms     181B ERR  UnknownEditIdError: unknown editId: ef037ba2-9407-461c-8fbf-1fe6ee58e485 (consumed: an earlier apply already used it (applied or refused)). Re-run rename_preview for a fresh editId.
+find_refs after apply (fresh?)                    9ms     207B  {"results":{"src/use.ts":[{"line":9,"text":"outerX","src":"export function outerX(): string {","w":true}]},"total":1,"omitted":0,"truncated":false,"projects":["tsconfig.json"],"at":{"line":9,"character":17}}
+revert_last_apply                                 3ms     175B  {"sequence":1,"files":["<scratch>/ws/oop/src/use.ts"],"warnings":[]}
+REVERT RESTORED: true []
+revert_last again                                 0ms      25B ERR  Error: Nothing to revert.
+rename_preview use->useIt                        31ms     798B  {"editId":"e8c8e36e-76f6-4cb1-82af-e1a2538dfcd0","workspaceId":"ws_1","totalFiles":1,"totalLocations":2,"files":[{"fileName":"src/use.ts","changes":2}],"truncated":false,"diff":"Index: src/use.ts\n===================================================================\n--- src/use.ts\n+++ src/use.ts\n@@ -1,13 +1,13 @@\n import { Base, Derived, type Shape } from './shapes';\r\n \r\n-export function use
+rename_apply stale                                5ms     224B ERR  PreconditionDriftError: Refusing to apply: 1 file(s) changed or unreadable since preview: <scratch>/ws/oop/src/use.ts
+rename_preview name->bare (collide)              18ms    1065B  {"editId":"a7f67f28-8b2c-4546-b84b-0b0ad048b79a","workspaceId":"ws_1","totalFiles":2,"totalLocations":3,"files":[{"fileName":"src/shapes.ts","changes":1},{"fileName":"src/use.ts","changes":2}],"truncated":false,"diff":"Index: src/shapes.ts\n===================================================================\n--- src/shapes.ts\n+++ src/shapes.ts\n@@ -2,9 +2,9 @@\n   area(): number;\r\n }\r\n \r\n e
+apply_with_verify collide                        45ms    1163B  {"sequence":2,"files":["<scratch>/ws/oop/src/shapes.ts","<scratch>/ws/oop/src/use.ts"],"warnings":[],"reverted":true,"addedDiagnostics":[{"file":"<scratch>…
+AVW (collide) CHANGED FILES vs pre: []
+rename_preview greet->hail                       31ms    1116B  {"editId":"410aa509-7afc-4710-be47-aeefb9911478","workspaceId":"ws_1","totalFiles":2,"totalLocations":3,"files":[{"fileName":"src/shapes.ts","changes":2},{"fileName":"src/use.ts","changes":1}],"truncated":false,"diff":"Index: src/shapes.ts\n===================================================================\n--- src/shapes.ts\n+++ src/shapes.ts\n@@ -7,15 +7,15 @@\n   bare: string | undefined;\r\n 
+apply_with_verify clean                          31ms     377B  {"sequence":3,"files":["<scratch>/ws/oop/src/shapes.ts","<scratch>/ws/oop/src/use.ts"],"warnings":[],"diagnosticsDelta":{"added":[],"removed":[]},"reverted":false}
+AVW (clean) CHANGED FILES: ["\\oop\\src\\shapes.ts","\\oop\\src\\use.ts"]
+workspace_status after applies                    2ms     733B  {"workspaceId":"ws_1","configPath":"<scratch>/ws/oop/tsconfig.json","rootDir":"<scratch>/ws/oop","running":true,"pendingRequests":0,"version":"5.9.3","resolvedFrom":"<scratch>…
+revert_by_seq clean                               5ms     315B  {"sequence":3,"files":["<scratch>/ws/oop/src/shapes.ts","<scratch>/ws/oop/src/use.ts"],"warnings":[]}
+AFTER REVERT vs pre-clean: []
+TOTAL vs START: []
+workspace_close                                   1ms      17B  {"closed":"ws_1"}
+workspace_close again                             0ms      32B ERR  Error: Unknown workspaceId: ws_1
+workspace_close missing                           0ms     151B ERR  MCP error -32602: Input validation error: Invalid arguments for tool workspace_close: Invalid input: expected string, received undefined at workspaceId
+read after close                                  0ms      32B ERR  Error: Unknown workspaceId: ws_1
+--- STDERR ---
+

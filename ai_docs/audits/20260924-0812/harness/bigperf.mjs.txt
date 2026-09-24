@@ -1,0 +1,51 @@
+// Timing + response size on the full-size copy (TradeWise frontend, 553 TS files, TS 6.0.3).
+import { startServer, short, S } from './rpc.mjs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+const ROOT = join(S, 'big', 'frontend');
+function hashTree(dir) {
+  const h = {};
+  const walk = (d) => { for (const e of readdirSync(d)) { if (e === 'node_modules') continue; const p = join(d, e); const st = statSync(p); if (st.isDirectory()) walk(p); else h[p] = createHash('sha256').update(readFileSync(p)).digest('hex'); } };
+  walk(dir);
+  return h;
+}
+const before = hashTree(ROOT);
+const s = startServer({ tag: 'bigperf' });
+await s.init();
+const P = (r) => console.log(short(r).slice(0, 330));
+const L = await s.call('load big', 'workspace_load', { path: join(ROOT, 'tsconfig.json').replace(/\\/g, '/') }, 600000); P(L);
+const w = (a) => ({ workspaceId: L.json.workspaceId, ...a });
+const T = 'src/lib/api/types.ts', C = 'src/lib/api/client/core.ts', BIG = 'src/app/dashboard/__tests__/page.contract.test.tsx';
+P(await s.call('workspace_status', 'workspace_status', w({})));
+P(await s.call('workspace_diagnostics (cold)', 'workspace_diagnostics', w({}), 600000));
+P(await s.call('workspace_diagnostics (warm)', 'workspace_diagnostics', w({}), 600000));
+P(await s.call('project_diagnostics default', 'project_diagnostics', w({}), 600000));
+P(await s.call('project_diagnostics cap 5000', 'project_diagnostics', w({ cap: 5000 }), 600000));
+P(await s.call('project_diagnostics suggestion', 'project_diagnostics', w({ severity: 'suggestion', cap: 5000 }), 600000));
+P(await s.call('find_references ApiError', 'find_references', w({ file: T, line: 273, text: 'ApiError' })));
+P(await s.call('find_references tradewiseFetch cap 5000', 'find_references', w({ file: C, line: 45, text: 'tradewiseFetch', cap: 5000 })));
+P(await s.call('callers_callees tradewiseFetch', 'callers_callees', w({ file: C, line: 45, text: 'tradewiseFetch', cap: 5000 })));
+P(await s.call('find_implementations ApiError', 'find_implementations', w({ file: T, line: 273, text: 'ApiError' })));
+P(await s.call('type_hierarchy ApiError', 'type_hierarchy', w({ file: T, line: 273, text: 'ApiError' })));
+P(await s.call('symbol_search use (cap 100)', 'symbol_search', w({ query: 'use' })));
+P(await s.call('symbol_search use cap 5000', 'symbol_search', w({ query: 'use', cap: 5000 })));
+P(await s.call('symbol_search useState incDecl', 'symbol_search', w({ query: 'useState', includeDeclarations: true })));
+P(await s.call('symbol_search Promise incDecl', 'symbol_search', w({ query: 'Promise', includeDeclarations: true, kinds: ['interface'] })));
+P(await s.call('symbol_search a (1 char)', 'symbol_search', w({ query: 'a', cap: 5000 })));
+P(await s.call('document_symbols big', 'document_symbols', w({ file: BIG, cap: 5000 })));
+P(await s.call('get_syntax_tree big default', 'get_syntax_tree', w({ file: BIG })));
+P(await s.call('get_syntax_tree big depth20 cap5000', 'get_syntax_tree', w({ file: BIG, depth: 20, cap: 5000 })));
+P(await s.call('get_syntax_tree lib.dom.d.ts max', 'get_syntax_tree', w({ file: 'node_modules/typescript/lib/lib.dom.d.ts', depth: 20, cap: 5000 })));
+P(await s.call('document_symbols lib.dom.d.ts cap5000', 'document_symbols', w({ file: 'node_modules/typescript/lib/lib.dom.d.ts', cap: 5000 })));
+P(await s.call('find_references string keyword cap 5000', 'find_references', w({ file: C, line: 171, text: 'appendIfDefined', cap: 5000 })));
+P(await s.call('rename_preview tradewiseFetch', 'rename_preview', w({ file: C, line: 45, text: 'tradewiseFetch', newName: 'twFetch' }), 600000));
+P(await s.call('rename_preview ApiError', 'rename_preview', w({ file: T, line: 273, text: 'ApiError', newName: 'ApiFault' }), 600000));
+P(await s.call('symbol_info tradewiseFetch', 'symbol_info', w({ file: C, line: 45, text: 'tradewiseFetch' })));
+P(await s.call('goto_definition', 'goto_definition', w({ file: C, line: 45, text: 'T' })));
+s.save('bigperf.json');
+const after = hashTree(ROOT);
+console.log('CHANGED:', Object.keys({ ...before, ...after }).filter((k) => before[k] !== after[k]));
+console.log('STDERR:', s.stderr.slice(0, 2000));
+s.stop();

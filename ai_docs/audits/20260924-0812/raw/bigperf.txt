@@ -1,0 +1,29 @@
+# Full-size copy (TradeWise frontend, 553 files, TS 6.0.3): label | ms | bytes | outcome. Bodies omitted (other private repo source).
+load big | 285 ms | 540 B | ok
+workspace_status | 3 ms | 658 B | ok
+workspace_diagnostics (cold) | 9459 ms | 122 B | ok
+workspace_diagnostics (warm) | 49 ms | 122 B | ok
+project_diagnostics default | 51 ms | 104 B | ok
+project_diagnostics cap 5000 | 50 ms | 104 B | ok
+project_diagnostics suggestion | 53 ms | 104 B | ok
+find_references ApiError | 90 ms | 3997 B | ok
+find_references tradewiseFetch cap 5000 | 110 ms | 13736 B | ok
+callers_callees tradewiseFetch | 137 ms | 14795 B | ok
+find_implementations ApiError | 63 ms | 116 B | ok
+type_hierarchy ApiError | 61 ms | 85 B | ok
+symbol_search use (cap 100) | 112 ms | 4076 B | ok
+symbol_search use cap 5000 | 66 ms | 4076 B | ok
+symbol_search useState incDecl | 60 ms | 54 B | ok
+symbol_search Promise incDecl | 55 ms | 54 B | ok
+symbol_search a (1 char) | 377 ms | 112928 B | ok
+document_symbols big | 60 ms | 1825 B | ok
+get_syntax_tree big default | 46 ms | 7956 B | ok
+get_syntax_tree big depth20 cap5000 | 50 ms | 326123 B | ok
+get_syntax_tree lib.dom.d.ts max | 51 ms | 385 B | error: NoOwnerError (harness artifact: junctioned node_modules path != program real path)
+document_symbols lib.dom.d.ts cap5000 | 51 ms | 385 B | error: NoOwnerError (harness artifact: junctioned node_modules path != program real path)
+find_references string keyword cap 5000 | 68 ms | 989 B | ok
+rename_preview tradewiseFetch | 105 ms | 21600 B | ok
+rename_preview ApiError | 118 ms | 17938 B | ok
+symbol_info tradewiseFetch | 60 ms | 500 B | ok
+goto_definition | 51 ms | 241 B | ok
+CHANGED: []

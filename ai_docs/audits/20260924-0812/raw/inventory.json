@@ -1,0 +1,1967 @@
+{
+ "full": {
+  "init": {
+   "result": {
+    "protocolVersion": "2025-06-18",
+    "capabilities": {
+     "tools": {
+      "listChanged": true
+     }
+    },
+    "serverInfo": {
+     "name": "tsc-backed-mcp",
+     "version": "0.1.0"
+    }
+   },
+   "jsonrpc": "2.0",
+   "id": 1,
+   "ms": 201
+  },
+  "tools": {
+   "result": {
+    "tools": [
+     {
+      "name": "server_info",
+      "description": "Server name, version and transport.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {}
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "workspace_load",
+      "description": "Load a workspace from an ABSOLUTE path to its root tsconfig.json (solution-style roots expand to their referenced projects). Uses the TypeScript installed in that workspace. Repeating the call with the same path reuses the workspace and respawns a crashed worker.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "path": {
+         "type": "string",
+         "description": "Absolute root tsconfig.json path, or its directory. Non-config files (package.json) are refused."
+        }
+       },
+       "required": [
+        "path"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "workspace_list",
+      "description": "List loaded workspaces and whether each one's worker is running.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {}
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "workspace_status",
+      "description": "Workspace health in one call: worker liveness, queued requests, the TypeScript version and where it was resolved from, and the file-bearing projects (fileCount is refreshed; projects whose tsconfig stopped parsing are listed in `failed`).",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        }
+       }
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "workspace_close",
+      "description": "Unload a workspace and stop its worker. Staged, un-applied previews (editIds) are discarded. The undo history of already-applied edits is NOT: it persists in the undo scratchpad keyed by the tsconfig path, so loading that same tsconfig again restores it (under a newly issued workspaceId, since ids are never reused).",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "workspaceId"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "diagnostic_details",
+      "description": "Available code fixes for one diagnostic: pass `file`, `line` and `code` as project_diagnostics reported them. Returns the diagnostic, {fixName, fixId?, description} per fix (empty when none) and related information. Several same-code diagnostics on the line: leftmost unless `text` picks one; `matches` counts them. NoDiagnostic lists the codes on that line.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line of the diagnostic."
+        },
+        "code": {
+         "type": "integer",
+         "minimum": -9007199254740991,
+         "maximum": 9007199254740991,
+         "description": "Diagnostic code, e.g. 2552."
+        },
+        "text": {
+         "description": "Exact text of the diagnostic span, to pick between several diagnostics with the same code on the line.",
+         "type": "string",
+         "minLength": 1
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "code"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "document_symbols",
+      "description": "Top-level declarations of a file as {name, kind, line, text}, in source order; each is directly usable as a line+text position. Imports and re-exports are omitted and counted in importsOmitted. Capped (default 100): total is the true count.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "find_references",
+      "description": "References to the symbol at file:line (identifier `text`), across every project that can see the file. Grouped by file as {line, text, src}. w:true marks TypeScript write accesses: assignments, ++/+=, and also declarations, initializers, import/export specifiers. `only` filters to those or to type usages; `total` counts after filtering. `projects` lists those consulted.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "only": {
+         "description": "\"writes\": only w:true hits, i.e. TypeScript write accesses, which include declarations, initializers and import/export specifiers, not just assignments. \"type-positions\": only type usages (annotation, extends/implements, type argument, new, as/satisfies). total/omitted/truncated are computed after the filter.",
+         "type": "string",
+         "enum": [
+          "writes",
+          "type-positions"
+         ]
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "get_syntax_tree",
+      "description": "Compact syntax tree of a file or a line region: nested {kind, line, endLine, children, text (identifiers)}, root SourceFile. Kind names are canonical (EqualsToken, not FirstAssignment). Bounded by `depth` (default 3) and `cap` nodes (default 300); `more` on a node counts children left out, truncated:true says the cap was hit. Narrow with line/endLine.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "description": "First line of a region (1-based).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "endLine": {
+         "description": "Last line of the region (default: line).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "depth": {
+         "description": "Levels below the root (default 3).",
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 20
+        },
+        "cap": {
+         "description": "Maximum nodes returned (default 300).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 5000
+        }
+       },
+       "required": [
+        "file"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "goto_definition",
+      "description": "Definition location(s) of the symbol at file:line, addressed by its identifier `text`. Results are grouped by file as {line, text, src}; `at` echoes the resolved position. Files outside the workspace root are answered and listed in `external`.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "find_implementations",
+      "description": "Implementations of the interface, abstract member, class or method at file:line (`text`): implementing/extending classes, extending interfaces and overriding members, searched across every project that sees the file. The queried declaration and non-declaration hits are excluded. Grouped by file as {line, text, src, kind}.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "goto_type_definition",
+      "description": "Declaration of the TYPE of the value at file:line (`text`): from a variable, parameter or property to its class/interface/alias. Grouped by file as {line, text, src, kind}; `at` echoes the resolved position.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "symbol_info",
+      "description": "What the symbol at file:line (`text`) is, in one call: {name, kind, type, signatures (call, or construct for a class), doc, declaredAt {file, line, text}}. Empty fields are omitted. A keyword or non-symbol is a NoSymbol error.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "symbol_search",
+      "description": "Find declarations by name across the whole workspace (all projects, deduped, ranked: exact, prefix, substring, camelCase). Returns {name, kind, container, file, line}; `name` is usable as the `text` of a position tool on that line. Library declarations excluded unless includeDeclarations. fetchLimited: total is a lower bound, narrow the query.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "query": {
+         "type": "string",
+         "minLength": 1,
+         "description": "Symbol name or prefix (camelCase abbreviations work)."
+        },
+        "kinds": {
+         "description": "Keep only these compiler kinds: class, interface, type, enum, \"enum member\", function, const, let, var, method, property, alias, module. Any other string matches nothing.",
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "includeDeclarations": {
+         "description": "Also search .d.ts files (default false).",
+         "type": "boolean"
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "query"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "type_hierarchy",
+      "description": "Ancestors and descendants of the class/interface at file:line (`text`). supers: transitive extends/implements chain, nearest first, each once, with rel and depth. subs: every derived/implementing type across projects that see the file (queried type excluded); `cap` bounds subs.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "callers_callees",
+      "description": "Call hierarchy of the function, method or class at file:line (`text`). callers: functions that call it (across projects that see the file); callees: what it calls (library targets appear as external). Each side is a grouped envelope of declaration-name hits; top-level code is kind module with empty text. `direction` defaults to both.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "direction": {
+         "description": "Which side to return (default both).",
+         "type": "string",
+         "enum": [
+          "callers",
+          "callees",
+          "both"
+         ]
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "enclosing_symbol",
+      "description": "The declarations containing file:line, outermost first, as {name, kind, line, endLine}: which function/class/method a line is in. Without `text` the chain is taken at the line's first non-whitespace column; with `text` at that token (use it on one-line multi-symbol lines).",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "description": "Identifier on that line to take the chain at (optional).",
+         "type": "string",
+         "minLength": 1
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "project_diagnostics",
+      "description": "Compiler errors/warnings, grouped by file as {line, character, code, severity, message}, with a summary of counts by code and severity (true counts even when capped). `files` checks exactly those files (use it after an edit); `project` restricts to one tsconfig; default is every project. Files no project owns are listed in `unchecked`.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "project": {
+         "description": "Workspace-relative or absolute tsconfig path of one project: checks the files it owns (a file listed by several projects belongs to the first). Ignored when `files` is set.",
+         "type": "string"
+        },
+        "files": {
+         "description": "Workspace-relative or absolute files to check (each by its owning project).",
+         "minItems": 1,
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "severity": {
+         "description": "Keep only this severity.",
+         "type": "string",
+         "enum": [
+          "error",
+          "warning",
+          "suggestion",
+          "message"
+         ]
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       }
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "workspace_diagnostics",
+      "description": "Health of the whole workspace in one small answer: diagnostic counts by code and severity, the worst files, and how many files were checked. Never lists individual diagnostics: follow up with project_diagnostics(files=[...]).",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "severity": {
+         "description": "Count only this severity.",
+         "type": "string",
+         "enum": [
+          "error",
+          "warning",
+          "suggestion",
+          "message"
+         ]
+        }
+       }
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "rename_preview",
+      "description": "Compute a rename of the identifier at file:line (`text`) without writing. Returns an editId plus a SUMMARY: true file/location totals, the first files (cap default 50), the start of the unified diff (diffLimit chars, default 20000), both workspace-relative, and the pre-existing diagnostic count. The full edit stays staged: rename_apply applies every file regardless of the caps.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "newName": {
+         "type": "string",
+         "description": "The new identifier."
+        },
+        "cap": {
+         "description": "Maximum files listed in the summary (default 50). Does not limit what apply writes.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "diffLimit": {
+         "description": "Maximum diff characters returned (default 20000). Does not limit what apply writes.",
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text",
+        "newName"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "rename_apply",
+      "description": "Apply a previewed rename by editId: exactly the previewed edits, or a clean refusal if any guarded file changed since the preview. A failed write restores every file and reports failure.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "type": "string",
+         "description": "Required: mutating tools never guess the workspace."
+        },
+        "editId": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "workspaceId",
+        "editId"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "apply_with_verify",
+      "description": "Apply a previewed rename by editId, then verify: if the edit adds a new diagnostic (vs the preview) it is automatically reverted and reported as reverted:true with addedDiagnostics; a clean rename stays applied (reverted:false). If after-diagnostics cannot be computed, verification is skipped (reverted:false + warning).",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "type": "string",
+         "description": "Required: mutating tools never guess the workspace."
+        },
+        "editId": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "workspaceId",
+        "editId"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "revert_last_apply",
+      "description": "Undo the most recent apply in a workspace. Refuses (touching nothing) if any affected file changed since that apply.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "type": "string",
+         "description": "Required: mutating tools never guess the workspace."
+        }
+       },
+       "required": [
+        "workspaceId"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "revert_apply_by_sequence",
+      "description": "Undo a specific apply by its sequence number. Refuses (touching nothing) if any affected file changed since that apply, including by a later apply.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "type": "string"
+        },
+        "sequence": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "workspaceId",
+        "sequence"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": false,
+       "destructiveHint": true
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     }
+    ]
+   },
+   "jsonrpc": "2.0",
+   "id": 2,
+   "ms": 6
+  },
+  "res": {
+   "jsonrpc": "2.0",
+   "id": 3,
+   "error": {
+    "code": -32601,
+    "message": "Method not found"
+   },
+   "ms": 0
+  },
+  "tmpl": {
+   "jsonrpc": "2.0",
+   "id": 4,
+   "error": {
+    "code": -32601,
+    "message": "Method not found"
+   },
+   "ms": 0
+  },
+  "prompts": {
+   "jsonrpc": "2.0",
+   "id": 5,
+   "error": {
+    "code": -32601,
+    "message": "Method not found"
+   },
+   "ms": 0
+  },
+  "ping": {
+   "result": {},
+   "jsonrpc": "2.0",
+   "id": 6,
+   "ms": 0
+  },
+  "bogus": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Tool no_such_tool not found"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 7,
+   "ms": 2
+  },
+  "toolsListBytes": 23938,
+  "stderr": ""
+ },
+ "readonly": {
+  "init": {
+   "result": {
+    "protocolVersion": "2025-06-18",
+    "capabilities": {
+     "tools": {
+      "listChanged": true
+     }
+    },
+    "serverInfo": {
+     "name": "tsc-backed-mcp",
+     "version": "0.1.0"
+    }
+   },
+   "jsonrpc": "2.0",
+   "id": 1,
+   "ms": 182
+  },
+  "tools": {
+   "result": {
+    "tools": [
+     {
+      "name": "server_info",
+      "description": "Server name, version and transport.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {}
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "workspace_load",
+      "description": "Load a workspace from an ABSOLUTE path to its root tsconfig.json (solution-style roots expand to their referenced projects). Uses the TypeScript installed in that workspace. Repeating the call with the same path reuses the workspace and respawns a crashed worker.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "path": {
+         "type": "string",
+         "description": "Absolute root tsconfig.json path, or its directory. Non-config files (package.json) are refused."
+        }
+       },
+       "required": [
+        "path"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "workspace_list",
+      "description": "List loaded workspaces and whether each one's worker is running.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {}
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "workspace_status",
+      "description": "Workspace health in one call: worker liveness, queued requests, the TypeScript version and where it was resolved from, and the file-bearing projects (fileCount is refreshed; projects whose tsconfig stopped parsing are listed in `failed`).",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        }
+       }
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "workspace_close",
+      "description": "Unload a workspace and stop its worker. Staged, un-applied previews (editIds) are discarded. The undo history of already-applied edits is NOT: it persists in the undo scratchpad keyed by the tsconfig path, so loading that same tsconfig again restores it (under a newly issued workspaceId, since ids are never reused).",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "workspaceId"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "diagnostic_details",
+      "description": "Available code fixes for one diagnostic: pass `file`, `line` and `code` as project_diagnostics reported them. Returns the diagnostic, {fixName, fixId?, description} per fix (empty when none) and related information. Several same-code diagnostics on the line: leftmost unless `text` picks one; `matches` counts them. NoDiagnostic lists the codes on that line.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line of the diagnostic."
+        },
+        "code": {
+         "type": "integer",
+         "minimum": -9007199254740991,
+         "maximum": 9007199254740991,
+         "description": "Diagnostic code, e.g. 2552."
+        },
+        "text": {
+         "description": "Exact text of the diagnostic span, to pick between several diagnostics with the same code on the line.",
+         "type": "string",
+         "minLength": 1
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "code"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "document_symbols",
+      "description": "Top-level declarations of a file as {name, kind, line, text}, in source order; each is directly usable as a line+text position. Imports and re-exports are omitted and counted in importsOmitted. Capped (default 100): total is the true count.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "find_references",
+      "description": "References to the symbol at file:line (identifier `text`), across every project that can see the file. Grouped by file as {line, text, src}. w:true marks TypeScript write accesses: assignments, ++/+=, and also declarations, initializers, import/export specifiers. `only` filters to those or to type usages; `total` counts after filtering. `projects` lists those consulted.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "only": {
+         "description": "\"writes\": only w:true hits, i.e. TypeScript write accesses, which include declarations, initializers and import/export specifiers, not just assignments. \"type-positions\": only type usages (annotation, extends/implements, type argument, new, as/satisfies). total/omitted/truncated are computed after the filter.",
+         "type": "string",
+         "enum": [
+          "writes",
+          "type-positions"
+         ]
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "get_syntax_tree",
+      "description": "Compact syntax tree of a file or a line region: nested {kind, line, endLine, children, text (identifiers)}, root SourceFile. Kind names are canonical (EqualsToken, not FirstAssignment). Bounded by `depth` (default 3) and `cap` nodes (default 300); `more` on a node counts children left out, truncated:true says the cap was hit. Narrow with line/endLine.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "description": "First line of a region (1-based).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "endLine": {
+         "description": "Last line of the region (default: line).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "depth": {
+         "description": "Levels below the root (default 3).",
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 20
+        },
+        "cap": {
+         "description": "Maximum nodes returned (default 300).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 5000
+        }
+       },
+       "required": [
+        "file"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "goto_definition",
+      "description": "Definition location(s) of the symbol at file:line, addressed by its identifier `text`. Results are grouped by file as {line, text, src}; `at` echoes the resolved position. Files outside the workspace root are answered and listed in `external`.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "find_implementations",
+      "description": "Implementations of the interface, abstract member, class or method at file:line (`text`): implementing/extending classes, extending interfaces and overriding members, searched across every project that sees the file. The queried declaration and non-declaration hits are excluded. Grouped by file as {line, text, src, kind}.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "goto_type_definition",
+      "description": "Declaration of the TYPE of the value at file:line (`text`): from a variable, parameter or property to its class/interface/alias. Grouped by file as {line, text, src, kind}; `at` echoes the resolved position.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "symbol_info",
+      "description": "What the symbol at file:line (`text`) is, in one call: {name, kind, type, signatures (call, or construct for a class), doc, declaredAt {file, line, text}}. Empty fields are omitted. A keyword or non-symbol is a NoSymbol error.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "symbol_search",
+      "description": "Find declarations by name across the whole workspace (all projects, deduped, ranked: exact, prefix, substring, camelCase). Returns {name, kind, container, file, line}; `name` is usable as the `text` of a position tool on that line. Library declarations excluded unless includeDeclarations. fetchLimited: total is a lower bound, narrow the query.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "query": {
+         "type": "string",
+         "minLength": 1,
+         "description": "Symbol name or prefix (camelCase abbreviations work)."
+        },
+        "kinds": {
+         "description": "Keep only these compiler kinds: class, interface, type, enum, \"enum member\", function, const, let, var, method, property, alias, module. Any other string matches nothing.",
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "includeDeclarations": {
+         "description": "Also search .d.ts files (default false).",
+         "type": "boolean"
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "query"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "type_hierarchy",
+      "description": "Ancestors and descendants of the class/interface at file:line (`text`). supers: transitive extends/implements chain, nearest first, each once, with rel and depth. subs: every derived/implementing type across projects that see the file (queried type excluded); `cap` bounds subs.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "callers_callees",
+      "description": "Call hierarchy of the function, method or class at file:line (`text`). callers: functions that call it (across projects that see the file); callees: what it calls (library targets appear as external). Each side is a grouped envelope of declaration-name hits; top-level code is kind module with empty text. `direction` defaults to both.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "direction": {
+         "description": "Which side to return (default both).",
+         "type": "string",
+         "enum": [
+          "callers",
+          "callees",
+          "both"
+         ]
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "enclosing_symbol",
+      "description": "The declarations containing file:line, outermost first, as {name, kind, line, endLine}: which function/class/method a line is in. Without `text` the chain is taken at the line's first non-whitespace column; with `text` at that token (use it on one-line multi-symbol lines).",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "description": "Identifier on that line to take the chain at (optional).",
+         "type": "string",
+         "minLength": 1
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "project_diagnostics",
+      "description": "Compiler errors/warnings, grouped by file as {line, character, code, severity, message}, with a summary of counts by code and severity (true counts even when capped). `files` checks exactly those files (use it after an edit); `project` restricts to one tsconfig; default is every project. Files no project owns are listed in `unchecked`.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "project": {
+         "description": "Workspace-relative or absolute tsconfig path of one project: checks the files it owns (a file listed by several projects belongs to the first). Ignored when `files` is set.",
+         "type": "string"
+        },
+        "files": {
+         "description": "Workspace-relative or absolute files to check (each by its owning project).",
+         "minItems": 1,
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "severity": {
+         "description": "Keep only this severity.",
+         "type": "string",
+         "enum": [
+          "error",
+          "warning",
+          "suggestion",
+          "message"
+         ]
+        },
+        "cap": {
+         "description": "Maximum hits returned (default 100). `total` is always the true count.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        }
+       }
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "workspace_diagnostics",
+      "description": "Health of the whole workspace in one small answer: diagnostic counts by code and severity, the worst files, and how many files were checked. Never lists individual diagnostics: follow up with project_diagnostics(files=[...]).",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "severity": {
+         "description": "Count only this severity.",
+         "type": "string",
+         "enum": [
+          "error",
+          "warning",
+          "suggestion",
+          "message"
+         ]
+        }
+       }
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     },
+     {
+      "name": "rename_preview",
+      "description": "Compute a rename of the identifier at file:line (`text`) without writing. Returns an editId plus a SUMMARY: true file/location totals, the first files (cap default 50), the start of the unified diff (diffLimit chars, default 20000), both workspace-relative, and the pre-existing diagnostic count. The full edit stays staged: rename_apply applies every file regardless of the caps.",
+      "inputSchema": {
+       "$schema": "http://json-schema.org/draft-07/schema#",
+       "type": "object",
+       "properties": {
+        "workspaceId": {
+         "description": "Omit only when exactly one workspace is loaded.",
+         "type": "string"
+        },
+        "file": {
+         "type": "string",
+         "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+        },
+        "line": {
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991,
+         "description": "1-based line, as shown by Read/grep."
+        },
+        "text": {
+         "type": "string",
+         "minLength": 1,
+         "description": "The identifier on that line (whole token; comments and strings are ignored)."
+        },
+        "occurrence": {
+         "description": "Which match when `text` repeats on the line (default 1).",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "newName": {
+         "type": "string",
+         "description": "The new identifier."
+        },
+        "cap": {
+         "description": "Maximum files listed in the summary (default 50). Does not limit what apply writes.",
+         "type": "integer",
+         "minimum": 1,
+         "maximum": 9007199254740991
+        },
+        "diffLimit": {
+         "description": "Maximum diff characters returned (default 20000). Does not limit what apply writes.",
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "file",
+        "line",
+        "text",
+        "newName"
+       ]
+      },
+      "annotations": {
+       "readOnlyHint": true,
+       "destructiveHint": false
+      },
+      "execution": {
+       "taskSupport": "forbidden"
+      }
+     }
+    ]
+   },
+   "jsonrpc": "2.0",
+   "id": 2,
+   "ms": 7
+  },
+  "res": {
+   "jsonrpc": "2.0",
+   "id": 3,
+   "error": {
+    "code": -32601,
+    "message": "Method not found"
+   },
+   "ms": 0
+  },
+  "tmpl": {
+   "jsonrpc": "2.0",
+   "id": 4,
+   "error": {
+    "code": -32601,
+    "message": "Method not found"
+   },
+   "ms": 0
+  },
+  "prompts": {
+   "jsonrpc": "2.0",
+   "id": 5,
+   "error": {
+    "code": -32601,
+    "message": "Method not found"
+   },
+   "ms": 0
+  },
+  "ping": {
+   "result": {},
+   "jsonrpc": "2.0",
+   "id": 6,
+   "ms": 0
+  },
+  "bogus": {
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "MCP error -32602: Tool no_such_tool not found"
+     }
+    ],
+    "isError": true
+   },
+   "jsonrpc": "2.0",
+   "id": 7,
+   "ms": 1
+  },
+  "toolsListBytes": 21594,
+  "stderr": ""
+ }
+}

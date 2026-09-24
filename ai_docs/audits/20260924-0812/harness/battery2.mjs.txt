@@ -1,0 +1,113 @@
+// Battery 2: token edge cases, symbol_search semantics, multi-project, refusal paths, crash, concurrency, read-only.
+import { startServer, short, S } from './rpc.mjs';
+import { execSync } from 'node:child_process';
+import { mkdirSync, writeFileSync, cpSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+const WS = join(S, 'ws');
+const fw = (p) => p.replace(/\\/g, '/');
+const P = (r) => console.log(short(r));
+const pos = (file, line, text, extra = {}) => ({ file, line, text, ...extra });
+
+// Extra disposable trees: TS7 workspace (junction to repo node_modules), broken tsconfig.
+const ts7 = join(S, 'ts7ws');
+if (!existsSync(ts7)) {
+  mkdirSync(join(ts7, 'src'), { recursive: true });
+  writeFileSync(join(ts7, 'tsconfig.json'), '{"compilerOptions":{"strict":true},"include":["src"]}');
+  writeFileSync(join(ts7, 'src', 'a.ts'), 'export const a = 1;\n');
+  execSync(`cmd /c mklink /J "${join(ts7, 'node_modules')}" "<repo>\\node_modules"`);
+}
+const broken = join(WS, 'broken');
+mkdirSync(join(broken, 'src'), { recursive: true });
+writeFileSync(join(broken, 'tsconfig.json'), '{ "compilerOptions": { "strict": true, }, "include": ["src"] ');
+writeFileSync(join(broken, 'src', 'a.ts'), 'export const a = 1;\n');
+const nots = join(S, 'nots');
+mkdirSync(join(nots, 'src'), { recursive: true });
+writeFileSync(join(nots, 'tsconfig.json'), '{"include":["src"]}');
+writeFileSync(join(nots, 'src', 'a.ts'), 'export const a = 1;\n');
+
+const s = startServer({ tag: 'battery2' });
+await s.init();
+const oop = await s.call('load oop', 'workspace_load', { path: fw(join(WS, 'oop', 'tsconfig.json')) });
+const wid = oop.json.workspaceId;
+const w = (a) => ({ workspaceId: wid, ...a });
+
+// token edge cases
+P(await s.call('find_refs keyword export', 'find_references', w(pos('src/use.ts', 3, 'export'))));
+P(await s.call('find_refs keyword string', 'find_references', w(pos('src/use.ts', 3, 'string'))));
+P(await s.call('goto_def keyword return', 'goto_definition', w(pos('src/use.ts', 6, 'return'))));
+P(await s.call('symbol_info keyword function', 'symbol_info', w(pos('src/use.ts', 3, 'function'))));
+P(await s.call('rename_preview keyword export', 'rename_preview', w(pos('src/use.ts', 3, 'export', { newName: 'zzz' }))));
+
+// symbol_search semantics
+P(await s.call('symbol_search e (no kinds)', 'symbol_search', w({ query: 'e' })));
+P(await s.call('symbol_search rived (mid-word substring)', 'symbol_search', w({ query: 'rived' })));
+P(await s.call('symbol_search greet', 'symbol_search', w({ query: 'greet' })));
+P(await s.call('symbol_search Array incDecl', 'symbol_search', w({ query: 'Array', includeDeclarations: true })));
+P(await s.call('symbol_search Promise incDecl', 'symbol_search', w({ query: 'Promise', includeDeclarations: true })));
+P(await s.call('symbol_search kinds [] ', 'symbol_search', w({ query: 'Base', kinds: [] })));
+P(await s.call('symbol_search kind enum member', 'symbol_search', w({ query: 'a', kinds: ['method'] })));
+
+// apply_with_verify reverted, then revert_last: what does it target?
+const pv = await s.call('rename_preview name->bare', 'rename_preview', w(pos('src/shapes.ts', 6, 'name', { newName: 'bare' })));
+P(await s.call('apply_with_verify collide', 'apply_with_verify', { workspaceId: wid, editId: pv.json.editId }));
+P(await s.call('revert_last after auto-revert', 'revert_last_apply', { workspaceId: wid }));
+P(await s.call('workspace_status', 'workspace_status', { workspaceId: wid }));
+
+// concurrency: 12 parallel reads
+const t0 = performance.now();
+const par = await Promise.all(Array.from({ length: 12 }, (_, i) => s.call(`parallel #${i}`, 'find_references', w(pos('src/shapes.ts', 5, 'Base')))));
+console.log('PARALLEL all ok:', par.every((r) => !r.isError && r.json.total === 5), Math.round(performance.now() - t0), 'ms');
+
+// crash: kill worker(s) of this server, then call
+const kids = execSync(`powershell -NoProfile -Command "(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${s.child.pid}').ProcessId"`).toString().trim().split(/\s+/).filter(Boolean);
+console.log('worker pids', kids);
+for (const k of kids) { try { process.kill(Number(k)); } catch (e) { console.log('kill fail', e.message); } }
+await new Promise((r) => setTimeout(r, 500));
+P(await s.call('call after worker killed', 'find_references', w(pos('src/shapes.ts', 5, 'Base'))));
+P(await s.call('status after worker killed', 'workspace_status', { workspaceId: wid }));
+P(await s.call('reload respawns', 'workspace_load', { path: fw(join(WS, 'oop', 'tsconfig.json')) }));
+P(await s.call('call after respawn', 'find_references', w(pos('src/shapes.ts', 5, 'Base'))));
+
+// multi-project solution
+const sol = await s.call('load solution', 'workspace_load', { path: fw(join(WS, 'solution', 'tsconfig.json')) }); P(sol);
+const sid = sol.json?.workspaceId;
+P(await s.call('read w/o workspaceId (2 loaded)', 'find_references', pos('src/app.ts', 1, 'appName')));
+P(await s.call('solution refs appName', 'find_references', { workspaceId: sid, ...pos('src/app.ts', 1, 'appName') }));
+P(await s.call('solution goto_def alias import', 'goto_definition', { workspaceId: sid, ...pos('src/aliased.ts', 1, 'appName') }));
+P(await s.call('solution project_diagnostics', 'project_diagnostics', { workspaceId: sid }));
+P(await s.call('solution project_diagnostics tsconfig.json root', 'project_diagnostics', { workspaceId: sid, project: 'tsconfig.json' }));
+P(await s.call('solution project_diagnostics vite', 'project_diagnostics', { workspaceId: sid, files: ['vite.config.ts'] }));
+P(await s.call('solution workspace_diagnostics', 'workspace_diagnostics', { workspaceId: sid }));
+P(await s.call('solution symbol_search', 'symbol_search', { workspaceId: sid, query: 'app' }));
+P(await s.call('solution rename appName', 'rename_preview', { workspaceId: sid, ...pos('src/app.ts', 1, 'appName', { newName: 'appTitle' }) }));
+P(await s.call('solution status', 'workspace_status', { workspaceId: sid }));
+P(await s.call('rename_apply cross-workspace editId', 'rename_apply', { workspaceId: sid, editId: pv.json.editId }));
+
+// imports fixture: import-only file (not listed by tsconfig)
+const imp = await s.call('load imports', 'workspace_load', { path: fw(join(WS, 'imports', 'tsconfig.json')) }); P(imp);
+const iid = imp.json?.workspaceId;
+P(await s.call('imports refs helper in import-only lib', 'find_references', { workspaceId: iid, ...pos('lib/util.ts', 1, 'helper') }));
+P(await s.call('imports rename helper from lib (unowned)', 'rename_preview', { workspaceId: iid, ...pos('lib/util.ts', 1, 'helper', { newName: 'h2' }) }));
+P(await s.call('imports rename helper from main', 'rename_preview', { workspaceId: iid, ...pos('src/main.ts', 1, 'helper', { newName: 'h2' }) }));
+P(await s.call('imports diag lib/util', 'project_diagnostics', { workspaceId: iid, files: ['lib/util.ts'] }));
+P(await s.call('imports diagnostic_details on lib', 'diagnostic_details', { workspaceId: iid, file: 'lib/util.ts', line: 1, code: 1 }));
+
+// refusals
+P(await s.call('load TS7 workspace', 'workspace_load', { path: fw(join(ts7, 'tsconfig.json')) }));
+P(await s.call('load no-typescript workspace', 'workspace_load', { path: fw(join(nots, 'tsconfig.json')) }));
+P(await s.call('load broken tsconfig', 'workspace_load', { path: fw(join(broken, 'tsconfig.json')) }));
+P(await s.call('workspace_list', 'workspace_list', {}));
+s.save('battery2.json');
+console.log('--- STDERR ---\n' + s.stderr.slice(0, 3000));
+s.stop();
+
+// read-only profile: writers hidden and refused
+const r = startServer({ tag: 'readonly', env: { TS_MCP_READONLY: '1' } });
+await r.init();
+const rl = await r.call('ro load oop', 'workspace_load', { path: fw(join(WS, 'oop', 'tsconfig.json')) });
+const rpv = await r.call('ro rename_preview', 'rename_preview', { workspaceId: rl.json.workspaceId, ...pos('src/use.ts', 9, 'outer', { newName: 'o2' }) }); P(rpv);
+P(await r.call('ro rename_apply (hidden)', 'rename_apply', { workspaceId: rl.json.workspaceId, editId: rpv.json?.editId }));
+P(await r.call('ro revert_last (hidden)', 'revert_last_apply', { workspaceId: rl.json.workspaceId }));
+r.save('readonly.json');
+r.stop();
