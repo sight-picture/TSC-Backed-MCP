@@ -1,7 +1,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { basename, join, resolve } from 'node:path';
 import { Supervisor, WorkerRemoteError } from '../src/host/supervisor.js';
+import { isDeclarationName } from '../src/worker/handlers/navigation.js';
 import { at } from './helpers/at.js';
 
 const oop = resolve('test/fixtures/oop/tsconfig.json');
@@ -49,6 +51,93 @@ describe('findImplementations', () => {
     const err = (await ask('findImplementations', at(shapes, 'return')).catch((e: unknown) => e)) as unknown as WorkerRemoteError;
     expect(err.code).toBe('SymbolNotOnLine');
     expect(err.message).toMatch(/"return" is a reserved word/);
+  });
+
+  // Members whose names are not identifier-shaped are declarations all the same; only expression
+  // hits (`[new Impl()]`, an object literal) are dropped.
+  describe('non-identifier member names', () => {
+    let root: string;
+    let file: string;
+    let text: string;
+    const LINES = [
+      "export interface Api { 'kebab-name'(): void; 42(): void; plain(): void; }",
+      'export class Impl implements Api {',
+      "  'kebab-name'(): void {}",
+      '  42(): void {}',
+      '  plain(): void {}',
+      '}',
+      'export const list: Api[] = [new Impl()];',
+      "export const lit: Api = { 'kebab-name'() {}, 42() {}, plain() {} };",
+      '',
+    ];
+    beforeAll(() => {
+      root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-impl-names-'));
+      mkdirSync(join(root, 'src'));
+      writeFileSync(
+        join(root, 'tsconfig.json'),
+        '{ "compilerOptions": { "strict": true, "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "noEmit": true }, "include": ["src"] }',
+      );
+      file = join(root, 'src/api.ts').replace(/\\/g, '/');
+      text = LINES.join('\n');
+      writeFileSync(file, text);
+    });
+    afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+    const implsAt = async (needle: string): Promise<Hits> => {
+      sup = new Supervisor();
+      await sup.spawn('ws_1', join(root, 'tsconfig.json'));
+      return (await sup.request('ws_1', { kind: 'findImplementations', file, position: text.indexOf(needle) })) as Hits;
+    };
+    const lines = (h: Hits) => h.items.map((i) => i.line).sort((a, b) => a - b);
+
+    it('a quoted, non-identifier member name: the class and object-literal members are returned', async () => {
+      const r = await implsAt("kebab-name'():");
+      expect(lines(r)).toEqual([3, 8]);
+      expect(r.items.every((i) => i.text === 'kebab-name' && i.kind === 'method')).toBe(true);
+    });
+
+    it('a numeric member name: the implementing members are returned', async () => {
+      const r = await implsAt('42():');
+      expect(lines(r)).toEqual([4, 8]);
+    });
+
+    it('the interface itself: the class, and still NOT the `[new Impl()]` or object-literal expressions', async () => {
+      const r = await implsAt('Api {');
+      expect(r.items.map((i) => `${i.line}:${i.text}`)).toEqual(['2:Impl']);
+      expect(r.total).toBe(1);
+    });
+  });
+});
+
+// TypeScript 5.6-6.0 report no implementation for a computed-name member (verified on the matrix
+// versions), so the computed arm of the predicate is pinned on the syntax tree directly.
+describe('isDeclarationName', () => {
+  const ts = createRequire(import.meta.url)(resolve('test/fixtures/node_modules/typescript'));
+  const src = [
+    'const k = "dyn";',
+    'class C { [k]() {} ["q-r"]() {} \'s-t\'() {} 7() {} plain() {} }',
+    'const xs = [new C()];',
+    'const o = { m() {} };',
+  ].join('\n');
+  const sf = ts.createSourceFile('/x.ts', src, ts.ScriptTarget.ES2022, true);
+  const yes = (needle: string, delta = 0) => expect(isDeclarationName(ts, sf, src.indexOf(needle) + delta), needle).toBe(true);
+  const no = (needle: string, delta = 0) => expect(isDeclarationName(ts, sf, src.indexOf(needle) + delta), needle).toBe(false);
+
+  it('identifier, quoted, numeric and computed member names are declaration names', () => {
+    yes('C {');
+    yes('plain');
+    yes("'s-t'");
+    yes('7()');
+    yes('[k]'); // the computed name, from its `[`
+    yes('[k]', 1); // ... or from its key expression
+    yes('["q-r"]', 1);
+  });
+
+  it('expressions are not: an array of `new`, an object literal, a `new` expression', () => {
+    no('[new C()]');
+    no('new C()');
+    no('{ m() {} }');
+    no('"dyn"'); // an initializer is a value, not a name
   });
 });
 
