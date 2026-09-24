@@ -1,5 +1,6 @@
 import { dirname } from 'node:path';
 import { buildProjects, readConfigWith, type ProjectHost } from '../compiler/project.js';
+import { inputsUnchanged, readConfigTracked } from '../compiler/config-inputs.js';
 import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { collectDiagnostics } from '../compiler/diagnostics.js';
 import { NoOwnerError, resolveOwner } from '../core/ownership.js';
@@ -41,8 +42,9 @@ export function projectsOf(state: WorkerState): ProjectHost[] {
 }
 
 // The file set is NOT frozen at load: files created or deleted since then must be seen. Re-read
-// every project's tsconfig (same paths) and swap the new fileNames/options into the live
-// ProjectHosts; their LanguageServices read those on each program sync. A changed reference
+// each project's tsconfig (same paths) whose recorded inputs (config files + globbed directories,
+// see compiler/config-inputs.ts) stat differently, and swap the new fileNames/options into the
+// live ProjectHosts; their LanguageServices read those on each program sync. A changed reference
 // graph is a different shape: that is what the `reload` request is for.
 //
 // A project whose config cannot be read keeps its last-good node (its program stays queryable),
@@ -54,18 +56,24 @@ export type { FailedProject };
 
 export function refreshProjects(state: WorkerState): { projects: ProjectHost[]; failed: FailedProject[] } {
   if (!state.projects) return { projects: projectsOf(state), failed: failedOf(state) }; // the build itself reads current disk state
-  const read = readConfigWith(state.ts);
+  const tracked = readConfigTracked(state.ts);
   const broken = (state.broken ??= new Map<string, string>());
   const hosted = new Set(state.projects.map((p) => pathKey(p.node.path)));
   for (const p of state.projects) {
+    // Unchanged config files and globbed directories cannot yield a different node: skip the
+    // re-read. A broken project is always re-read (its inputs are the last-GOOD read's, so they
+    // cannot say whether the breakage was repaired).
+    if (p.inputs && !broken.has(p.node.path) && inputsUnchanged(p.inputs)) continue;
     try {
-      p.refresh(read(p.node.path));
+      const r = tracked(p.node.path);
+      p.refresh(r.node, r.inputs);
       broken.delete(p.node.path);
     } catch (e) {
       if (!(e instanceof InvalidTsconfigError)) throw e;
       broken.set(p.node.path, e.detail);
     }
   }
+  const read = readConfigWith(state.ts);
   for (const [path] of broken) {
     if (hosted.has(pathKey(path))) continue;
     try {
