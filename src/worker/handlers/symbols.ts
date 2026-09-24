@@ -6,7 +6,7 @@ import { enclosingChain, lineAnchor, type NavNode } from '../../core/enclosing.j
 import { LineIndex, codeIdentifiers } from '../../core/position.js';
 import { InvalidArgumentError, LineOutOfRangeError, NoSymbolError } from '../../core/request-errors.js';
 import { USAGE_DEFAULT_CAP, dedupSymbols } from '../../core/results.js';
-import { failedOf, healthy, hitFactory, locate, ownerOf, refreshProjects, sourceOf, type Handler } from '../context.js';
+import { failedOf, healthy, hitFactory, locate, readerOf, refreshProjects, sourceOf, type Handler } from '../context.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Ts = any;
@@ -35,7 +35,7 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
     (state, req) => {
       const ts = state.ts as Ts;
       const file = normalizePath(String(req.file));
-      const owner = ownerOf(state, file);
+      const owner = readerOf(state, file);
       const loc = locate(owner, file, req);
       const ls = owner.getLanguageService();
       const quick = ls.getQuickInfoAtPosition(file, loc.position);
@@ -83,7 +83,7 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
     'enclosingSymbol',
     (state, req) => {
       const file = normalizePath(String(req.file));
-      const owner = ownerOf(state, file);
+      const owner = readerOf(state, file);
       const index = new LineIndex(sourceOf(owner, file));
       let offset: number;
       let at: { line: number; character: number };

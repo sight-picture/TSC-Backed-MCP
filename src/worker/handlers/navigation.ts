@@ -4,7 +4,7 @@ import { normalizePath } from '../../core/paths.js';
 import { LineIndex, codeIdentifiers, describeSpan, isIdentifierText } from '../../core/position.js';
 import { InvalidArgumentError } from '../../core/request-errors.js';
 import { USAGE_DEFAULT_CAP } from '../../core/results.js';
-import { ownerOf, sourceOf, type Handler } from '../context.js';
+import { readerOf, sourceOf, type Handler } from '../context.js';
 import { ownerQuery, usageQuery } from './queries.js';
 
 export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
@@ -12,7 +12,7 @@ export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string,
     'documentSymbols',
     (state, req) => {
       const file = normalizePath(String(req.file));
-      const owner = ownerOf(state, file);
+      const owner = readerOf(state, file);
       const tree = owner.getLanguageService().getNavigationTree(file);
       const text = sourceOf(owner, file);
       const index = new LineIndex(text);

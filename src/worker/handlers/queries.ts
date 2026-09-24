@@ -3,14 +3,13 @@ import { projectsSeeing } from '../../compiler/project.js';
 import { normalizePath, parentDir, pathKey } from '../../core/paths.js';
 import { capHits, type FailedProject, type RawHit } from '../../core/results.js';
 import {
-  assertOwnerHealthy,
   failedOf,
   healthy,
   hitFactory,
   locate,
-  ownerOf,
+  readerOf,
   refreshProjects,
-  resolveIn,
+  resolveReader,
   type WorkerRequest,
   type WorkerState,
 } from '../context.js';
@@ -75,8 +74,7 @@ export function usageQuery(
 ): UsageRaw {
   const file = normalizePath(String(req.file));
   const { projects: all } = refreshProjects(state);
-  const owner = resolveIn(all, file);
-  assertOwnerHealthy(state, owner);
+  const owner = resolveReader(state, all, file);
   const loc = locate(owner, file, req);
   const seeing = projectsSeeing(healthy(state, all), file);
   const mk = hitFactory();
@@ -92,7 +90,10 @@ export function usageQuery(
   };
 }
 
-/** A symbol-PROPERTY question ("where is this defined? what type is it?"): answered by the OWNER only. */
+/**
+ * A symbol-PROPERTY question ("where is this defined? what type is it?"): answered by ONE project,
+ * the owner, or for an unowned library/import-only file the first program containing it (`readerOf`).
+ */
 export function ownerQuery(
   state: WorkerState,
   req: WorkerRequest,
@@ -100,7 +101,7 @@ export function ownerQuery(
   opts: QueryOpts = {},
 ): UsageRaw {
   const file = normalizePath(String(req.file));
-  const owner = ownerOf(state, file);
+  const owner = readerOf(state, file);
   const loc = locate(owner, file, req);
   const mk = hitFactory();
   const hits: RawHit[] = [];
