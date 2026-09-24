@@ -54,6 +54,7 @@
 - The backlog-sweep addenda's hotspot sizes and CHANGELOG convention note now match the repository.
 - The UTF-8 BOM constant is written as a `\uFEFF` escape instead of a raw invisible character.
 - tools/list is about 13% smaller: the `$schema` URI, safe-integer bounds and `execution` field are no longer sent, with no descriptions or annotations lost; repeated workspace field text is shared in source; ceiling lowered to the measured size.
+- Every tool input now carries a description (workspace_close, rename_apply, apply_with_verify and revert_apply_by_sequence had bare params), enforced by a structural test; the revert tool's comment no longer claims undo is memory-only.
 
 ### Maintenance
 
@@ -74,3 +75,4 @@
 - package.json declares the supported Node range and the test setup fails clearly outside it.
 - Workers now cap materialized LanguageServices (`TS_MCP_MAX_MATERIALIZED_PROJECTS`) and evict the least-recently-used project at request boundaries; projects backing an outstanding `rename_preview` editId stay pinned until it is applied or dropped.
 - Opt-in layer-5 smoke test (`TSC_MCP_SMOKE_APPLY=1`): a `rename_preview` then `rename_apply` then `revert_last_apply` round-trip on TradeWise in a disposable worktree with junction-grafted `node_modules`/`.next`, proving the primary checkout untouched.
+- The server now returns `instructions` on initialize: pass an absolute tsconfig to `workspace_load`, the workspaceId rule, the preview -> apply -> revert flow, and ast-grep for structural search.
