@@ -128,7 +128,7 @@ export const renameApplyTool = {
   name: 'rename_apply',
   readOnly: false,
   description:
-    'Apply a previewed rename by editId: exactly the previewed edits, or a clean refusal if a guarded file changed since the preview; a failed write restores every file. diagnosticsDelta {added, removed} entries chain into diagnostic_details.',
+    'Apply a previewed rename by editId, or refuse cleanly if a guarded file changed; a failed write restores all. files: workspace-relative, out-of-root in external; diagnosticsDelta {added, removed} items are {file, line, character, code, message} for diagnostic_details.',
   inputSchema: {
     workspaceId: writerWorkspaceIdField,
     editId: editIdField,
@@ -144,7 +144,7 @@ export const applyWithVerifyTool = {
   name: 'apply_with_verify',
   readOnly: false,
   description:
-    'rename_apply, then verify: an edit adding a new diagnostic is reverted (reverted:true + addedDiagnostics, which chain into diagnostic_details); a clean one stays (reverted:false). If after-diagnostics are unavailable, verification is skipped (reverted:false + warning).',
+    'rename_apply, then revert if it added a diagnostic (reverted:true + addedDiagnostics); else reverted:false (+ warning if unverifiable). files and diagnostics as in rename_apply (relative paths; line/character).',
   inputSchema: {
     workspaceId: writerWorkspaceIdField,
     editId: editIdField,

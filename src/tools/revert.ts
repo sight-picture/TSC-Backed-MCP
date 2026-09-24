@@ -10,7 +10,7 @@ export const revertLastApplyTool = {
   name: 'revert_last_apply',
   readOnly: false,
   description:
-    'Undo the most recent apply in a workspace. Refuses (touching nothing) if any affected file changed since that apply.',
+    'Undo the latest apply; refuses (writes nothing) if an affected file changed since. files: workspace-relative, out-of-root in external.',
   inputSchema: { workspaceId: writerWorkspaceIdField },
   run: async (rt, args: { workspaceId: string }) => {
     const r = await rt.revertLast(args);
@@ -22,7 +22,7 @@ export const revertApplyBySequenceTool = {
   name: 'revert_apply_by_sequence',
   readOnly: false,
   description:
-    'Undo a specific apply by its sequence number. Refuses (touching nothing) if any affected file changed since that apply, including by a later apply.',
+    'Undo apply #sequence; refuses (writes nothing) if an affected file changed since, even by a later apply. files: workspace-relative, out-of-root in external.',
   inputSchema: { workspaceId: writerWorkspaceIdField, sequence: sequenceField },
   run: async (rt, args: { workspaceId: string; sequence: number }) => {
     const r = await rt.revertBySequence(args);
