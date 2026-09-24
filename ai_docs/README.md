@@ -40,3 +40,4 @@ Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` â
 ## Related root files
 
 `../AGENTS.md` (bootstrap router), `../CLAUDE.md` (collapsed pointer to `AGENTS.md`).
+
