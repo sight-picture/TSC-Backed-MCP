@@ -390,8 +390,17 @@
       "mergedAt": null,
       "notes": null,
       "fileSetHash": "47f4541e61d24993ef9996111516a47f7ec2efd8d7356688b003fba6f8cb5bfb",
-      "stanzaHash": "b9f4283c7d8f55f3b088a47264cc477a5335ccd77151c5cba3fc9c4256227c94",
-      "reviewedStanzaHash": "b9f4283c7d8f55f3b088a47264cc477a5335ccd77151c5cba3fc9c4256227c94"
+      "stanzaHash": "d68e5ec3bcad6f22ae302747ab71a6c11c3ed090ee68f96caabc04620e4a973c",
+      "reviewedStanzaHash": "d68e5ec3bcad6f22ae302747ab71a6c11c3ed090ee68f96caabc04620e4a973c",
+      "amendments": [
+        {
+          "at": "2026-09-24T04:45:00.022Z",
+          "finding": "executor refused: stanza over 5120-byte cap (request-scoped-program-sync gen1 failure)",
+          "reason": "condensed wording only; decisions, citations and validation unchanged",
+          "previousStanzaHash": "b9f4283c7d8f55f3b088a47264cc477a5335ccd77151c5cba3fc9c4256227c94",
+          "stanzaHash": "d68e5ec3bcad6f22ae302747ab71a6c11c3ed090ee68f96caabc04620e4a973c"
+        }
+      ]
     },
     {
       "id": "request-scoped-program-sync",
@@ -429,8 +438,17 @@
       "mergedAt": null,
       "notes": null,
       "fileSetHash": "a64d0364f3c06dc8ac4e1a77b2b165b8ad66ebff2b6a49382e365ce429d70839",
-      "stanzaHash": "f4c9518057cdcebd2f02285cf350cf1bc8473da287e076101306cb121cbe7e96",
-      "reviewedStanzaHash": "f4c9518057cdcebd2f02285cf350cf1bc8473da287e076101306cb121cbe7e96"
+      "stanzaHash": "f3a6d1cd1e41172d8383eaa7c510c5387a4c48ddcda6a8f9683c46fac3166a45",
+      "reviewedStanzaHash": "f3a6d1cd1e41172d8383eaa7c510c5387a4c48ddcda6a8f9683c46fac3166a45",
+      "amendments": [
+        {
+          "at": "2026-09-24T04:44:59.800Z",
+          "finding": "executor refused: stanza over 5120-byte cap (request-scoped-program-sync gen1 failure)",
+          "reason": "condensed wording only; decisions, citations and validation unchanged",
+          "previousStanzaHash": "f4c9518057cdcebd2f02285cf350cf1bc8473da287e076101306cb121cbe7e96",
+          "stanzaHash": "f3a6d1cd1e41172d8383eaa7c510c5387a4c48ddcda6a8f9683c46fac3166a45"
+        }
+      ]
     },
     {
       "id": "workspace-load-path-validation",
@@ -528,8 +546,17 @@
       "mergedAt": null,
       "notes": null,
       "fileSetHash": "3b07ddeca02878c33937669e5033ea1e6f550e2ce83716521f4816780ced81d9",
-      "stanzaHash": "051b57e13743a6b759db1dfbaa4409d69e98ea2e9b175b6b254e59b852e2bc29",
-      "reviewedStanzaHash": "051b57e13743a6b759db1dfbaa4409d69e98ea2e9b175b6b254e59b852e2bc29"
+      "stanzaHash": "e4d28996b8253a2c9d8c4534e272679fba0b6456414a5a5452c179b902bb404b",
+      "reviewedStanzaHash": "e4d28996b8253a2c9d8c4534e272679fba0b6456414a5a5452c179b902bb404b",
+      "amendments": [
+        {
+          "at": "2026-09-24T04:45:00.189Z",
+          "finding": "executor refused: stanza over 5120-byte cap (request-scoped-program-sync gen1 failure)",
+          "reason": "condensed wording only; decisions, citations and validation unchanged",
+          "previousStanzaHash": "051b57e13743a6b759db1dfbaa4409d69e98ea2e9b175b6b254e59b852e2bc29",
+          "stanzaHash": "e4d28996b8253a2c9d8c4534e272679fba0b6456414a5a5452c179b902bb404b"
+        }
+      ]
     },
     {
       "id": "package-engines",
@@ -910,8 +937,8 @@
     }
   ],
   "conflictGraphInputHash": "43d8373228695d31b2f78d8378db0bb00bc6b77a6e77b93895a1e6d27de8af17",
-  "planHash": "e6c8e0ce3075b66cb8728c183eeaa97ac2f8cb99fae4a5c60ebad07651149b4f",
+  "planHash": "4c20e2a637fcb7c537ce352801a6392cb01db29224c696f4a80030c0e634ca15",
   "backlogSnapshotHash": "889ca4a66d68a940c7e197f6ee1fff08165e81f7487b568db00088b5041bd14d",
-  "reviewedPlanHash": "e6c8e0ce3075b66cb8728c183eeaa97ac2f8cb99fae4a5c60ebad07651149b4f",
+  "reviewedPlanHash": "4c20e2a637fcb7c537ce352801a6392cb01db29224c696f4a80030c0e634ca15",
   "reviewedBacklogSnapshotHash": "889ca4a66d68a940c7e197f6ee1fff08165e81f7487b568db00088b5041bd14d"
 }
