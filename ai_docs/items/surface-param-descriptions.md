@@ -14,7 +14,7 @@
 
 - [ ] `workspace_close.workspaceId`, `rename_apply.editId`, `apply_with_verify.editId`, `revert_apply_by_sequence.workspaceId` and `revert_apply_by_sequence.sequence` carry descriptions, built from shared field fragments in `src/tools/schema.ts` (reuse `writerWorkspaceIdField`; add one shared `editId` field), not new per-tool prose.
 - [ ] A structural test fails when any tool input property (on the wire) has no `description`.
-- [ ] The comment at `src/tools/revert.ts:4` no longer claims undo lives only in process memory (undo persists via `src/host/undo-store.ts`).
+- [ ] The comment at `src/tools/revert.ts:4` no longer claims undo lives only in process memory (undo state is persisted by the host undo store).
 - [ ] tools/list stays at or under `TOOLS_LIST_BYTES_CEILING`; the ceiling is raised only by the measured cost of the new descriptions, recorded in the test comment.
 
 ## Evidence
