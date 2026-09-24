@@ -39,8 +39,13 @@ describe('mergeDiagnostics', () => {
     expect(mergeDiagnostics([y, x]).map((m) => m.message)).toEqual(['alpha', 'zeta']);
   });
 
-  it('dedups a file reported under differently-cased paths (case-insensitive path identity)', () => {
+  // Path identity follows pathKey: case-insensitive on win32, case-sensitive on POSIX.
+  it.skipIf(process.platform !== 'win32')('dedups a file reported under differently-cased paths on win32', () => {
     expect(mergeDiagnostics([d('C:/R/a.ts', 5, 1)], [d('c:/r/A.ts', 5, 1)])).toHaveLength(1);
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps differently-cased paths apart on POSIX (they are different files)', () => {
+    expect(mergeDiagnostics([d('/r/a.ts', 5, 1)], [d('/r/A.ts', 5, 1)])).toHaveLength(2);
   });
 
   it('an empty input is an empty list', () => {
