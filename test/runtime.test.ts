@@ -115,11 +115,11 @@ describe('Runtime workspace lifecycle', () => {
     const { workspaceId } = await rt.load(tsconfig);
     await rt.supervisor.request(workspaceId, { kind: 'crash' }).catch(() => undefined);
     expect(rt.list()).toEqual([expect.objectContaining({ workspaceId, running: false })]);
-    await expect(rt.read('documentSymbols', { workspaceId, file: idx() })).rejects.toThrowError(/not running.*workspace_load/s);
+    await expect(rt.query('documentSymbols', { workspaceId, file: idx() })).rejects.toThrowError(/not running.*workspace_load/s);
     const again = await rt.load(tsconfig);
     expect(again.workspaceId).toBe(workspaceId);
     expect(again.running).toBe(true);
-    const syms = await rt.read<{ symbols: { name: string }[] }>('documentSymbols', { workspaceId, file: idx() });
+    const syms = (await rt.query<{ symbols: { name: string }[] }>('documentSymbols', { workspaceId, file: idx() })).result;
     expect(syms.symbols.map((s) => s.name)).toContain('greet');
   });
 
@@ -221,21 +221,19 @@ describe('Runtime workspace lifecycle', () => {
 describe('Runtime routing rules', () => {
   it('a read may omit workspaceId when exactly one workspace is loaded', async () => {
     await rt.load(tsconfig);
-    const r = await rt.read<{ symbols: unknown[] }>('documentSymbols', { file: idx() });
+    const r = (await rt.query<{ symbols: unknown[] }>('documentSymbols', { file: idx() })).result;
     expect(r.symbols.length).toBeGreaterThan(0);
   });
 
   it('a tool argument named `kind` can never replace the request kind', async () => {
     await rt.load(tsconfig);
-    // `boom` is a debug kind that throws: were the argument to win, these would reject
+    // `boom` is a debug kind that throws: were the argument to win, this would reject
     const q = await rt.query<{ symbols: unknown[] }>('documentSymbols', { file: idx(), kind: 'boom' });
     expect(q.result.symbols.length).toBeGreaterThan(0);
-    const r = await rt.read<{ symbols: unknown[] }>('documentSymbols', { file: idx(), kind: 'boom' });
-    expect(r.symbols.length).toBeGreaterThan(0);
   });
 
   it('reads with no workspace loaded say so', async () => {
-    await expect(rt.read('documentSymbols', { file: idx() })).rejects.toThrowError(/workspace_load/);
+    await expect(rt.query('documentSymbols', { file: idx() })).rejects.toThrowError(/workspace_load/);
   });
 
   it('two workspaces make an omitted workspaceId ambiguous for reads', async () => {
@@ -244,7 +242,7 @@ describe('Runtime routing rules', () => {
       cpSync(resolve('test/fixtures/flat'), other, { recursive: true });
       await rt.load(tsconfig);
       await rt.load(join(other, 'tsconfig.json'));
-      await expect(rt.read('documentSymbols', { file: idx() })).rejects.toThrowError(/pass workspaceId/);
+      await expect(rt.query('documentSymbols', { file: idx() })).rejects.toThrowError(/pass workspaceId/);
     } finally {
       rmSync(other, { recursive: true, force: true });
     }

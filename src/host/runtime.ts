@@ -199,20 +199,11 @@ export class Runtime {
     return { closed: entry.id };
   }
 
-  /** A read-only compiler question. workspaceId may be omitted when exactly one workspace is loaded. */
-  async read<T>(kind: string, args: { workspaceId?: string } & Record<string, unknown>): Promise<T> {
-    const { workspaceId, ...rest } = args;
-    const entry = this.registry.resolve(workspaceId, { mutating: false });
-    this.#requireRunning(entry);
-    // `kind` LAST: no argument (e.g. one named `kind`) can replace the request kind
-    const result = await this.supervisor.request<Record<string, unknown>>(entry.id, { ...rest, kind });
-    return this.#flagExternal(result, rest.file, entry.rootDir) as T;
-  }
-
   /**
    * A read-only compiler question by AGENT-facing arguments: `file` may be workspace-relative
-   * (resolved against the workspace root). Returns the worker's raw answer plus what the tool layer
-   * needs to shape it. `read` (raw pass-through) stays for internal callers and tests.
+   * (resolved against the workspace root). workspaceId may be omitted when exactly one workspace is
+   * loaded. Returns the worker's raw answer plus what the tool layer needs to shape it (outside-root
+   * flagging happens there, in tools/shape.ts).
    */
   async query<T>(
     kind: string,
@@ -233,26 +224,6 @@ export class Runtime {
       kind, // LAST: no argument (e.g. one named `kind`) can replace the request kind
     });
     return { result, rootDir: entry.rootDir, ...(file !== undefined ? { file } : {}) };
-  }
-
-  // Reads, unlike writes, are ANSWERED for files outside the workspace root (a legitimate
-  // monorepo-leaf sibling-include shape, e.g. a leaf tsconfig `include: ["src", "../shared"]`) but
-  // flagged, so a caller can tell the difference: `queriedFileExternal` for the file the caller
-  // asked about, and per-item `external` for any `items[].file` the worker returned (hits that may
-  // resolve into a sibling project outside root). Only the raw `read` path (tests) uses this now:
-  // every agent-facing read tool goes through `query` and flags externals in tools/shape.ts.
-  // Same containment rule as writes (assertWithinRoot/PathEscapeError); only the miss action
-  // differs (flag here, refuse for writes).
-  #flagExternal(result: Record<string, unknown>, queriedFile: unknown, rootDir: string): Record<string, unknown> {
-    const isExternal = (f: string): boolean => this.#isOutsideRoot(f, rootDir);
-    const out: Record<string, unknown> = { ...result };
-    if (typeof queriedFile === 'string') out.queriedFileExternal = isExternal(queriedFile);
-    if (Array.isArray(out.items)) {
-      out.items = (out.items as Record<string, unknown>[]).map((item) =>
-        typeof item.file === 'string' ? { ...item, external: isExternal(item.file) } : item,
-      );
-    }
-    return out;
   }
 
   async renamePreview(args: {
