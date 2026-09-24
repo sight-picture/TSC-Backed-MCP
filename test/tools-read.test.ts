@@ -117,7 +117,7 @@ describe('rename_preview (agent-facing)', () => {
 
   it('a position that is not renameable is still an attributed NotRenameable error', async () => {
     const err = (await renamePreviewTool
-      .run(rt, { file: 'src/index.ts', line: 2, text: 'return', newName: 'x' })
+      .run(rt, { file: 'src/index.ts', line: 1, text: 'string', newName: 'x' })
       .catch((e: unknown) => e)) as WorkerRemoteError;
     expect(err.code).toBe('NotRenameable');
   });

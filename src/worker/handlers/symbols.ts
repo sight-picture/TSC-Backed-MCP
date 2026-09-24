@@ -69,7 +69,7 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
       return {
         at: loc.at,
         ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
-        name: asked?.name ?? String(req.text ?? ''),
+        name: asked?.name ?? sym?.name ?? String(req.text ?? ''),
         kind: quick.kind as string,
         type: type ? (checker.typeToString(type) as string) : '',
         signatures: calls.length > 0 ? calls : sig(ts.SignatureKind.Construct),

@@ -52,8 +52,27 @@ const isIdStart = (c: string): boolean => /[A-Za-z_$\u0080-\uffff]/.test(c);
 const isIdPart = (c: string): boolean => /[A-Za-z0-9_$\u0080-\uffff]/.test(c);
 
 /**
+ * ECMAScript reserved words plus the strict-mode reserved words: they never name a symbol, so a
+ * position query on one would silently answer about the adjacent declaration (`export` → the
+ * exported function). `resolveToken` refuses them. `this` and `super` are exempt: they denote a
+ * value at their own position, so the compiler answers about them, not a neighbour. TypeScript
+ * contextual keywords (`type`, `async`, `of`, `declare`, `namespace`, ...) and primitive type
+ * names (`string`, `number`, ...) are legal identifiers and stay addressable.
+ */
+export const RESERVED_WORDS: ReadonlySet<string> = new Set([
+  'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete', 'do',
+  'else', 'enum', 'export', 'extends', 'false', 'finally', 'for', 'function', 'if', 'import', 'in',
+  'instanceof', 'new', 'null', 'return', 'switch', 'throw', 'true', 'try', 'typeof', 'var', 'void',
+  'while', 'with',
+  // strict-mode reserved
+  'implements', 'interface', 'let', 'package', 'private', 'protected', 'public', 'static', 'yield',
+]);
+
+/**
  * Every identifier, keyword and `#private` name that appears as CODE, in source order. Comments,
  * string contents and template-literal text are skipped; identifiers inside `${...}` are code.
+ * Keywords are lexed (other helpers step over `export const` etc.), but a reserved word is not
+ * addressable by `resolveToken` (RESERVED_WORDS).
  * Non-ASCII characters count as identifier characters (an approximation). Regex literals are NOT
  * recognised: their letters read as code (documented limit).
  */
@@ -172,6 +191,10 @@ export function resolveToken(index: LineIndex, q: TokenQuery, tokens: Token[] = 
   const lineEnd = index.lineEnd(q.line);
   const onLine: Token[] = [];
   for (let i = lowerBound(tokens, lineStart); i < tokens.length && tokens[i]!.start < lineEnd; i++) onLine.push(tokens[i]!);
+  if (RESERVED_WORDS.has(q.text)) {
+    const identifiers = [...new Set(onLine.map((t) => t.text).filter((t) => !RESERVED_WORDS.has(t)))].slice(0, 10);
+    throw new SymbolNotOnLineError(q.line, q.text, identifiers, 0, occurrence, true);
+  }
   const matches = onLine.filter((t) => t.text === q.text);
   const hit = matches[occurrence - 1];
   if (!hit) {
