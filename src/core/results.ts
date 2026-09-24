@@ -65,9 +65,27 @@ function toHit(h: RawHit): Hit {
 
 export type Capped<T> = { items: T[]; total: number; omitted: number; truncated: boolean };
 
-/** The worker's step: dedup across projects, THEN cap, so `total` is the true post-dedup count. */
-export function capHits(hits: RawHit[], cap?: number): Capped<RawHit> {
-  const c = capList(mergeHits(hits), cap ?? USAGE_DEFAULT_CAP);
+/**
+ * Stable partition: hits under `rootDir` first, then the rest, each keeping the merged
+ * (pathKey, start) order. Containment is a pure pathKey prefix test -- no realpath per hit.
+ */
+function inRootFirst(hits: RawHit[], rootDir: string): RawHit[] {
+  const root = pathKey(rootDir);
+  const prefix = root.endsWith('/') ? root : `${root}/`;
+  const inRoot: RawHit[] = [];
+  const outside: RawHit[] = [];
+  for (const h of hits) (pathKey(h.file).startsWith(prefix) ? inRoot : outside).push(h);
+  return [...inRoot, ...outside];
+}
+
+/**
+ * The worker's step: dedup across projects, THEN cap, so `total` is the true post-dedup count.
+ * With `rootDir`, in-root hits are ordered ahead of external ones BEFORE the cap: merged order is by
+ * absolute path, so an external file (e.g. a parent `node_modules`) could otherwise consume the cap.
+ */
+export function capHits(hits: RawHit[], cap?: number, rootDir?: string): Capped<RawHit> {
+  const merged = mergeHits(hits);
+  const c = capList(rootDir === undefined ? merged : inRootFirst(merged, rootDir), cap ?? USAGE_DEFAULT_CAP);
   return { items: c.items, total: c.total, omitted: c.omitted, truncated: c.truncated };
 }
 

@@ -1,6 +1,6 @@
 import { projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import { nodeAt, symbolAt } from '../../compiler/reference-roles.js';
-import { normalizePath, pathKey } from '../../core/paths.js';
+import { normalizePath, parentDir, pathKey } from '../../core/paths.js';
 import { isIdentifierText } from '../../core/position.js';
 import { InvalidArgumentError, NotCallableError } from '../../core/request-errors.js';
 import { capHits, pickDirections, type RawHit } from '../../core/results.js';
@@ -117,7 +117,7 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
         at: loc.at,
         ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
         supers,
-        subs: capHits(subHits, req.cap as number | undefined),
+        subs: capHits(subHits, req.cap as number | undefined, parentDir(state.tsconfigPath)),
         project: owner.node.path,
         projects: seeing.map((p) => p.node.path),
         ...(failed.length > 0 ? { failed } : {}),
@@ -163,7 +163,8 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
         for (const c of outgoing) calleeHits.push(asHit(owner, c.to));
       }
       const cap = req.cap as number | undefined;
-      const sides = pickDirections(direction, capHits(callerHits, cap), capHits(calleeHits, cap));
+      const rootDir = parentDir(state.tsconfigPath);
+      const sides = pickDirections(direction, capHits(callerHits, cap, rootDir), capHits(calleeHits, cap, rootDir));
       const failed = failedOf(state);
       return {
         at: loc.at,
