@@ -13,7 +13,7 @@
     {
       "id": "surface-param-descriptions",
       "order": 1,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "surface-param-descriptions"
       ],
@@ -42,19 +42,29 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/surface-param-descriptions",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/94",
+      "mergedAt": "2026-09-24T18:31:43Z",
       "notes": null,
       "fileSetHash": "525c09e74f925296f1ee9bb25a3c0c4ab882e5f618ab41df2d655364e1ae171b",
       "stanzaHash": "e2f993337da13888fc54a79f03658782b140e19c8535f313fdc661082a9b2806",
-      "reviewedStanzaHash": "e2f993337da13888fc54a79f03658782b140e19c8535f313fdc661082a9b2806"
+      "reviewedStanzaHash": "e2f993337da13888fc54a79f03658782b140e19c8535f313fdc661082a9b2806",
+      "integrationGate": {
+        "pr": 94,
+        "base": "main",
+        "mainOid": "f7a2383f8919d9705ef15c0a59a9d96727fa25a3",
+        "headOid": "51843bce57d45aba62a35c4f40e898d79c2e96c9",
+        "gatedTree": "167b7be8b34f3aefe054f99c22b34cf531ed341b",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/a5c5e8f5-8f3b-4a76-a66a-863d1af0e83f/scratchpad/20260924T180857Z_backlog-remediate/gate-logs/gate-surface-param-descriptions-pr94-20260924T183043081Z-48152.log",
+        "gatedAt": "2026-09-24T18:31:35.884Z"
+      }
     },
     {
       "id": "server-initialize-instructions",
       "order": 2,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "server-initialize-instructions"
       ],
@@ -81,14 +91,24 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/server-initialize-instructions",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/95",
+      "mergedAt": "2026-09-24T18:41:22Z",
       "notes": null,
       "fileSetHash": "eb3868b1d22204588feb0d081d273ad37d274ac23945e29c0789e0859349cbfe",
       "stanzaHash": "25c2e8a23605be5878c12572fd0476e87cb0f4add02d5ebbd35822e5ca6f611c",
-      "reviewedStanzaHash": "25c2e8a23605be5878c12572fd0476e87cb0f4add02d5ebbd35822e5ca6f611c"
+      "reviewedStanzaHash": "25c2e8a23605be5878c12572fd0476e87cb0f4add02d5ebbd35822e5ca6f611c",
+      "integrationGate": {
+        "pr": 95,
+        "base": "main",
+        "mainOid": "43d941816d693d8caf5ce28fa9bf052be53b6b13",
+        "headOid": "38cd3ad01758488c02b9a0874c7f283cf621b850",
+        "gatedTree": "5f1899f62cae40a07e1e58cd9f88901c97bfc230",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/a5c5e8f5-8f3b-4a76-a66a-863d1af0e83f/scratchpad/20260924T180857Z_backlog-remediate/gate-logs/gate-server-initialize-instructions-pr95-20260924T183722972Z-32804.log",
+        "gatedAt": "2026-09-24T18:41:15.323Z"
+      }
     }
   ],
   "anchorVerification": "performed",
