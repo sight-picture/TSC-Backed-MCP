@@ -70,9 +70,16 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
       // An overloaded function's type prints as `{ (a: string): void; (a: number): void; }`, which only
       // restates `signatures`; it is left empty (and so omitted). A type with properties keeps it.
       const overloadsOnly = !!type && calls.length > 1 && (checker.getPropertiesOfType(type) as unknown[]).length === 0;
-      const defs = (ls.getDefinitionAtPosition(file, loc.position) ?? []) as { fileName: string; textSpan: { start: number; length: number } }[];
+      const defs = (ls.getDefinitionAtPosition(file, loc.position) ?? []) as { fileName: string; kind?: string; textSpan: { start: number; length: number } }[];
       const mk = hitFactory();
       const first = defs[0];
+      // Quick info at a name bound by an import answers `alias`, which says nothing about what the
+      // agent is looking at; `type` and `declaredAt` already resolve through the import, so `kind`
+      // does too: the definition's own kind (quick info AT the definition if a compiler leaves it empty).
+      const kind: string =
+        quick.kind === 'alias' && first
+          ? first.kind || (ls.getQuickInfoAtPosition(first.fileName, first.textSpan.start)?.kind as string | undefined) || quick.kind
+          : quick.kind;
       // At `export default function main`, the checker names the symbol `default`, a reserved word the
       // agent cannot pass back as `text`; the identifier it addressed is the name. An anonymous default
       // export has no identifier to address and keeps `default`.
@@ -82,7 +89,7 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
         at: loc.at,
         ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
         name,
-        kind: quick.kind as string,
+        kind,
         type: type && !overloadsOnly ? (checker.typeToString(type) as string) : '',
         signatures: calls.length > 0 ? calls : sig(ts.SignatureKind.Construct),
         doc: ts.displayPartsToString(quick.documentation) as string,
