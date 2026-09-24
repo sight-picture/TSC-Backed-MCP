@@ -92,6 +92,24 @@ describe('Supervisor', () => {
     await expect(sup.request('ws_bad', { kind: 'ping' })).rejects.toThrowError(/not loaded/);
   });
 
+  it('a worker spawned without TS_MCP_DEBUG_KINDS answers the test-only kinds as UnknownRequest', async () => {
+    const saved = process.env.TS_MCP_DEBUG_KINDS;
+    delete process.env.TS_MCP_DEBUG_KINDS; // fork() snapshots process.env at spawn
+    try {
+      sup = new Supervisor();
+      await sup.spawn('ws_1', flat);
+    } finally {
+      if (saved !== undefined) process.env.TS_MCP_DEBUG_KINDS = saved;
+    }
+    for (const kind of ['boom', 'crash']) {
+      const e = (await sup.request('ws_1', { kind }).catch((x: unknown) => x)) as WorkerRemoteError;
+      expect(e).toBeInstanceOf(WorkerRemoteError);
+      expect(e.code).toBe('UnknownRequest');
+    }
+    // `crash` did not kill it.
+    await expect(sup.request('ws_1', { kind: 'ping' })).resolves.toEqual({ ok: true });
+  });
+
   it('unknown request kinds are attributable errors, not silent', async () => {
     sup = new Supervisor();
     await sup.spawn('ws_1', flat);
