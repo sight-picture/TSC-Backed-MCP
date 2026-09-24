@@ -354,7 +354,7 @@
     {
       "id": "fanout-refresh-cost",
       "order": 8,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "fanout-refresh-cost"
       ],
@@ -384,10 +384,10 @@
         "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/fanout-refresh-cost",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/55",
+      "mergedAt": "2026-09-24T04:58:44Z",
       "notes": null,
       "fileSetHash": "47f4541e61d24993ef9996111516a47f7ec2efd8d7356688b003fba6f8cb5bfb",
       "stanzaHash": "d68e5ec3bcad6f22ae302747ab71a6c11c3ed090ee68f96caabc04620e4a973c",
@@ -400,7 +400,17 @@
           "previousStanzaHash": "b9f4283c7d8f55f3b088a47264cc477a5335ccd77151c5cba3fc9c4256227c94",
           "stanzaHash": "d68e5ec3bcad6f22ae302747ab71a6c11c3ed090ee68f96caabc04620e4a973c"
         }
-      ]
+      ],
+      "integrationGate": {
+        "pr": 55,
+        "base": "main",
+        "mainOid": "1a92b1de156fe4466bd02ec26800d3b7ef34baf1",
+        "headOid": "d7054a8b6b4ae6c4f2e6c92a39be870c94b3a997",
+        "gatedTree": "2b2a20c65d0dab9df1fd3546b3993435287fd88a",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/5a188509-6c77-4e50-8229-dbf7bdee1413/scratchpad/20260924T034007Z_backlog-remediate/gate-logs/gate-fanout-refresh-cost-pr55-20260924T045800907Z-32824.log",
+        "gatedAt": "2026-09-24T04:58:39.485Z"
+      }
     },
     {
       "id": "request-scoped-program-sync",
@@ -609,7 +619,7 @@
     {
       "id": "evicted-editid-message",
       "order": 13,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "evicted-editid-message"
       ],
@@ -635,19 +645,29 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/evicted-editid-message",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/54",
+      "mergedAt": "2026-09-24T04:59:32Z",
       "notes": null,
       "fileSetHash": "979eebf912f412bce5d6dcf46a67d8aa3ac31ea7105335a87507c004f9178cb6",
       "stanzaHash": "76bd70fe734d68ec7ac1c4c0255d3b839aa40ef6550a412ff3ad8d15c315de7f",
-      "reviewedStanzaHash": "76bd70fe734d68ec7ac1c4c0255d3b839aa40ef6550a412ff3ad8d15c315de7f"
+      "reviewedStanzaHash": "76bd70fe734d68ec7ac1c4c0255d3b839aa40ef6550a412ff3ad8d15c315de7f",
+      "integrationGate": {
+        "pr": 54,
+        "base": "main",
+        "mainOid": "8d5cb039e7fa67b8c75d3ea6a95d681f13af05cc",
+        "headOid": "e54d5a0d48985d7711c3360616d7806ef09ead85",
+        "gatedTree": "e2098340078a9bad92fb01744f4253eca830970c",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/5a188509-6c77-4e50-8229-dbf7bdee1413/scratchpad/20260924T034007Z_backlog-remediate/gate-logs/gate-evicted-editid-message-pr54-20260924T045850182Z-36792.log",
+        "gatedAt": "2026-09-24T04:59:28.364Z"
+      }
     },
     {
       "id": "preview-diff-limit-units",
       "order": 14,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "preview-diff-limit-units"
       ],
@@ -674,19 +694,29 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/preview-diff-limit-units",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/53",
+      "mergedAt": "2026-09-24T05:00:22Z",
       "notes": null,
       "fileSetHash": "634bd43371c2250a902810ea4c90b8091be1cff0cfc8922b2e2af168ef0ec617",
       "stanzaHash": "f9a6f2a309baaed2ecc4fec6b9f8c6b0eece7a318f3bf57710d5cbc4baa169e7",
-      "reviewedStanzaHash": "f9a6f2a309baaed2ecc4fec6b9f8c6b0eece7a318f3bf57710d5cbc4baa169e7"
+      "reviewedStanzaHash": "f9a6f2a309baaed2ecc4fec6b9f8c6b0eece7a318f3bf57710d5cbc4baa169e7",
+      "integrationGate": {
+        "pr": 53,
+        "base": "main",
+        "mainOid": "eaebc4bf4b259a73fd0539e59eaab91b76dec8e9",
+        "headOid": "29e42e5b4a2eb6cd77a7f2de0b9e46f32f8f7d45",
+        "gatedTree": "6910885f1af969baf44f0a07b6bf89f89a76455f",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/5a188509-6c77-4e50-8229-dbf7bdee1413/scratchpad/20260924T034007Z_backlog-remediate/gate-logs/gate-preview-diff-limit-units-pr53-20260924T045937808Z-22248.log",
+        "gatedAt": "2026-09-24T05:00:18.614Z"
+      }
     },
     {
       "id": "runtime-duplication-cleanup",
       "order": 15,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "runtime-duplication-cleanup"
       ],
@@ -710,14 +740,24 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/runtime-duplication-cleanup",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/52",
+      "mergedAt": "2026-09-24T05:01:10Z",
       "notes": null,
       "fileSetHash": "99eafa2e21f95c94a04a7a136d1ace05c1259aee1be9d9651deaf7c3a6227b36",
       "stanzaHash": "edd135124f0db1f7699aad70cbe3b224c4875b6451e8a7522005bbee353313fe",
-      "reviewedStanzaHash": "edd135124f0db1f7699aad70cbe3b224c4875b6451e8a7522005bbee353313fe"
+      "reviewedStanzaHash": "edd135124f0db1f7699aad70cbe3b224c4875b6451e8a7522005bbee353313fe",
+      "integrationGate": {
+        "pr": 52,
+        "base": "main",
+        "mainOid": "8b82f753deebc5fdc59a97051fd91cfa35407725",
+        "headOid": "8326c8ff837465957986c0f22ec6b40004a81b23",
+        "gatedTree": "61b4cf6b8750dc8ca275ff1e19be750db216890d",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/5a188509-6c77-4e50-8229-dbf7bdee1413/scratchpad/20260924T034007Z_backlog-remediate/gate-logs/gate-runtime-duplication-cleanup-pr52-20260924T050028548Z-45780.log",
+        "gatedAt": "2026-09-24T05:01:05.954Z"
+      }
     }
   ],
   "anchorVerification": "performed",
