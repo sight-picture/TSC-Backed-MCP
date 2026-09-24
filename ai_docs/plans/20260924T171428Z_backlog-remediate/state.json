@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 4,
+  "generatedAt": "2026-09-24T17:14:29.108Z",
+  "backlogSnapshot": "2026-09-24T16:56:33Z",
+  "addendaLoaded": true,
+  "phase": "complete",
+  "cycleCount": 0,
+  "maxCycles": 2,
+  "completed": false,
+  "reviewStatus": "passed-with-warnings",
+  "readyForExecute": true,
+  "initiatives": [
+    {
+      "id": "tools-list-schema-dedup",
+      "order": 1,
+      "status": "pending",
+      "backlogRowsClosed": [
+        "tools-list-schema-dedup"
+      ],
+      "productionFilesTouched": 5,
+      "productionFiles": [
+        "src/tools/schema.ts",
+        "src/host/server.ts",
+        "src/tools/rename.ts",
+        "src/tools/revert.ts",
+        "src/tools/workspace.ts"
+      ],
+      "testFilesAdded": 2,
+      "testFiles": [
+        "test/structural/read-surface.test.ts",
+        "test/mcp-e2e.test.ts"
+      ],
+      "docFiles": [],
+      "rowsClosedCount": 1,
+      "estimatedContextTokens": 40000,
+      "toolPolicy": "edit-only",
+      "scheduleHint": null,
+      "fanoutEstimate": 5,
+      "fanoutOversize": false,
+      "deepenerStatus": "ok",
+      "deepenerFlags": {
+        "judgmentHeavy": true,
+        "anchorStale": false,
+        "ruleOneBundleResolved": "n/a"
+      },
+      "dependsOn": [],
+      "branch": null,
+      "worktreePath": null,
+      "prUrl": null,
+      "mergedAt": null,
+      "notes": null,
+      "fileSetHash": "c1cabf51cdba43b64eebe02e35091635b237e6949e69b4f9175991a8c1c509cc",
+      "stanzaHash": "aabc84dcef142fe3074cda218892ff7510fe266daf9dfe43bc8ac503a7224328",
+      "reviewedStanzaHash": "aabc84dcef142fe3074cda218892ff7510fe266daf9dfe43bc8ac503a7224328"
+    }
+  ],
+  "anchorVerification": "performed",
+  "conflictGraph": {
+    "edges": [],
+    "degrees": {
+      "1": 0
+    },
+    "zeroDegreeInitiatives": [
+      1
+    ]
+  },
+  "selection": {
+    "requestedCount": 1,
+    "selectedCount": 1,
+    "skipped": []
+  },
+  "reviewFindings": {
+    "block": 0,
+    "warn": 1,
+    "info": 4
+  },
+  "lastReviewFindings": [
+    {
+      "initiativeId": "tools-list-schema-dedup",
+      "severity": "warn",
+      "rule": "3",
+      "evidence": "Diagnosis claimed field text already written once in source; false at src/tools/workspace.ts:28 and rename.ts:133,145 + revert.ts:10.",
+      "resolved": true,
+      "resolution": "Scope widened to the three tool files; Approach step 1 shares the text in schema.ts; Diagnosis corrected."
+    },
+    {
+      "initiativeId": "tools-list-schema-dedup",
+      "severity": "info",
+      "rule": "anchor",
+      "evidence": "Imprecise anchors mcp.js:67-77, schema.ts:6-21.",
+      "resolved": true,
+      "resolution": "Anchors corrected in the rewritten stanza."
+    },
+    {
+      "initiativeId": "tools-list-schema-dedup",
+      "severity": "info",
+      "rule": "anchor",
+      "evidence": "execution cut is 960 B not 936; projection off by 24 B.",
+      "resolved": true,
+      "resolution": "Corrected to 960 B; projection recomputed without the destructiveHint cut."
+    },
+    {
+      "initiativeId": "tools-list-schema-dedup",
+      "severity": "info",
+      "rule": "3",
+      "evidence": "Approach omitted the post-loop ordering constraint and the stale comments server.ts:76, read-surface.test.ts:21-23.",
+      "resolved": true,
+      "resolution": "Both added to Approach as HARD requirements."
+    },
+    {
+      "initiativeId": "tools-list-schema-dedup",
+      "severity": "info",
+      "rule": "3",
+      "evidence": "destructiveHint omission on read-only tools risks clients defaulting it true; conflicts with #88 explicit-hint principle.",
+      "resolved": true,
+      "resolution": "Cut dropped: annotations stay exactly as today."
+    }
+  ],
+  "conflictGraphInputHash": "554357cb5f0d10ed3189807337c4f933afb9e2af457daeca359d2c6003e36a80",
+  "planHash": "cee9a38dfc3cbeed45fca61a2c16574fa2f6517acfcb4cd3495d7d1079a2cc21",
+  "backlogSnapshotHash": "175ee0479d4d8d7252c20f68ec0a9b5db126fedbb178a93877b33c7bb2acc203",
+  "reviewedPlanHash": "cee9a38dfc3cbeed45fca61a2c16574fa2f6517acfcb4cd3495d7d1079a2cc21",
+  "reviewedBacklogSnapshotHash": "175ee0479d4d8d7252c20f68ec0a9b5db126fedbb178a93877b33c7bb2acc203"
+}
