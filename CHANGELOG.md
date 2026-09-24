@@ -43,6 +43,7 @@
 
 ### Maintenance
 
+- ci: the suite now also runs on `ubuntu-latest` (Windows + Ubuntu matrix). The 4 win32-only tests were made portable (apply-failure injects a read-only directory on POSIX, case-folding dedup gets a POSIX twin, the unresolvable-scratch dir falls back to tmpdir). The required `gate` check always runs and passes only for a proven docs-only change or a fully green matrix.
 - docs: scaffold ai_docs/README, architecture, runtime, workflow and .ai-doc-audit.md; flag stale Task 5/7/10/11 plan snippets against the 2026-09-21 Amendments
 - Added a Runtime-level integration test covering undo-state persistence and restore across a simulated server restart.
 - Structural guards now detect writes through `child_process` and through injected file handles or write streams, `FileWriter` re-exports from an allow-listed module, and tool descriptors built by a helper instead of a literal `name`/`readOnly` pair.

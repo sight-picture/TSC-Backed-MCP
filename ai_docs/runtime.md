@@ -44,14 +44,14 @@ No `lint` script exists in `package.json` — `npm run typecheck` is the sole st
 
 | Item | Value |
 |---|---|
-| Workflow | `.github/workflows/ci.yml`: job `changes` (ubuntu, ~10 s) classifies the diff, then job `gate` (the REQUIRED check, via the `main` ruleset) runs the suite |
-| Docs-only skip | A change touching only `ai_docs/**` and `*.md` skips `gate`; a job skipped via `if:` reports success to a required check. Fail-safe: an unknown range, an empty diff or a failed `changes` job runs `gate`. `.github/**`, `package*.json`, `tsconfig*.json`, `scripts/**`, `.githooks/**` always run it. No test or source reads docs |
+| Workflow | `.github/workflows/ci.yml`: `changes` (ubuntu, ~10 s) classifies the diff → `test` matrix (`windows-latest` + `ubuntu-latest`, `fail-fast: false`) runs the suite → `gate` (ubuntu, the REQUIRED check via the `main` ruleset) decides |
+| Docs-only skip | A change touching only `ai_docs/**` and `*.md` skips the `test` matrix; `gate` still runs (~5 s) and passes. Otherwise `gate` passes only if every matrix leg succeeded: a failed, cancelled or skipped leg fails it (no reliance on "skipped counts as passing"). Fail-safe: unknown range, empty diff or a failed `changes` job runs the matrix. `.github/**`, `package*.json`, `tsconfig*.json`, `scripts/**`, `.githooks/**` always run it. No test or source reads docs |
 | Ruleset | `main`: PR required, squash only, 0 approvals, required check `gate` (branches need not be up to date) |
 | Triggers | `pull_request` → main, `push` → main; in-flight PR runs cancelled on a new push |
-| Runner | `windows-latest` only: 4 tests assume win32 semantics (POSIX leg tracked as backlog `ci-posix-leg`) |
-| Steps | long-form `TEMP`, `actions/checkout@v7`, `actions/setup-node@v7` (Node 24, npm cache), `npm ci`, `npm run typecheck`, `npm test` (globalSetup builds `dist/`) |
+| Runner | `windows-latest` (ship platform: case-folding paths, rename-over-read-only) + `ubuntu-latest` (POSIX: case-sensitive paths, directory-governed writes). Platform-specific tests pair `it.skipIf(win32)` / `it.skipIf(!win32)` twins |
+| Steps | per leg: long-form `TEMP` (Windows only), `actions/checkout@v7`, `actions/setup-node@v7` (Node 24, npm cache), `npm ci`, `npm run typecheck`, `npm test` (globalSetup builds `dist/`) |
 | Env | `TSC_MCP_SMOKE_ALLOW_MISSING=1` (no sibling repos on the runner) |
-| Duration | ~11 min for `gate` (median successful PR run; `timeout-minutes: 25`); a docs-only run takes ~10 s |
+| Duration | windows leg ~11 min, ubuntu leg ~1-2 min (suite ~50-70 s); legs run in parallel, `timeout-minutes: 25`; a docs-only run ~15 s |
 | Updates | `.github/dependabot.yml` bumps action versions monthly (npm deps stay manual: the TS build/analysis versions are pinned on purpose) |
 
 Local equivalent: `AGENTS.md` §Validation runtime.
