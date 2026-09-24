@@ -1,6 +1,6 @@
 # worker-max-old-space-size — Apply the designed per-worker heap cap
 
-**row:** `worker-max-old-space-size` · **pri:** `Low` · **size:** `S`
+**row:** `worker-max-old-space-size` · **pri:** `Medium` · **size:** `S`
 
 ## Anchors
 
@@ -16,3 +16,4 @@
 ## Evidence
 
 - Design `ai_docs/design/2026-09-21-tsc-mcp-design.md:158` promises "a documented `--max-old-space-size` per worker"; HEAD `d072491` `src/host/supervisor.ts:68` forks with `fork(workerEntry(), [], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] })` — no `execArgv`. Found by the plan-deepener of `lru-eviction-materialized-projects` (backlog-remediate 20260924T150322Z).
+Publish blocker (2026-09-24): raised to Medium; unbounded worker heap on large user repos.

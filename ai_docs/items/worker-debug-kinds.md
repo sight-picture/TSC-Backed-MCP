@@ -1,6 +1,6 @@
 # worker-debug-kinds — Keep the boom/crash debug kinds out of the production worker
 
-**row:** `worker-debug-kinds` · **pri:** `Low` · **size:** `S`
+**row:** `worker-debug-kinds` · **pri:** `Medium` · **size:** `S`
 
 ## Anchors
 
@@ -14,3 +14,4 @@
 ## Evidence
 
 - `src/worker/handlers.ts` `handle` serves `boom` and `crash` unconditionally; any host-side caller that forwards a request kind can kill the worker. Predates S1. — S1 final whole-branch review (2026-09-23), minor 1.
+Publish blocker (2026-09-24): raised to Medium; must land before the server is published like Roslyn-Backed-MCP.
