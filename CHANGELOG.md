@@ -33,6 +33,9 @@
 - tsconfig reference-cycle detection now uses O(1) path membership, and self, mutual and 3+-hop cycles are pinned by tests asserting the exact ordered cycle path.
 - The worker error-code lookup is prototype-safe (an error named `toString`/`constructor` now maps to `Unknown`, not a function), and a table test pins the code of every mapped worker error class.
 - The injected-write-handle structural guard now also catches writes through a type alias of `FileHandle`/`WriteStream` and through a generic container annotation such as `Map<string, FileHandle>`.
+- A nonexistent file path now fails with a coded `FileNotFound` error naming the resolved path, and a directory path is refused as not a file; neither is reported as `NoOwner`, and `project_diagnostics` no longer lists a typo path in `unchecked`.
+- `symbol_search` `includeDeclarations: true` now searches `node_modules` packages (including `@types`) and the compiler default lib, not only project `.d.ts` files (`useState`, `Array` and `Promise` previously returned 0).
+- Fixed: workspace-resolution failures (missing, ambiguous, unknown, or no workspace loaded) are now typed errors that carry a stable code (`WorkspaceIdRequired`, `AmbiguousWorkspace`, `UnknownWorkspace`, `NoWorkspaceLoaded`), rendered as `[Code]` like worker errors, and an unknown `workspaceId` now lists the loaded ids.
 
 ### Changed
 

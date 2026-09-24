@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-24T15:57:11Z
+**updated_at:** 2026-09-24T16:24:17Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -58,15 +58,12 @@
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
 | `plan-wider-tool-catalog` | Medium | — | **Write plans for catalog slices S2-S5** — S1 (read surface) is built. Remaining: S2 analysis/ module (+semantic_grep), S3 LanguageService edit tools, S4 file operations, S5 LRU eviction + layer-5 worktree tests; roadmap in the S1 design doc. [type: docs] [source: plan-closeout-2026-09-23] | — | — |
-| `missing-file-reported-as-noowner` | Medium | — | **Report missing files as FileNotFound** — a typo path answers NoOwner (reads) or silent `unchecked` (project_diagnostics files); check existence first and return a coded not-found error. [type: bug] [source: mcp-surface-audit-20260924] | M | items/missing-file-reported-as-noowner.md |
-| `symbol-search-library-declarations` | Medium | — | **Make includeDeclarations reach node_modules** — symbol_search passes excludeLibFiles=true always, so includeDeclarations never finds package declarations (useState: 0 hits). [type: bug] [source: field-test-20260924] | S | items/symbol-search-library-declarations.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `registry-error-codes` | Low | — | **Give workspace-registry errors tool-layer codes** — WorkspaceIdRequiredError and AmbiguousWorkspaceError are plain Error subclasses with no code to branch on. [type: defect] [source: graph-and-ownership-hardening] | S | items/registry-error-codes.md |
 | `tool-annotation-hints-incomplete` | Low | — | **Declare openWorldHint false** — only two of four MCP annotation hints are set, so every tool on this closed-world server advertises possible external reach. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/tool-annotation-hints-incomplete.md |
 | `readme-over-private-warn-budget` | Low | — | **Decide README.md size policy** — root README stays over the private-repo 600-token warn budget (under the 1200 hard cap); no docs/ dir exists yet to offload its tool-table/safety-properties content to. [type: docs] [source: doc-audit-refresh-20260923] | S | items/readme-over-private-warn-budget.md |
 | `layer5-worktree-apply-roundtrip` | Low | — | **Add layer-5 apply round-trip tests in junctioned worktrees** — junction-graft TradeWise's gitignored deps into a disposable worktree so rename_apply/revert can run against it without touching the primary checkout. [type: test] [source: plan-closeout-2026-09-21-tsc-mcp-spine] | S | items/layer5-worktree-apply-roundtrip.md |
