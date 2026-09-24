@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assertValidIdentifier, buildRenamePreview, InvalidIdentifierError, NotRenameableError } from '../src/compiler/edits.js';
+import { SourceUnreadableError } from '../src/core/request-errors.js';
 
 // A stub LanguageService: buildRenamePreview's own logic (grouping, de-dup, prefix/suffix,
 // preconditions) is what is under test here, independent of a real compiler.
@@ -55,6 +56,21 @@ describe('buildRenamePreview: diagnosticsBefore', () => {
     const p = await buildRenamePreview(throwing, ts, 'ws_1', 'C:/r/a.ts', 4, 'b', () => SRC, async (files) => { asked.push(files); return [marker]; });
     expect(p.diagnosticsBefore).toEqual([marker]);
     expect(asked).toEqual([['C:/r/a.ts']]);
+  });
+});
+
+describe('buildRenamePreview: unreadable affected file', () => {
+  it('rejects with SourceUnreadableError naming the file instead of hashing/splicing empty text', async () => {
+    const two = stub([loc(4), { fileName: 'C:/r/b.ts', textSpan: { start: 0, length: 1 } }]);
+    const reader = (f: string) => (f === 'C:/r/b.ts' ? undefined : SRC);
+    let diagnosticsAsked = false;
+    const result = buildRenamePreview(two, ts, 'ws_1', 'C:/r/a.ts', 4, 'b', reader, async () => {
+      diagnosticsAsked = true;
+      return [];
+    });
+    await expect(result).rejects.toThrowError(SourceUnreadableError);
+    await expect(result).rejects.toThrowError(/C:\/r\/b\.ts/);
+    expect(diagnosticsAsked).toBe(false);
   });
 });
 
