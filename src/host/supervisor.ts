@@ -44,6 +44,41 @@ type Reply = { id: number; result?: unknown; error?: WorkerErrorPayload };
 
 const STDERR_TAIL_BYTES = 2048;
 
+export const WORKER_MAX_OLD_SPACE_ENV = 'TS_MCP_WORKER_MAX_OLD_SPACE_MB';
+
+/**
+ * 4096 MB: V8's own old-space ceiling on 64-bit hosts. Pinning it explicitly makes the limit a
+ * documented, per-worker contract instead of whatever the running Node build defaults to, and a
+ * worker that exceeds it dies alone (decision 6) with the budget named in its crash.
+ */
+export const DEFAULT_WORKER_MAX_OLD_SPACE_MB = 4096;
+
+/** `TS_MCP_WORKER_MAX_OLD_SPACE_MB` is set to something other than a positive decimal integer. */
+export class InvalidWorkerHeapLimitError extends Error {
+  constructor(readonly raw: string) {
+    super(`${WORKER_MAX_OLD_SPACE_ENV} must be a positive integer (the worker heap limit in MB); got ${JSON.stringify(raw)}`);
+    this.name = 'InvalidWorkerHeapLimitError';
+  }
+}
+
+/** Unset/empty => the default; anything but a positive decimal integer is refused (the spawn fails). */
+export function parseWorkerMaxOldSpaceMb(raw: string | undefined): number {
+  if (raw === undefined || raw === '') return DEFAULT_WORKER_MAX_OLD_SPACE_MB;
+  if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw new InvalidWorkerHeapLimitError(raw);
+  return Number(raw);
+}
+
+/**
+ * The worker's Node flags: the host's own (vitest/tsx loaders must survive into the child) minus
+ * any inherited heap limit, plus the per-worker one.
+ */
+function workerExecArgv(maxOldSpaceMb: number): string[] {
+  return [
+    ...process.execArgv.filter((a) => !a.startsWith('--max-old-space-size')),
+    `--max-old-space-size=${maxOldSpaceMb}`,
+  ];
+}
+
 // The compiled worker entry. Tests run this module from src/ (vitest), where only
 // the TypeScript sources exist, so fall back to the built dist/ tree; the vitest
 // global setup builds it first.
@@ -64,8 +99,12 @@ export class Supervisor {
 
   async spawn(workspaceId: string, tsconfigPath: string): Promise<{ version: string }> {
     if (this.#workers.has(workspaceId)) throw new Error(`Workspace ${workspaceId} is already loaded.`);
+    const maxOldSpaceMb = parseWorkerMaxOldSpaceMb(process.env[WORKER_MAX_OLD_SPACE_ENV]);
     // stdout is NOT inherited: the host's stdout is the MCP protocol channel.
-    const child = fork(workerEntry(), [], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
+    const child = fork(workerEntry(), [], {
+      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+      execArgv: workerExecArgv(maxOldSpaceMb),
+    });
     const pending = new Map<number, Pending>();
     this.#workers.set(workspaceId, child);
     this.#pending.set(workspaceId, pending);
