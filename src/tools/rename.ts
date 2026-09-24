@@ -24,6 +24,41 @@ export type RenamePreviewSummary = {
   diagnosticsBeforeCount: number;
 };
 
+const HEADER_PATH_PREFIXES = ['Index: ', '--- ', '+++ '] as const;
+
+/**
+ * Rewrite the file names in a unified diff's per-file HEADER blocks (`Index:` / `---` / `+++`,
+ * everything before a file's first `@@`) to the workspace-relative form `rel` gives. Only names of
+ * files the preview actually changed, and only in-root ones, are rewritten; hunk bodies are never
+ * touched (a removed line reading `-- x` renders as `--- x` and must survive verbatim). A header
+ * block starts at `Index: ` or the `====` separator: neither can open a hunk body line, which always
+ * begins with ' ', '+', '-' or '\'.
+ */
+function relativizeDiffHeaders(diff: string, fileNames: string[], rel: Relativizer): string {
+  const map = new Map<string, string>();
+  for (const f of fileNames) {
+    const r = rel(f);
+    if (!r.external) map.set(f, r.path);
+  }
+  if (map.size === 0) return diff;
+  let inHeader = true;
+  return diff
+    .split('\n')
+    .map((line) => {
+      if (line.startsWith('Index: ') || line.startsWith('====')) inHeader = true;
+      else if (line.startsWith('@@')) inHeader = false;
+      if (!inHeader) return line;
+      const prefix = HEADER_PATH_PREFIXES.find((p) => line.startsWith(p));
+      if (!prefix) return line;
+      const rest = line.slice(prefix.length);
+      const tab = rest.indexOf('\t');
+      const name = tab < 0 ? rest : rest.slice(0, tab);
+      const mapped = map.get(name);
+      return mapped === undefined ? line : prefix + mapped + (tab < 0 ? '' : rest.slice(tab));
+    })
+    .join('\n');
+}
+
 /**
  * The bounded view of a staged preview that the TOOL returns. The full edit (every span, every
  * precondition) stays staged server-side under `editId`: capping this summary never changes what
@@ -40,6 +75,8 @@ export function summarizePreview(
     changes: fc.textChanges.length,
   }));
   const capped = capList(perFile, opts.cap ?? DEFAULT_FILE_CAP);
+  // Relativize BEFORE truncating/measuring, so diffLimit and diffBytes describe what is returned.
+  const diff = opts.rel ? relativizeDiffHeaders(p.diff, p.fileChanges.map((fc) => fc.fileName), opts.rel) : p.diff;
   return {
     editId: p.editId,
     workspaceId: p.workspaceId,
@@ -47,9 +84,9 @@ export function summarizePreview(
     totalLocations: perFile.reduce((n, f) => n + f.changes, 0),
     files: capped.items,
     truncated: capped.truncated,
-    diff: p.diff.length > limit ? p.diff.slice(0, limit) : p.diff,
-    diffTruncated: p.diff.length > limit,
-    diffBytes: Buffer.byteLength(p.diff),
+    diff: diff.length > limit ? diff.slice(0, limit) : diff,
+    diffTruncated: diff.length > limit,
+    diffBytes: Buffer.byteLength(diff),
     diagnosticsBeforeCount: p.diagnosticsBefore.length,
   };
 }
@@ -58,7 +95,7 @@ export const renamePreviewTool = {
   name: 'rename_preview',
   readOnly: true,
   description:
-    'Compute a rename of the identifier at file:line (`text`) without writing. Returns an editId plus a SUMMARY: true file/location totals, the first files (workspace-relative, cap default 50), the start of the unified diff (diffLimit chars, default 20000) and the pre-existing diagnostic count. The full edit stays staged: rename_apply applies every file regardless of the caps.',
+    'Compute a rename of the identifier at file:line (`text`) without writing. Returns an editId plus a SUMMARY: true file/location totals, the first files (cap default 50), the start of the unified diff (diffLimit chars, default 20000), both workspace-relative, and the pre-existing diagnostic count. The full edit stays staged: rename_apply applies every file regardless of the caps.',
   workerKind: 'renamePreview',
   inputSchema: {
     workspaceId: workspaceIdField,

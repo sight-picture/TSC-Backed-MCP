@@ -3,8 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { join, resolve } from 'node:path';
 import { Runtime } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
-import { renamePreviewTool } from '../src/tools/rename.js';
-import { normalizePath } from '../src/core/paths.js';
+import { renamePreviewTool, summarizePreview } from '../src/tools/rename.js';import { normalizePath } from '../src/core/paths.js';
 
 // I2: the rename_preview TOOL result is a summary (bounded); the full edit stays staged server-side.
 let root: string;
@@ -66,10 +65,46 @@ describe('rename_preview tool result is a summary (I2)', () => {
     expect(s.files.map((f: { fileName: string }) => f.fileName).sort()).toEqual(full.affectedFiles.map(relative).sort());
     expect(s.totalLocations).toBe(full.fileChanges.reduce((n, fc) => n + fc.textChanges.length, 0));
     expect(s.diagnosticsBeforeCount).toBe(full.diagnosticsBefore.length);
-    // small diff: returned whole and identical to the staged one
+    // small diff: returned whole; identical to the staged one except that file headers are relative
     expect(s.diffTruncated).toBe(false);
-    expect(s.diff).toBe(full.diff);
-    expect(s.diffBytes).toBe(Buffer.byteLength(full.diff));
+    const absRoot = normalizePath(root) + '/';
+    expect(s.diff).toBe(full.diff.replaceAll(absRoot, ''));
+    expect(s.diffBytes).toBe(Buffer.byteLength(s.diff));
+  });
+
+  it('names files workspace-relative in the diff headers, while apply still writes the staged edit', async () => {
+    const s = await preview();
+    const absRoot = normalizePath(root);
+    expect(s.diff).not.toContain(absRoot);
+    expect(s.diff).toContain('Index: src/index.ts\n');
+    expect(s.diff).toContain('--- src/index.ts\n+++ src/index.ts\n');
+    // the staged edit keeps absolute paths: apply is unchanged
+    const applied = await rt.renameApply({ workspaceId: ws, editId: s.editId });
+    expect(applied.files).toContain(normalizePath(idx()));
+    expect(readFileSync(idx(), 'utf8')).toContain('export function salute(');
+  });
+
+  it('rewrites only header lines: a hunk body line starting with "--- " is left verbatim', () => {
+    const abs = '/ws/src/a.ts';
+    const diff =
+      `Index: ${abs}\n${'='.repeat(67)}\n--- ${abs}\n+++ ${abs}\n@@ -1,2 +1,2 @@\n--- ${abs}\n+++ ${abs}\n b\n`;
+    const s = summarizePreview(
+      {
+        editId: 'e',
+        workspaceId: 'w',
+        fileChanges: [{ fileName: abs, textChanges: [] }],
+        diff,
+        affectedFiles: [abs],
+        preconditions: {},
+        diagnosticsBefore: [],
+      },
+      // a stand-in relativizer: the real one realpaths the root, which must exist
+      { rel: (f) => (f.startsWith('/ws/') ? { path: f.slice(4), external: false } : { path: f, external: true }) },
+    );
+    expect(s.diff).toBe(
+      `Index: src/a.ts\n${'='.repeat(67)}\n--- src/a.ts\n+++ src/a.ts\n@@ -1,2 +1,2 @@\n--- ${abs}\n+++ ${abs}\n b\n`,
+    );
+    expect(s.diffBytes).toBe(Buffer.byteLength(s.diff));
   });
 
   it('flags a truncated diff and reports its true size', async () => {
