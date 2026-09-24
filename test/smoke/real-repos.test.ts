@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { Supervisor } from '../../src/host/supervisor.js';
 import { normalizePath } from '../../src/core/paths.js';
@@ -30,6 +30,59 @@ function gitStatus(dir: string): string {
 }
 
 type Sym = { name: string; kind: string; start: number };
+type Hit = { file: string; start: number; line: number; text: string };
+
+// Common type-name fragments: symbol_search needs a query, and one of these finds a declared
+// interface or class in any real frontend. The first query that yields candidates wins.
+const TYPE_QUERIES = ['Props', 'Service', 'State', 'Config', 'Options', 'Error', 'e'] as const;
+// Candidates probed with find_implementations before settling for a verified-empty answer.
+const MAX_CANDIDATES = 15;
+
+// True when the reference at `start` sits in a CLASS heritage clause (`class X extends <ref>` or
+// `class X implements A, <ref>`) at type-argument depth 0 — the uses find_implementations must report.
+// A `<T extends ref>` constraint is at depth > 0 and is not heritage.
+function inClassHeritage(text: string, start: number): boolean {
+  const before = text.slice(Math.max(0, start - 2000), start);
+  const stmt = before.slice(Math.max(before.lastIndexOf('{'), before.lastIndexOf('}'), before.lastIndexOf(';')) + 1);
+  const cls = stmt.search(/\bclass\b/);
+  if (cls < 0) return false;
+  let depth = 0;
+  let heritage = false;
+  for (const m of stmt.slice(cls).matchAll(/[<>]|\b(?:extends|implements)\b/g)) {
+    if (m[0] === '<') depth++;
+    else if (m[0] === '>') depth = Math.max(0, depth - 1);
+    else if (depth === 0) heritage = true;
+  }
+  return heritage && depth === 0;
+}
+
+// The verified-empty branch below is only as strong as this detector, so pin it on known shapes
+// (runs without the real repos).
+describe('inClassHeritage', () => {
+  const at = (src: string, ref: string): boolean => {
+    const i = src.indexOf(ref);
+    if (i < 0) throw new Error(`${ref} not in ${src}`);
+    return inClassHeritage(src, i);
+  };
+  it('finds a reference in a class extends/implements clause', () => {
+    expect(at('export class A extends Base {}', 'Base')).toBe(true);
+    expect(at('class A extends B<T> implements I, J {}', 'J')).toBe(true);
+    expect(at('const A = class implements I {}', 'I')).toBe(true);
+  });
+  it('ignores type arguments, constraints, other statements and non-class heritage', () => {
+    expect(at('class E extends Component<Props, State> {}', 'Props')).toBe(false);
+    expect(at('class A<T extends I> {}', 'I')).toBe(false);
+    expect(at('class A extends B {}\nconst x: I = y;', 'I')).toBe(false);
+    expect(at('interface J extends I {}', 'I')).toBe(false);
+    expect(at('export interface I { a: number }', 'I')).toBe(false);
+  });
+});
+
+function sourceText(file: string): string {
+  // offsets are the compiler's, which never counts a BOM
+  const text = readFileSync(file, 'utf8');
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
 
 describe.each(REPOS)('$name', ({ tsconfig, solution }) => {
   const present = existsSync(tsconfig);
@@ -121,7 +174,7 @@ describe.each(REPOS)('$name', ({ tsconfig, solution }) => {
     for (const p of refs.projects) expect(projects.map((q) => normalizePath(q.path))).toContain(normalizePath(p));
   }, 120_000);
 
-  it.runIf(present)('answers symbol_search, project_diagnostics and find_implementations on real source (read-only)', async () => {
+  it.runIf(present)('answers symbol_search and find_implementations on real source (read-only)', async () => {
     expect(probe, 'the previous test found a real symbol').toBeDefined();
     const { file, sym } = probe!;
 
@@ -138,9 +191,60 @@ describe.each(REPOS)('$name', ({ tsconfig, solution }) => {
       `${sym.name} is found in ${file}`,
     ).toBe(true);
 
-    // project_diagnostics: a well-formed, internally consistent report for one real file. The count is
-    // the repo's own business (usually 0), so consistency is asserted rather than a number.
-    const diag = (await sup.request('ws_1', { kind: 'projectDiagnostics', files: [file], cap: 1000 })) as {
+    // find_implementations on a real interface/class that symbol_search discovered. The answer must be
+    // non-empty, or — for every candidate that answered empty — VERIFIED empty: none of its references
+    // sits in a class `extends`/`implements` clause. An unverified empty answer is never accepted.
+    type Found = { items: (Hit & { name: string; kind: string })[]; total: number };
+    let candidates: Found['items'] = [];
+    for (const query of TYPE_QUERIES) {
+      const r = (await sup.request('ws_1', { kind: 'symbolSearch', query, kinds: ['interface', 'class'], cap: 200 })) as Found;
+      expect(r.items.every((i) => i.kind === 'interface' || i.kind === 'class')).toBe(true);
+      // an addressable name (not `default`) declared in the repo's own source
+      candidates = r.items.filter(
+        (i) => /^[A-Za-z_$][\w$]*$/.test(i.name) && i.name !== 'default' && !/[\\/]node_modules[\\/]/.test(i.file),
+      );
+      if (candidates.length > 0) break;
+    }
+    expect(candidates.length, 'symbol_search found a real interface or class').toBeGreaterThan(0);
+
+    let implemented: { name: string; total: number } | undefined;
+    const verifiedEmpty: string[] = [];
+    for (const c of candidates.slice(0, MAX_CANDIDATES)) {
+      const at = { file: c.file, line: c.line, text: c.name };
+      const impls = (await sup.request('ws_1', { kind: 'findImplementations', ...at, cap: 1000 })) as {
+        items: Hit[];
+        total: number;
+      };
+      expect(impls.items.length).toBeLessThanOrEqual(impls.total);
+      // the queried declaration is never its own implementation
+      expect(impls.items.some((i) => normalizePath(i.file) === normalizePath(c.file) && i.line === c.line)).toBe(false);
+      if (impls.total > 0) {
+        implemented = { name: c.name, total: impls.total };
+        break;
+      }
+      const refs = (await sup.request('ws_1', { kind: 'findReferences', ...at, cap: 5000 })) as {
+        items: Hit[];
+        total: number;
+        truncated: boolean;
+      };
+      // an empty answer is verified only by inspecting EVERY reference; a truncated list proves nothing
+      if (refs.truncated) continue;
+      expect(refs.total, `${c.name}: the declaration references itself`).toBeGreaterThanOrEqual(1);
+      const texts = new Map<string, string>();
+      for (const h of refs.items) {
+        const key = normalizePath(h.file);
+        if (!texts.has(key)) texts.set(key, sourceText(h.file));
+        expect(inClassHeritage(texts.get(key)!, h.start), `${c.name} is extended/implemented at ${h.file}:${h.line}`).toBe(false);
+      }
+      verifiedEmpty.push(c.name);
+    }
+    expect(implemented !== undefined || verifiedEmpty.length > 0, 'at least one candidate got a verified answer').toBe(true);
+  }, 300_000);
+
+  it.runIf(present)('answers project_diagnostics over the whole workspace (read-only)', async () => {
+    // project_diagnostics with no `files`: every owned file of every healthy project. The count is the
+    // repo's own business (usually 0), so consistency is asserted rather than a number.
+    const diag = (await sup.request('ws_1', { kind: 'projectDiagnostics', cap: 1000 })) as {
       items: { file: string; code: number; severity: string }[];
       total: number;
       summary: { total: number; bySeverity: Record<string, number>; byCode: { code: number; count: number }[] };
@@ -149,7 +253,7 @@ describe.each(REPOS)('$name', ({ tsconfig, solution }) => {
     };
     expect(Number.isInteger(diag.total) && diag.total >= 0, 'total is a non-negative integer').toBe(true);
     expect(diag.failed, 'a healthy repo reports no failed project').toBeUndefined();
-    expect(diag.unchecked, 'the file has an owner and a source, so it was checked').toBeUndefined();
+    expect(diag.unchecked, 'every owned file has a source, so every one was checked').toBeUndefined();
     expect(diag.summary.total).toBe(diag.total);
     expect(Object.values(diag.summary.bySeverity).reduce((a, b) => a + b, 0)).toBe(diag.total);
     expect(diag.items.length).toBeLessThanOrEqual(diag.total);
@@ -157,18 +261,25 @@ describe.each(REPOS)('$name', ({ tsconfig, solution }) => {
     // byCode lists only the top codes: it can fall short of total only when it was cut
     if (diag.summary.byCode.length < 20) expect(codeSum).toBe(diag.total);
     else expect(codeSum).toBeLessThanOrEqual(diag.total);
-    // every reported diagnostic belongs to the one file asked about
-    for (const d of diag.items) expect(normalizePath(d.file)).toBe(normalizePath(file));
 
-    // find_implementations: never throws on a real symbol, and never returns the queried declaration
-    const impls = (await sup.request('ws_1', { kind: 'findImplementations', file, position: sym.start })) as {
-      items: { file: string; start: number }[];
-      total: number;
+    // filesChecked proves the whole-workspace pass was not vacuous. project_diagnostics does not
+    // report it; workspace_diagnostics runs the same per-file pass over the same healthy projects
+    // and does. Its diagnostic set is a superset of the owner-only one (each project's view of
+    // every file it lists, deduped), so its total bounds project_diagnostics' total from above.
+    const ws = (await sup.request('ws_1', { kind: 'workspaceDiagnostics' })) as {
+      summary: { total: number };
+      filesChecked: number;
+      projects: number;
+      unchecked?: number;
+      failed?: unknown[];
     };
-    expect(impls.total).toBeGreaterThanOrEqual(0);
-    expect(impls.items.length).toBeLessThanOrEqual(impls.total);
-    expect(impls.items.some((i) => normalizePath(i.file) === normalizePath(file) && i.start === sym.start)).toBe(false);
-  }, 180_000);
+    expect(ws.failed).toBeUndefined();
+    expect(ws.unchecked).toBeUndefined();
+    expect(ws.projects).toBe(projects.length);
+    expect(ws.filesChecked, 'the whole-workspace pass checked real files').toBeGreaterThan(0);
+    expect(ws.filesChecked).toBeLessThanOrEqual(projects.reduce((a, p) => a + p.fileCount, 0));
+    expect(ws.summary.total).toBeGreaterThanOrEqual(diag.total);
+  }, 600_000);
 
   it.runIf(present)('left the repository byte-for-byte untouched (git status identical)', () => {
     expect(gitStatus(dir)).toBe(statusBefore);
