@@ -861,7 +861,7 @@
     {
       "id": "repair-cycle-fails-fanouts",
       "order": 19,
-      "status": "pending",
+      "status": "in-progress",
       "backlogRowsClosed": [
         "repair-cycle-fails-fanouts"
       ],
@@ -887,8 +887,8 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
-      "worktreePath": null,
+      "branch": "remediation/repair-cycle-fails-fanouts",
+      "worktreePath": ".worktrees/repair-cycle-fails-fanouts",
       "prUrl": null,
       "mergedAt": null,
       "notes": null,
