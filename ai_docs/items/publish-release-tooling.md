@@ -1,0 +1,20 @@
+# publish-release-tooling — Release workflow and version tooling
+
+**row:** `publish-release-tooling` · **pri:** `Low` · **size:** `M` · **deps:** `publish-plugin-packaging`
+
+## Anchors
+
+- `.github/workflows/publish-npm.yml`
+- `.claude/skills/release-cut/SKILL.md`
+- `package.json`
+- `CHANGELOG.md`
+
+## Acceptance
+
+- [ ] A tag-triggered `.github/workflows/publish-npm.yml` builds, runs the gate, and publishes to npm (token from a repo secret, never committed), mirroring Roslyn-Backed-MCP's `publish-nuget.yml`.
+- [ ] Repo-local release skills adapted from Roslyn-Backed-MCP (`release-cut`, `bump`, `publish-preflight`) cut a version: bump `package.json` and the plugin manifests in lockstep, promote `## [Unreleased]` in `CHANGELOG.md`, and preflight-check the pack.
+- [ ] A version mismatch between `package.json` and the plugin manifests fails preflight.
+
+## Evidence
+
+- HEAD `532d9cb`: `.github/workflows/` has only `ci.yml`; no release skills under `.claude/`. Roslyn-Backed-MCP has `.github/workflows/publish-nuget.yml` and `.claude/skills/{release-cut,bump,publish-preflight,promote-tier,update}`. Depends on `publish-plugin-packaging`.
