@@ -131,4 +131,58 @@ describe('lineAnchor', () => {
   it('a line of only prefix keywords falls back to its first non-whitespace column', () => {
     expect(anchor('export\n', 1)).toBe(0);
   });
+
+  it('skips `using` and `await using`: the declared resource span starts at its name', () => {
+    const src = ['using r = open();', 'async function f() {', '  await using s = open();', '}', 'export using  t = open();'].join('\n');
+    expect(anchor(src, 1)).toBe(src.indexOf('r ='));
+    expect(anchor(src, 3)).toBe(src.indexOf('s ='));
+    expect(anchor(src, 5)).toBe(src.indexOf('t ='));
+  });
+
+  it('does not skip `using`/`await` used as an identifier or an expression', () => {
+    const src = ['using(x);', 'using = 1;', '  await f();', '  await using;', '  await using(x);'].join('\n');
+    expect(anchor(src, 1)).toBe(0);
+    expect(anchor(src, 2)).toBe(src.indexOf('using ='));
+    expect(anchor(src, 3)).toBe(src.indexOf('await f'));
+    expect(anchor(src, 4)).toBe(src.indexOf('await using;'));
+    expect(anchor(src, 5)).toBe(src.indexOf('await using('));
+  });
+
+  it('`export default class {` anchors on `default`, inside the class span (which starts at `export`)', () => {
+    const src = ['export default class {', '  m() {}', '}', ''].join('\n');
+    const at = anchor(src, 1);
+    expect(at).toBe(src.indexOf('default'));
+    // Tree shaped as the compiler reports it: the anonymous class is named `default`, span from `export`.
+    const tree: NavNode = {
+      text: '<file>',
+      kind: 'module',
+      spans: span(0, src.length),
+      childItems: [{ text: 'default', kind: 'class', spans: span(0, src.indexOf('}\n', src.indexOf('m()') + 6) + 1) }],
+    };
+    expect(enclosingChain(tree, at, new LineIndex(src)).map((c) => c.name)).toEqual(['default']);
+  });
+
+  it('a one-line destructuring anchors on the first binding name', () => {
+    const src = ['const {a,b}=o;', 'export let [x, y] = arr;'].join('\n');
+    expect(anchor(src, 1)).toBe(src.indexOf('a,'));
+    expect(anchor(src, 2)).toBe(src.indexOf('x,'));
+  });
+
+  it('a multi-line `const {` with no name on the line anchors at the line start; its binding lines anchor on the names', () => {
+    const src = ['const {', '  c,', '  d,', '} = o;'].join('\n');
+    expect(anchor(src, 1)).toBe(0);
+    expect(anchor(src, 2)).toBe(src.indexOf('c,'));
+  });
+
+  it('tokens of the file only up to the line end give the same anchor as the whole file', () => {
+    const src = ['const s = `', 'export const not = 1;', '`;', 'export const f = 1;', '/* const g', '*/ const h = 1;'].join('\n');
+    const index = new LineIndex(src);
+    for (let line = 1; line <= index.lineCount; line++) {
+      const bounded = lineAnchor(index, line, codeIdentifiers(src.slice(0, index.lineEnd(line))));
+      expect(bounded).toBe(anchor(src, line));
+    }
+    // inside the template literal the line is text, not a declaration
+    expect(anchor(src, 2)).toBe(index.lineStart(2));
+    expect(anchor(src, 4)).toBe(src.indexOf('f ='));
+  });
 });

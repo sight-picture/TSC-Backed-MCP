@@ -42,17 +42,38 @@ export function enclosingChain(tree: NavNode, offset: number, index: LineIndex):
 // deliberately absent.
 const SPAN_EXCLUDED_PREFIX: ReadonlySet<string> = new Set(['export', 'declare', 'const', 'let', 'var']);
 
+type AnchorToken = { start: number; text: string };
+
+// `using` and `await` are contextual: `using(x)` is a call and `await f()` an expression. They are
+// declaration prefixes only as `using <name>` and `await using <name>`, with nothing but whitespace
+// between the words (a line break there is not allowed by the grammar either).
+function isPrefix(onLine: readonly AnchorToken[], k: number, text: string): boolean {
+  const t = onLine[k]!;
+  if (SPAN_EXCLUDED_PREFIX.has(t.text)) return true;
+  const next = onLine[k + 1];
+  const adjacent = next !== undefined && text.slice(t.start + t.text.length, next.start).trim() === '';
+  if (t.text === 'using') return adjacent;
+  if (t.text === 'await') return adjacent && next.text === 'using' && isPrefix(onLine, k + 1, text);
+  return false;
+}
+
 /**
  * The offset the chain is taken at for a whole line: its first non-whitespace column, except that
- * leading `export`/`declare`/`const`/`let`/`var` are stepped over to the declared name, so that
- * `export const f = ...` is reported as inside `f` rather than as outside every declaration. A blank
- * line anchors at its own end. `tokens` are the file's code identifiers (`codeIdentifiers`).
+ * leading `export`/`declare`/`const`/`let`/`var`/`using`/`await using` are stepped over to the declared
+ * name, so that `export const f = ...` is reported as inside `f` rather than as outside every
+ * declaration. A destructuring line anchors on its first binding name (`const {a, b} = o` -> `a`,
+ * whose own span the navigation tree reports); when no name follows on the line (a multi-line
+ * `const {`) it anchors at the line start, since no binding's span begins there. A blank line anchors
+ * at its own end. `tokens` are code identifiers (`codeIdentifiers`) of the file text up to at least
+ * the line's end; tokens past it are ignored.
  */
-export function lineAnchor(index: LineIndex, line: number, tokens: readonly { start: number; text: string }[]): number {
+export function lineAnchor(index: LineIndex, line: number, tokens: readonly AnchorToken[]): number {
   const text = index.lineText(line);
   const first = index.lineStart(line) + (text.length - text.trimStart().length);
   const end = index.lineEnd(line);
   const onLine = tokens.filter((t) => t.start >= first && t.start < end);
-  if (onLine[0]?.start !== first || !SPAN_EXCLUDED_PREFIX.has(onLine[0].text)) return first;
-  return onLine.find((t) => !SPAN_EXCLUDED_PREFIX.has(t.text))?.start ?? first;
+  if (onLine[0]?.start !== first) return first;
+  let k = 0;
+  while (k < onLine.length && isPrefix(onLine, k, index.text)) k++;
+  return k === 0 ? first : (onLine[k]?.start ?? first);
 }
