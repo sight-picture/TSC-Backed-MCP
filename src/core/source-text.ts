@@ -6,7 +6,7 @@
 // FileWriter.read detects those two byte prefixes and refuses with
 // UnsupportedEncodingError instead of handing back mojibake.
 // FileWriter.write re-attaches the UTF-8 BOM on disk iff the file already had one.
-export const BOM = '﻿';
+export const BOM = '\uFEFF';
 
 export function stripBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;

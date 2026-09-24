@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { FileWriter, ReadOnlyViolationError } from '../src/host/file-writer.js';
 import { PathEscapeError } from '../src/core/paths.js';
-import { UnsupportedEncodingError } from '../src/core/source-text.js';
+import { BOM, UnsupportedEncodingError } from '../src/core/source-text.js';
 import { EditStore, PreconditionDriftError, RevertConflictError } from '../src/host/edit-store.js';
 import { hashContent } from '../src/core/hash.js';
 
@@ -182,6 +182,12 @@ describe('FileWriter', () => {
 describe('FileWriter BOM handling (single text source, matches ts.sys.readFile)', () => {
   const BOM_BYTES = Buffer.from([0xef, 0xbb, 0xbf]);
   const bomFile = () => Buffer.concat([BOM_BYTES, Buffer.from('abc\r\ndef\r\n', 'utf8')]);
+
+  it('the BOM constant is exactly U+FEFF and encodes to the EF BB BF bytes', () => {
+    expect(BOM).toBe('\uFEFF');
+    expect(BOM.length).toBe(1);
+    expect(Buffer.from(BOM, 'utf8').equals(BOM_BYTES)).toBe(true);
+  });
 
   it('read() strips a leading BOM and leaves CRLF intact', () => {
     const f = join(root, 'bom.ts');
