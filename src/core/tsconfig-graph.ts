@@ -23,20 +23,25 @@ export function resolveGraph(
 ): ConfigNode[] {
   // Identity is pathKey(p), never the raw string: two spellings of one tsconfig are one project.
   const out = new Map<string, ConfigNode>();
+  // onPath keeps the raw spellings in traversal order (what a cycle report names);
+  // onPathIndex maps each entry's pathKey to its position, so membership is O(1).
   const onPath: string[] = [];
+  const onPathIndex = new Map<string, number>();
   const done = new Set<string>();
 
   const visit = (p: string): void => {
     const k = pathKey(p);
-    const at = onPath.findIndex((q) => pathKey(q) === k);
-    if (at !== -1) throw new TsconfigCycleError([...onPath.slice(at), p]);
+    const at = onPathIndex.get(k);
+    if (at !== undefined) throw new TsconfigCycleError([...onPath.slice(at), p]);
     if (done.has(k)) return;
+    onPathIndex.set(k, onPath.length);
     onPath.push(p);
     const node = readConfig(p);
     // A solution-style root contributes no files of its own; only leaves do.
     if (node.fileNames.length > 0) out.set(k, node);
     for (const r of node.references) visit(r);
     onPath.pop();
+    onPathIndex.delete(k);
     done.add(k);
   };
 
