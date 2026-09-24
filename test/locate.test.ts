@@ -43,6 +43,27 @@ describe('worker position by line+text', () => {
     expect(err.message).toMatch(/tokens on that line: export, const, greeting, greet/);
   });
 
+  it('a reserved word is refused by every position request instead of retargeting to the adjacent declaration', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    for (const kind of ['findReferences', 'renamePreview', 'symbolInfo', 'gotoDefinition']) {
+      const res = await sup
+        .request('ws_1', { kind, file: idx, line: 1, text: kind === 'symbolInfo' ? 'function' : 'export', newName: 'zzz' })
+        .catch((e: unknown) => e);
+      expect(res, kind).toBeInstanceOf(WorkerRemoteError);
+      const err = res as WorkerRemoteError;
+      expect(err.code, kind).toBe('SymbolNotOnLine');
+      expect(err.message, kind).toMatch(/is a reserved word, not a symbol; identifiers on line 1: greet, who, string$/);
+    }
+  });
+
+  it('symbol_info reports the name of the symbol, never the queried text', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    const r = (await sup.request('ws_1', { kind: 'symbolInfo', ...at(idx, "greet('world')") })) as { name: string; kind: string };
+    expect(r).toMatchObject({ name: 'greet', kind: 'function' });
+  });
+
   it('a line beyond the file is LineOutOfRange', async () => {
     sup = new Supervisor();
     await sup.spawn('ws_1', flat);

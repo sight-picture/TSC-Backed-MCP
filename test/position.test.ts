@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LineIndex, codeIdentifiers, describeSpan, isIdentifierText, resolveToken } from '../src/core/position.js';
+import { LineIndex, RESERVED_WORDS, codeIdentifiers, describeSpan, isIdentifierText, resolveToken } from '../src/core/position.js';
 import { InvalidArgumentError, LineOutOfRangeError, SymbolNotOnLineError } from '../src/core/request-errors.js';
 
 const names = (src: string) => codeIdentifiers(src).map((t) => t.text);
@@ -184,6 +184,45 @@ describe('resolveToken', () => {
     })() as SymbolNotOnLineError;
     expect(err.candidates).toHaveLength(10);
     expect(err.candidates[0]).toBe('a0');
+  });
+
+  const thrown = (fn: () => unknown): SymbolNotOnLineError => {
+    try {
+      fn();
+    } catch (e) {
+      return e as SymbolNotOnLineError;
+    }
+    throw new Error('expected a throw');
+  };
+
+  it('a reserved word on the line is refused (it names no symbol), listing only the non-reserved tokens', () => {
+    const err = thrown(() => resolveToken(ix, { line: 2, text: 'function' }));
+    expect(err).toBeInstanceOf(SymbolNotOnLineError);
+    expect(err.reserved).toBe(true);
+    expect(err.candidates).toEqual(['greet', 'who', 'string', 'greeting']);
+    expect(err.message).toBe('"function" is a reserved word, not a symbol; identifiers on line 2: greet, who, string, greeting');
+  });
+
+  it('every reserved word is refused, whether or not it is on the line; occurrence does not rescue it', () => {
+    for (const text of ['return', 'export', 'class', 'const', 'default', 'new', 'let', 'yield', 'interface']) {
+      const err = thrown(() => resolveToken(ix, { line: 2, text, occurrence: 1 }));
+      expect(err, text).toBeInstanceOf(SymbolNotOnLineError);
+      expect(err.reserved, text).toBe(true);
+    }
+  });
+
+  it('TS contextual keywords and primitive type names used as names stay addressable, as do `this`/`super`', () => {
+    const src = 'const o: string = type + async + of + this.x + super.y;';
+    const lx = new LineIndex(src);
+    for (const text of ['type', 'async', 'of', 'string', 'this', 'super']) {
+      expect(resolveToken(lx, { line: 1, text }).character, text).toBe(src.indexOf(text) + 1);
+    }
+    for (const w of ['type', 'async', 'of', 'string', 'declare', 'namespace', 'this', 'super']) expect(RESERVED_WORDS.has(w), w).toBe(false);
+  });
+
+  it('line and occurrence are validated before the reserved-word refusal', () => {
+    expect(() => resolveToken(ix, { line: 99, text: 'function' })).toThrowError(LineOutOfRangeError);
+    expect(() => resolveToken(ix, { line: 2, text: 'function', occurrence: 0 })).toThrowError(InvalidArgumentError);
   });
 });
 

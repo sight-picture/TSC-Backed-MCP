@@ -15,6 +15,6 @@ export const capField = z.number().int().min(1).optional().describe('Maximum hit
 export const positionFields = {
   file: fileField,
   line: z.number().int().min(1).describe('1-based line, as shown by Read/grep.'),
-  text: z.string().min(1).describe('The identifier on that line (whole token; comments and strings are ignored).'),
+  text: z.string().min(1).describe('Identifier on that line (whole token; no reserved words, comments, strings).'),
   occurrence: z.number().int().min(1).optional().describe('Which match when `text` repeats on the line (default 1).'),
 };

@@ -45,10 +45,10 @@ describe('findImplementations', () => {
     expect(where(r)).toEqual([`shapes.ts:${at(shapes, 'Impl').line}`]);
   });
 
-  it('a keyword has nothing to implement: an empty answer, not an error', async () => {
-    const r = await ask('findImplementations', at(shapes, 'return'));
-    expect(r.total).toBe(0);
-    expect(r.items).toEqual([]);
+  it('a reserved word is refused as SymbolNotOnLine, not answered about the adjacent declaration', async () => {
+    const err = (await ask('findImplementations', at(shapes, 'return')).catch((e: unknown) => e)) as unknown as WorkerRemoteError;
+    expect(err.code).toBe('SymbolNotOnLine');
+    expect(err.message).toMatch(/"return" is a reserved word/);
   });
 });
 
@@ -69,9 +69,9 @@ describe('gotoTypeDefinition', () => {
     expect(where(r)).toEqual([`shapes.ts:${at(shapes, 'Base').line}`]);
   });
 
-  it('a keyword has no type definition: an empty answer', async () => {
-    const r = await ask('gotoTypeDefinition', at(shapes, 'return'));
-    expect(r.total).toBe(0);
+  it('a reserved word is refused as SymbolNotOnLine', async () => {
+    const err = (await ask('gotoTypeDefinition', at(shapes, 'return')).catch((e: unknown) => e)) as unknown as WorkerRemoteError;
+    expect(err.code).toBe('SymbolNotOnLine');
   });
 });
 
@@ -98,8 +98,14 @@ describe('symbolInfo', () => {
     expect(r.at.line).toBe(at(use, 'greet').line);
   });
 
-  it('a keyword is a NoSymbol error with a hint, not an empty object', async () => {
+  it('a reserved word is refused as SymbolNotOnLine, never reported as the symbol name', async () => {
     const err = (await ask('symbolInfo', at(shapes, 'export')).catch((e: unknown) => e)) as unknown as WorkerRemoteError;
+    expect(err.code).toBe('SymbolNotOnLine');
+    expect(err.message).toMatch(/"export" is a reserved word, not a symbol; identifiers on line 1: Shape$/);
+  });
+
+  it('an addressable keyword with no quick info (contextual `abstract`) is a NoSymbol error with a hint, not an empty object', async () => {
+    const err = (await ask('symbolInfo', at(shapes, 'abstract class')).catch((e: unknown) => e)) as unknown as WorkerRemoteError;
     expect(err.code).toBe('NoSymbol');
     expect(err.message).toMatch(/no symbol/i);
   });

@@ -37,7 +37,10 @@ export class InvalidTsconfigError extends Error {
   }
 }
 
-/** `text` does not occur (that many times) as a code token on the line. `candidates` are the tokens that do. */
+/**
+ * `text` does not occur (that many times) as a code token on the line, or (`reserved`) it is a
+ * reserved word, which never names a symbol. `candidates` are the addressable tokens on the line.
+ */
 export class SymbolNotOnLineError extends Error {
   constructor(
     readonly line: number,
@@ -45,11 +48,14 @@ export class SymbolNotOnLineError extends Error {
     readonly candidates: string[],
     readonly found: number,
     occurrence: number,
+    readonly reserved = false,
   ) {
     super(
-      found > 0
-        ? `only ${found} occurrence(s) of "${text}" on line ${line}, but occurrence ${occurrence} was requested`
-        : `"${text}" is not a code token on line ${line}; tokens on that line: ${candidates.join(', ') || '(none)'}`,
+      reserved
+        ? `"${text}" is a reserved word, not a symbol; identifiers on line ${line}: ${candidates.join(', ') || '(none)'}`
+        : found > 0
+          ? `only ${found} occurrence(s) of "${text}" on line ${line}, but occurrence ${occurrence} was requested`
+          : `"${text}" is not a code token on line ${line}; tokens on that line: ${candidates.join(', ') || '(none)'}`,
     );
     this.name = 'SymbolNotOnLineError';
   }
