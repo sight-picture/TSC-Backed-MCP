@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Fixed: `npm run build` now empties `dist/` first (`prebuild`), so output from deleted or renamed sources no longer lingers; a new test fails on any emitted file without a `src/` source. A versioned `.githooks/post-merge` (installed by `npm install`) rebuilds `dist/` after a merge or pull that changes build inputs, so the registered server no longer runs a build older than `main`.
 - Fixed: undo records now persist to a session scratchpad outside the repo and survive a server restart, with the sequence counter itself restored so a fresh store never reissues one already handed out.
 - Fixed: `FileWriter` writes are now atomic (temp file + rename), so a failed write can no longer truncate the target file.
 - Fixed: `document_symbols`, `find_references`, and `goto_definition` now flag files outside the workspace root (`external`/`queriedFileExternal`) instead of silently answering for them with no containment signal.

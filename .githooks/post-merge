@@ -1,0 +1,10 @@
+#!/bin/sh
+# Rebuild dist/ after a merge or `git pull` that changed what the build consumes. The registered MCP
+# server runs this checkout's dist/, and nothing else rebuilds it when main moves (tests build only
+# in the checkout where they run). Installed by `npm install` (package.json `prepare`).
+# A post-merge hook cannot fail the merge; a failed build only prints a warning.
+changed=$(git diff --name-only ORIG_HEAD HEAD -- src package.json package-lock.json tsconfig.json 2>/dev/null)
+[ -z "$changed" ] && exit 0
+echo "post-merge: build inputs changed; running npm run build"
+npm run build --silent || echo "post-merge: npm run build FAILED; dist/ may be stale" >&2
+exit 0

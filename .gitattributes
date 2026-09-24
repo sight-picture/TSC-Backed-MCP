@@ -1,0 +1,2 @@
+# Git hooks run under sh: a CRLF checkout (core.autocrlf=true) would break the shebang and `exit 0`.
+.githooks/* text eol=lf
