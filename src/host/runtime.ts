@@ -157,12 +157,7 @@ export class Runtime {
       // brand-new workspace whose first project listing throws (e.g. a broken tsconfig reference)
       // must not leave a live worker running with nothing registered to reach it. A re-load of an
       // EXISTING workspace (isNew === false) is left running untouched, mirroring the asymmetry above.
-      if (isNew) {
-        this.supervisor.kill(id);
-        this.registry.remove(id);
-        this.#stores.delete(id);
-        this.#ios.delete(id);
-      }
+      if (isNew) this.#teardown(id);
       throw e;
     }
     return { ...this.#summary(entry), version, projects: listed.projects, ...(listed.failed ? { failed: listed.failed } : {}) };
@@ -200,10 +195,7 @@ export class Runtime {
 
   close(workspaceId: string): { closed: string } {
     const entry = this.registry.resolve(workspaceId, { mutating: true });
-    this.supervisor.kill(entry.id);
-    this.registry.remove(entry.id);
-    this.#stores.delete(entry.id);
-    this.#ios.delete(entry.id);
+    this.#teardown(entry.id);
     return { closed: entry.id };
   }
 
@@ -252,15 +244,7 @@ export class Runtime {
   // Same containment rule as writes (assertWithinRoot/PathEscapeError); only the miss action
   // differs (flag here, refuse for writes).
   #flagExternal(result: Record<string, unknown>, queriedFile: unknown, rootDir: string): Record<string, unknown> {
-    const isExternal = (f: string): boolean => {
-      try {
-        assertWithinRoot(f, rootDir);
-        return false;
-      } catch (e) {
-        if (e instanceof PathEscapeError) return true;
-        throw e;
-      }
-    };
+    const isExternal = (f: string): boolean => this.#isOutsideRoot(f, rootDir);
     const out: Record<string, unknown> = { ...result };
     if (typeof queriedFile === 'string') out.queriedFileExternal = isExternal(queriedFile);
     if (Array.isArray(out.items)) {
@@ -287,15 +271,7 @@ export class Runtime {
     const file = normalizePath(isAbsolute(rest.file) ? rest.file : resolve(entry.rootDir, rest.file));
     const preview = await this.supervisor.request<EditPreview>(entry.id, { ...rest, file, kind: 'renamePreview' });
     // An editId that apply can never honour is worse than an error now: check BEFORE staging anything.
-    const outside = preview.affectedFiles.filter((f) => {
-      try {
-        assertWithinRoot(f, entry.rootDir);
-        return false;
-      } catch (e) {
-        if (e instanceof PathEscapeError) return true;
-        throw e;
-      }
-    });
+    const outside = preview.affectedFiles.filter((f) => this.#isOutsideRoot(f, entry.rootDir));
     if (outside.length > 0) throw new RenameOutsideRootError(outside, entry.rootDir);
     return stagePreview(this.#deps(entry), preview);
   }
@@ -336,6 +312,25 @@ export class Runtime {
       io: this.#ios.get(entry.id)!,
       configPath: entry.configPath,
     };
+  }
+
+  /** Kill the worker and drop every host-side trace of workspace `id` (registry, EditStore, write-io). */
+  #teardown(id: string): void {
+    this.supervisor.kill(id);
+    this.registry.remove(id);
+    this.#stores.delete(id);
+    this.#ios.delete(id);
+  }
+
+  /** The shared containment rule: true when `file` escapes `root` (PathEscapeError); any other error propagates. */
+  #isOutsideRoot(file: string, root: string): boolean {
+    try {
+      assertWithinRoot(file, root);
+      return false;
+    } catch (e) {
+      if (e instanceof PathEscapeError) return true;
+      throw e;
+    }
   }
 
   #requireRunning(entry: WorkspaceEntry): void {
