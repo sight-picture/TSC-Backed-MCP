@@ -1,7 +1,7 @@
-import { isTypePosition } from '../../compiler/reference-roles.js';
+import { isTypePosition, nodeAt } from '../../compiler/reference-roles.js';
 import { capList } from '../../core/caps.js';
 import { normalizePath } from '../../core/paths.js';
-import { LineIndex, codeIdentifiers, describeSpan, isIdentifierText } from '../../core/position.js';
+import { LineIndex, codeIdentifiers, describeSpan } from '../../core/position.js';
 import { InvalidArgumentError } from '../../core/request-errors.js';
 import { USAGE_DEFAULT_CAP } from '../../core/results.js';
 import { readerOf, sourceOf, type Handler } from '../context.js';
@@ -80,8 +80,30 @@ export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string,
     (state, req) =>
       usageQuery(state, req, (p, file, position) => p.getLanguageService().getImplementationAtPosition(file, position) ?? [], {
         skipSelf: true,
-        // an interface also yields contextually-typed expressions (`[new Base()]`): keep declarations only
-        keep: (_span, hit) => isIdentifierText(hit.text),
+        // an interface also yields contextually-typed expressions (`[new Base()]`, object literals): keep declarations only
+        keep: (span, _hit, p) => {
+          const sf = p.getProgram().getSourceFile(span.fileName);
+          return !!sf && isDeclarationName(state.ts, sf, span.textSpan.start);
+        },
       }),
   ],
 ]);
+
+/**
+ * True when the span starting at `start` is the NAME of a declaration: an identifier, a quoted or
+ * numeric member name (`'kebab-name'() {}`, `42() {}`), or a computed name (`[k]() {}`, the span
+ * starting at `[` or at the key expression). An expression hit (`[new Base()]`, an object literal)
+ * starts at a node that names nothing. Judged on the syntax tree, not the span's text, so a member
+ * name that is not identifier-shaped is still a declaration.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function isDeclarationName(ts: any, sf: any, start: number): boolean {
+  let node = nodeAt(ts, sf, start);
+  for (let up = node; up?.parent; up = up.parent) {
+    if (ts.isComputedPropertyName(up.parent) && up.parent.expression.getStart(sf) === start) {
+      node = up.parent;
+      break;
+    }
+  }
+  return !!node?.parent && ts.getNameOfDeclaration(node.parent) === node;
+}
