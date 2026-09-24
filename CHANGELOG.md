@@ -33,6 +33,10 @@
 - **BREAKING:** **BREAKING:** `document_symbols` results are now capped (optional `cap`, default 100) and report the true total; import and re-export bindings (navigation-tree `alias` items) are omitted from `symbols` and counted in `importsOmitted`.
 - **BREAKING:** position tools (`find_references`, `goto_definition`, `rename_preview` and every new one) take `file` + `line` + `text` (+ `occurrence`) instead of a character offset, accept workspace-relative files, and return hits grouped by relative file as `{line, text, src}` (default cap 100). `document_symbols` items are `{name, kind, line, text}` (was `start`). `rename_preview` lists affected files workspace-relative (its diff headers stay absolute).
 - rename_preview diff headers name files workspace-relative instead of by absolute path.
+- Fan-out requests re-read a tsconfig only when a stat shows its config files or globbed dirs changed; new files and broken/repaired tsconfigs still register.
+- An unknown editId error now says whether the preview was evicted, already consumed, or never issued.
+- rename_preview reports diff size in the same unit as diffLimit and never truncates inside a surrogate pair.
+- Deduplicated the root-containment check and workspace teardown in Runtime (no behavior change).
 
 ### Maintenance
 
