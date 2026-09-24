@@ -25,15 +25,17 @@ async function toolsListBytes(): Promise<{ bytes: number; count: number }> {
   const saved = process.env.TS_MCP_READONLY;
   delete process.env.TS_MCP_READONLY; // the full surface, writers included, is the budgeted payload
   const runtime = new Runtime(createApplyIo);
+  const server = createServer(runtime);
   const client = new Client({ name: 'read-surface', version: '0.0.0' });
   try {
     const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
-    await createServer(runtime).connect(serverSide);
+    await server.connect(serverSide);
     await client.connect(clientSide);
     const { tools } = await client.listTools();
     return { bytes: Buffer.byteLength(JSON.stringify(tools), 'utf8'), count: tools.length };
   } finally {
     await client.close();
+    await server.close();
     runtime.dispose();
     if (saved === undefined) delete process.env.TS_MCP_READONLY;
     else process.env.TS_MCP_READONLY = saved;
