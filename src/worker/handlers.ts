@@ -1,3 +1,4 @@
+import { beginRequest, endRequest } from '../compiler/project.js';
 import { normalizePath } from '../core/paths.js';
 import { InvalidArgumentError, UnknownRequestKindError } from '../core/request-errors.js';
 import {
@@ -33,7 +34,19 @@ export function registeredKinds(): string[] {
   return [...REGISTRY.keys()].sort();
 }
 
+// Every request is one sync scope (compiler/project.ts beginRequest): programs sync at most once
+// per project per request instead of once per LanguageService call. The scope opens synchronously,
+// before any mutation a request makes (invalidate's bumps), so those land in a fresh epoch.
 export async function handle(state: WorkerState, req: WorkerRequest): Promise<unknown> {
+  beginRequest();
+  try {
+    return await dispatch(state, req);
+  } finally {
+    endRequest();
+  }
+}
+
+async function dispatch(state: WorkerState, req: WorkerRequest): Promise<unknown> {
   switch (req.kind) {
     case 'ping':
       return { ok: true };

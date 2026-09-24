@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { handle, initState, type WorkerState } from '../src/worker/handlers.js';
+import { projectsOf } from '../src/worker/context.js';
+import { ScriptVersions } from '../src/compiler/snapshot-host.js';
+import { beginRequest, buildProjects, endRequest, readConfigWith } from '../src/compiler/project.js';
+import { at } from './helpers/at.js';
+
+// Without a project version, TypeScript re-syncs host data (one getScriptVersion = one statSync per
+// program file) on EVERY LanguageService call. A request that makes one call per file or per hit
+// then stats the whole program that many times. Inside a worker request it must sync once.
+const FILES = 12;
+
+let root: string;
+let state: WorkerState;
+let versionSpy: ReturnType<typeof vi.spyOn>;
+
+const src = (name: string) => join(root, 'src', name);
+const programSize = () => (projectsOf(state)[0]!.getProgram().getSourceFiles() as unknown[]).length;
+const versionCalls = () => versionSpy.mock.calls.length;
+
+beforeEach(() => {
+  // under test/fixtures so the workspace resolves the fixtures' own TypeScript
+  root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-rss-'));
+  cpSync(resolve('test/fixtures/flat/tsconfig.json'), join(root, 'tsconfig.json'));
+  cpSync(resolve('test/fixtures/flat/src'), join(root, 'src'), { recursive: true });
+  writeFileSync(src('shape.ts'), 'export interface Shape {\n  area(): number;\n}\n');
+  for (let i = 0; i < FILES; i++) {
+    const n = String(i).padStart(2, '0');
+    writeFileSync(
+      src(`f${n}.ts`),
+      `import type { Shape } from './shape';\nexport function f${n}(s: Shape): Shape {\n  return s;\n}\nexport const e${n}: number = 'x';\n`,
+    );
+  }
+  state = initState(join(root, 'tsconfig.json'), 'ws-rss');
+  versionSpy = vi.spyOn(ScriptVersions.prototype, 'version');
+});
+
+afterEach(() => {
+  versionSpy.mockRestore();
+  rmSync(root, { recursive: true, force: true });
+});
+
+type Diags = { total: number; items: { file: string; line: number; code: number }[] };
+
+describe('programs sync once per request, not once per LanguageService call', () => {
+  it('project_diagnostics stats each program file a constant number of times, not once per checked file', async () => {
+    await handle(state, { kind: 'projectDiagnostics' }); // warm: build the program
+    const p = programSize();
+    versionSpy.mockClear();
+    const r = (await handle(state, { kind: 'projectDiagnostics' })) as Diags;
+    expect(r.total).toBe(FILES); // one TS2322 per fNN.ts
+    // per-call sync would cost >= FILES x p (2 LS calls per file); one sync per request costs ~p
+    expect(versionCalls()).toBeLessThanOrEqual(2 * p);
+  });
+
+  it('find_references only:"type-positions" stats each program file a constant number of times, not once per hit', async () => {
+    const shape = src('shape.ts');
+    await handle(state, { kind: 'findReferences', ...at(shape, 'Shape') }); // warm
+    const p = programSize();
+    versionSpy.mockClear();
+    const r = (await handle(state, { kind: 'findReferences', ...at(shape, 'Shape'), only: 'type-positions' })) as { total: number };
+    expect(r.total).toBe(2 * FILES); // parameter + return annotation in every fNN.ts
+    expect(versionCalls()).toBeLessThanOrEqual(2 * p);
+  });
+
+  it('a write + invalidate between requests is seen by the next request', async () => {
+    await handle(state, { kind: 'projectDiagnostics' });
+    const f = src('f00.ts');
+    writeFileSync(f, readFileSync(f, 'utf8').replace("'x'", '1')); // fixes f00's error
+    await handle(state, { kind: 'invalidate', fileNames: [f] });
+    const r = (await handle(state, { kind: 'projectDiagnostics' })) as Diags;
+    expect(r.total).toBe(FILES - 1);
+    expect(r.items.some((d) => d.file.endsWith('f00.ts'))).toBe(false);
+  });
+
+  it('an invalidate interleaved with a yielding request makes that request resync', async () => {
+    const last = src(`f${String(FILES - 1).padStart(2, '0')}.ts`);
+    await handle(state, { kind: 'projectDiagnostics' });
+    // The pass syncs, checks the first file, then yields; the write+invalidate lands in the gap.
+    const pending = handle(state, { kind: 'projectDiagnostics' }) as Promise<Diags>;
+    writeFileSync(last, readFileSync(last, 'utf8').replace("'x'", '1'));
+    await handle(state, { kind: 'invalidate', fileNames: [last] });
+    const r = await pending;
+    expect(r.items.some((d) => d.file.endsWith(`f${String(FILES - 1).padStart(2, '0')}.ts`))).toBe(false);
+  });
+
+  it('a file created mid-session is picked up by the refresh that precedes the pass', async () => {
+    await handle(state, { kind: 'projectDiagnostics' });
+    writeFileSync(src('late.ts'), "export const late: number = 'x';\n");
+    const r = (await handle(state, { kind: 'projectDiagnostics' })) as Diags;
+    expect(r.items.some((d) => d.file.endsWith('late.ts'))).toBe(true);
+  });
+
+  it('a refresh inside a request (new fileNames) changes the project version, so the next call sees it', () => {
+    const [p] = buildProjects(state.ts, join(root, 'tsconfig.json'));
+    beginRequest();
+    try {
+      expect(p!.getProgram().getSourceFile(src('late.ts'))).toBeUndefined();
+      writeFileSync(src('late.ts'), 'export const late = 1;\n');
+      p!.refresh(readConfigWith(state.ts)(join(root, 'tsconfig.json')));
+      expect(p!.getProgram().getSourceFile(src('late.ts'))).toBeDefined();
+    } finally {
+      endRequest();
+    }
+  });
+
+  it('inside a request, a peer write without invalidate is NOT seen until the next request (one snapshot per request)', () => {
+    const [p] = buildProjects(state.ts, join(root, 'tsconfig.json'));
+    const f = src('f00.ts');
+    beginRequest();
+    try {
+      const before = (p!.getProgram().getSourceFile(f) as { text: string }).text;
+      writeFileSync(f, `${before}// peer\n`);
+      expect((p!.getProgram().getSourceFile(f) as { text: string }).text).toBe(before);
+    } finally {
+      endRequest();
+    }
+    beginRequest();
+    try {
+      expect((p!.getProgram().getSourceFile(f) as { text: string }).text).toContain('// peer');
+    } finally {
+      endRequest();
+    }
+  });
+
+  it('direct ProjectHost use outside any request keeps the full per-call sync', () => {
+    const [p] = buildProjects(state.ts, join(root, 'tsconfig.json'));
+    const f = src('f00.ts');
+    const n = (p!.getProgram().getSourceFiles() as unknown[]).length;
+    versionSpy.mockClear();
+    p!.getProgram();
+    expect(versionCalls()).toBeGreaterThanOrEqual(n); // every call re-stats the program
+    writeFileSync(f, `${readFileSync(f, 'utf8')}// edited\n`);
+    expect((p!.getProgram().getSourceFile(f) as { text: string }).text).toContain('// edited');
+  });
+});

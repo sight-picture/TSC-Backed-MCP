@@ -7,10 +7,38 @@ import { InvalidTsconfigError } from '../core/request-errors.js';
 
 type Ts = any; // the dynamically loaded instance; shape is guarded by TsApi
 
+// Request-scoped program sync. Without `getProjectVersion`, EVERY LanguageService call (and every
+// getProgram) runs TypeScript's full host-data sync: one getScriptVersion — a statSync — per
+// program file. Loops that make one LS call per file or per hit therefore paid O(files × program)
+// stats per request. Inside a worker request (beginRequest..endRequest) the host reports a project
+// version instead, so TypeScript syncs once per request per project and memoizes the program for
+// the rest of that request: one disk snapshot per request (peer writes landing mid-request are
+// seen by the next request). The epoch only ever increases, so it can never equal a stale
+// `lastProjectVersion` TypeScript remembers from an earlier request. Every request bumps it, so an
+// `invalidate` (its own request) forces the next LS call anywhere — including one resuming after a
+// yield — to resync. Outside any request the host reports no version and keeps the full per-call
+// sync, so direct ProjectHost users (tests writing disk between calls) never see a memoized program.
+let epoch = 0;
+let inFlight = 0;
+
+/** Open a request scope: programs sync at most once per project until the scope's next change. */
+export function beginRequest(): void {
+  epoch++;
+  inFlight++;
+}
+
+/** Close a scope opened by beginRequest (call from a `finally`). */
+export function endRequest(): void {
+  inFlight--;
+}
+
 export class ProjectHost {
   #ls: unknown;
   #node: ConfigNode;
   #inputs: ConfigInputs | undefined;
+  // Bumped whenever `node` is swapped, so a refresh mid-request (e.g. ownerOf's retry for a newly
+  // created file) changes the project version and the next LS call sees the new fileNames/options.
+  #gen = 0;
   readonly versions = new ScriptVersions();
 
   constructor(
@@ -39,6 +67,7 @@ export class ProjectHost {
   refresh(next: ConfigNode, inputs?: ConfigInputs): void {
     this.#node = next;
     this.#inputs = inputs;
+    this.#gen++;
   }
 
   // Materialize the LanguageService ONLY. Program/TypeChecker come from
@@ -49,6 +78,8 @@ export class ProjectHost {
     const ts = this.ts;
     const host = {
       ...createHostConfig(() => this.#node.fileNames, dirname(this.#node.path), this.versions),
+      // Truthy and unchanged => TypeScript skips the host sync; undefined => full sync (see epoch).
+      getProjectVersion: () => (inFlight > 0 ? `${epoch}:${this.#gen}` : undefined),
       getCompilationSettings: () => this.#node.options ?? {},
       // ts.sys.readFile strips a leading BOM: the ONE text source shared with FileWriter.read
       // (amendment A1), so spans computed here are valid offsets into what apply splices.
