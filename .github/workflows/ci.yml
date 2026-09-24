@@ -2,7 +2,7 @@ name: CI
 
 # Runs the documented validation gate (AGENTS.md "Validation runtime"; addenda `ci_equivalent`):
 #   npm run typecheck && npm test
-# The stable `gate` job is the one to mark as a required status check in branch protection.
+# The `gate` job is the check to mark as required in branch protection.
 
 on:
   pull_request:
@@ -18,17 +18,23 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
-    name: test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
+  gate:
+    name: gate
+    # Windows only: the suite asserts win32 semantics (case-insensitive paths, read-only file
+    # writes failing, tmpdir resolution) and 4 tests fail on ubuntu-latest. Add a POSIX leg
+    # once the suite is portable.
+    runs-on: windows-latest
     env:
       # test/smoke/real-repos.test.ts reads sibling repos under C:/Code-Repo/; none exist on a runner.
       TSC_MCP_SMOKE_ALLOW_MISSING: '1'
     steps:
+      # The runner's default TEMP is an 8.3 short path (C:\Users\RUNNER~1\...); tests compare
+      # os.tmpdir() against realpath'd long-form paths, so point TEMP/TMP at a long-form dir.
+      - name: Use a long-form temp dir
+        shell: pwsh
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -38,16 +44,3 @@ jobs:
       - run: npm run typecheck
       # globalSetup builds dist/ and installs the fixture + version-matrix TypeScript trees.
       - run: npm test
-
-  gate:
-    name: gate
-    needs: test
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require every test leg to pass
-        run: |
-          if [ "${{ needs.test.result }}" != "success" ]; then
-            echo "test matrix result: ${{ needs.test.result }}"
-            exit 1
-          fi
