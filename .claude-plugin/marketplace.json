@@ -1,0 +1,24 @@
+{
+  "name": "tsc-mcp-marketplace",
+  "owner": {
+    "name": "darylmcd",
+    "email": "darylmcd@users.noreply.github.com"
+  },
+  "metadata": {
+    "description": "TSC-Backed MCP plugin for Claude Code — semantic TypeScript analysis and guarded renames",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "tsc-mcp",
+      "source": "./",
+      "description": "Semantic TypeScript analysis and guarded renames using each workspace's own TypeScript compiler.",
+      "version": "0.1.0",
+      "author": {
+        "name": "darylmcd"
+      },
+      "category": "development",
+      "tags": ["typescript", "javascript", "tsc", "refactoring", "analysis", "mcp"]
+    }
+  ]
+}

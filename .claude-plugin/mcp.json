@@ -1,0 +1,10 @@
+{
+  "typescript": {
+    "type": "stdio",
+    "command": "npx",
+    "args": ["-y", "tsc-backed-mcp@0.1.0"],
+    "env": {
+      "TS_MCP_READONLY": "1"
+    }
+  }
+}
