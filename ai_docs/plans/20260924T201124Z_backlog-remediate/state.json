@@ -271,7 +271,7 @@
     {
       "id": "position-lexer-hardening",
       "order": 7,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "position-lexer-hardening"
       ],
@@ -300,14 +300,24 @@
         "ruleOneBundleResolved": "split"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/position-lexer-hardening",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/115",
+      "mergedAt": "2026-09-24T22:42:20Z",
       "notes": null,
       "fileSetHash": "226189e6a17682d57ee060eaedd8980a0475f87fc8df790256b49960904f6ad6",
       "stanzaHash": "f59a69a73b062006332070e8a0349f850f3a1022052a3c5e8f08c23ce7d5e238",
-      "reviewedStanzaHash": "f59a69a73b062006332070e8a0349f850f3a1022052a3c5e8f08c23ce7d5e238"
+      "reviewedStanzaHash": "f59a69a73b062006332070e8a0349f850f3a1022052a3c5e8f08c23ce7d5e238",
+      "integrationGate": {
+        "pr": 115,
+        "base": "main",
+        "mainOid": "3cea69ba8f69760b980000440789004bef6b1452",
+        "headOid": "2f6459b7061ed7a22a581fd2d6e0fda4315d2a95",
+        "gatedTree": "e0bba05a55db2c4042bbe7b0bf321b1ff90a3567",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/bd51be32-a3a3-46e7-9309-5f4d4475645c/scratchpad/20260924T201124Z_backlog-remediate/gates/gate-position-lexer-hardening-pr115-20260924T224110471Z-61104.log",
+        "gatedAt": "2026-09-24T22:42:13.974Z"
+      }
     },
     {
       "id": "smoke-non-vacuous",
@@ -551,7 +561,7 @@
     {
       "id": "symbol-info-followups",
       "order": 13,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "symbol-info-followups"
       ],
@@ -581,14 +591,24 @@
         "ruleOneBundleResolved": "split"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/symbol-info-followups",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/116",
+      "mergedAt": "2026-09-24T22:43:35Z",
       "notes": null,
       "fileSetHash": "cecf2e87ff19d9dbfbcbbc9410ca2b0f6bd343d839cc2ed462bc5b6787015853",
       "stanzaHash": "6e1789dccef9b26ecbe0e21dd966d6ba493b9dd8b945cd44162f36bbefda455f",
-      "reviewedStanzaHash": "6e1789dccef9b26ecbe0e21dd966d6ba493b9dd8b945cd44162f36bbefda455f"
+      "reviewedStanzaHash": "6e1789dccef9b26ecbe0e21dd966d6ba493b9dd8b945cd44162f36bbefda455f",
+      "integrationGate": {
+        "pr": 116,
+        "base": "main",
+        "mainOid": "60ceb04e5918aaa21e7143a2e77b60acbceb2996",
+        "headOid": "68365162a2939ef78f0feb381417c2d0a0b2e714",
+        "gatedTree": "61452062eae283f73c9b6d7c2a50ccc461d23e03",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/bd51be32-a3a3-46e7-9309-5f4d4475645c/scratchpad/20260924T201124Z_backlog-remediate/gates/gate-symbol-info-followups-pr116-20260924T224226620Z-54776.log",
+        "gatedAt": "2026-09-24T22:43:29.057Z"
+      }
     },
     {
       "id": "cap-upper-bound",
@@ -674,7 +694,7 @@
     {
       "id": "noowner-broken-at-build",
       "order": 16,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "noowner-broken-at-build"
       ],
@@ -701,14 +721,24 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/noowner-broken-at-build",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/113",
+      "mergedAt": "2026-09-24T22:44:55Z",
       "notes": null,
       "fileSetHash": "4c9aa7a11ffed7ac56f98f0537c18e9aec0a7faa29ee2b391b9085eeef7878f7",
       "stanzaHash": "6b5d0d66f8bffca4ff7f76bd14f1475fec9f36e8fd1bad4fc10e41204bec4a9f",
-      "reviewedStanzaHash": "6b5d0d66f8bffca4ff7f76bd14f1475fec9f36e8fd1bad4fc10e41204bec4a9f"
+      "reviewedStanzaHash": "6b5d0d66f8bffca4ff7f76bd14f1475fec9f36e8fd1bad4fc10e41204bec4a9f",
+      "integrationGate": {
+        "pr": 113,
+        "base": "main",
+        "mainOid": "182e8ba1c984745a2a02421957eb036c28409977",
+        "headOid": "3a32943f5457ef9d956caa45654302f4740d2d20",
+        "gatedTree": "77148d2b975861c3b665c1f3916c3771016b7b82",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/bd51be32-a3a3-46e7-9309-5f4d4475645c/scratchpad/20260924T201124Z_backlog-remediate/gates/gate-noowner-broken-at-build-pr113-20260924T224342723Z-58200.log",
+        "gatedAt": "2026-09-24T22:44:48.815Z"
+      }
     },
     {
       "id": "rebuild-drops-lastgood-node",
@@ -828,7 +858,7 @@
     {
       "id": "document-symbols-source-order",
       "order": 20,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "document-symbols-source-order"
       ],
@@ -854,14 +884,24 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/document-symbols-source-order",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/114",
+      "mergedAt": "2026-09-24T22:46:43Z",
       "notes": null,
       "fileSetHash": "acfec0eef384c99184d9081e1c163552c1e12dfb7eba3976425f6406caea6648",
       "stanzaHash": "74a2155b8cb817150a13fea75959eb73ff811896657963af135bff82bed28255",
-      "reviewedStanzaHash": "74a2155b8cb817150a13fea75959eb73ff811896657963af135bff82bed28255"
+      "reviewedStanzaHash": "74a2155b8cb817150a13fea75959eb73ff811896657963af135bff82bed28255",
+      "integrationGate": {
+        "pr": 114,
+        "base": "main",
+        "mainOid": "511f596672a4743d681c6eb7ffcb07d5f5c99666",
+        "headOid": "dab9a1b9f5a5847cdf01248c0145db402c541d19",
+        "gatedTree": "2ede91ff7dae6be09d0a7b37af97f0602c593c31",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/bd51be32-a3a3-46e7-9309-5f4d4475645c/scratchpad/20260924T201124Z_backlog-remediate/gates/gate-document-symbols-source-order-pr114-20260924T224504022Z-17040.log",
+        "gatedAt": "2026-09-24T22:46:21.471Z"
+      }
     },
     {
       "id": "position-text-echo-unbounded",

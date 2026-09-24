@@ -42,6 +42,10 @@
 - get_syntax_tree: the root reports line 1, the node cap is spent breadth-first so later statements are not starved, JSDoc lines resolve to their declaration, and a non-integer line is an InvalidArgument error.
 - enclosing_symbol steps over `using`/`await using` prefixes, anchors destructuring and `export default class` lines correctly, and no longer tokenizes the whole file per call.
 - Errors that echo agent input (SymbolNotOnLine and others) now truncate it, so one bad `text` no longer produces a 100 KB error.
+- Fixed: the position token resolver now recognises regex literals (so quotes, backticks or `//` inside them no longer swallow following code), `\r\n` string line continuations, a leading `#!` shebang, and NBSP/U+FEFF as separators rather than identifier characters. The documented limit is narrowed to a regex directly after `)` or a block `}`.
+- `symbol_info` no longer repeats overloads in `type`, renders construct signatures as `new (...)`, and reports a default export's declared name instead of `default`.
+- A request on a file of a project whose tsconfig was already broken at load now names that tsconfig in the NoOwner error instead of listing only healthy projects.
+- document_symbols now returns symbols in source order, so a capped list is the first N declarations.
 
 ### Changed
 
