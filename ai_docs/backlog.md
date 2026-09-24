@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-24T03:24:51Z
+**updated_at:** 2026-09-24T04:37:40Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -51,23 +51,15 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `program-reuse-mtime-redirects` | High | — | **Version scripts by content so deduped packages reuse the program** — mtime versions differ across TS redirect copies, so ND rebuilds its program on every call (workspace_diagnostics 134 s vs tsc 5 s). [type: perf] [source: field-test-20260924] | S | items/program-reuse-mtime-redirects.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Medium
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `no-ci-workflow` | Medium | — | **Run the documented gate in CI** — no `.github/workflows/` exists, so `npm run typecheck && npm test` is enforced only where an agent chooses to run it. [type: chore] [source: backlog-remediate-20260923T032216Z] | S | items/no-ci-workflow.md |
-| `vitest-hook-timeout-flake` | Medium | — | **Set hookTimeout in vitest.config** — testTimeout is 30s but hooks keep the 10s default, so worker-spawning beforeEach hooks time out under load and redden unrelated gates. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/vitest-hook-timeout-flake.md |
-| `revert-path-error-laundering` | Medium | — | **Stop #revert laundering PathEscapeError into a conflict** — the commit path rethrows it, the revert path pushes it to conflicted; the revert-path encoding rethrow is also untested. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/revert-path-error-laundering.md |
-| `rename-preview-unreadable-masking` | Medium | — | **Stop masking an unreadable file as empty text in rename_preview** — buildRenamePreview splices against `?? ""`, the same shape just removed from checkedPosition. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/rename-preview-unreadable-masking.md |
 | `plan-wider-tool-catalog` | Medium | — | **Write plans for catalog slices S2-S5** — S1 (read surface) is built. Remaining: S2 analysis/ module (+semantic_grep), S3 LanguageService edit tools, S4 file operations, S5 LRU eviction + layer-5 worktree tests; roadmap in the S1 design doc. [type: docs] [source: plan-closeout-2026-09-23] | — | — |
-| `capHits-external-ordering` | Medium | — | **Cap in-root hits before external ones** — capHits sorts by absolute pathKey and caps BEFORE groupUsage splits in-root from external, so external hits can consume the cap and omit in-root hits. Order in-root first, with a test. [type: defect] [source: s1-read-surface-review-20260923] | S | items/capHits-external-ordering.md |
-| `rename-preview-diff-absolute-paths` | Medium | — | **Relativize rename_preview diff headers** — rename_preview diff headers carry absolute paths (machine-specific, extra tokens) while files[] is workspace-relative. Relativize in the tool layer or via a mapper. [type: defect] [source: s1-read-surface-review-20260923] | M | items/rename-preview-diff-absolute-paths.md |
 | `fanout-refresh-cost` | Medium | — | **Stop re-reading every tsconfig per fan-out** — refreshProjects re-reads and re-globs every project's tsconfig on each fan-out request; throttle or invalidate on an mtime/watcher signal. [type: perf] [source: s1-final-review-20260923] | M | items/fanout-refresh-cost.md |
 | `request-scoped-program-sync` | Medium | — | **Sync each project's program once per request** — diagnostics, type-position filtering and hitFactory re-sync host data per file/hit; TradeWise workspace_diagnostics is 2.2x tsc and type-positions 5x slower. [type: perf] [source: field-test-20260924] | M | items/request-scoped-program-sync.md |
-| `workspace-load-path-validation` | Medium | — | **Refuse non-tsconfig files in workspace_load** — package.json loads as a 554-file project with default options; a directory path gets a non-actionable error. Validate and resolve <dir>/tsconfig.json. [type: bug] [source: field-test-20260924] | S | items/workspace-load-path-validation.md |
 | `library-file-queries-noowner` | Medium | — | **Answer reads on library files a project's program contains** — goto_definition/callees/supers return node_modules and lib .d.ts hits that every follow-up tool rejects with NoOwner, breaking chaining. [type: bug] [source: field-test-20260924] | M | items/library-file-queries-noowner.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
@@ -75,7 +67,6 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `package-engines` | Low | — | **Declare supported Node in package.json** — README says developed on Node 24 but nothing declares or enforces it. [type: docs] [source: inline-phase-review-20260921] | S | items/package-engines.md |
 | `evicted-editid-message` | Low | — | **Say why an editId is unknown** — an id evicted by the 25-preview cap, consumed by an apply, or never issued all read "unknown editId". [type: enhancement] [source: inline-fix-rereview-20260921] | S | items/evicted-editid-message.md |
 | `preview-diff-limit-units` | Low | — | **Make diffLimit and diffBytes comparable and surrogate-safe** — diffLimit counts UTF-16 characters, diffBytes counts UTF-8 bytes, and the slice can cut a surrogate pair. [type: defect] [source: inline-fix-rereview-20260921] | S | items/preview-diff-limit-units.md |
 | `runtime-duplication-cleanup` | Low | — | **Extract two shared helpers in Runtime** — assertWithinRoot/PathEscapeError check and workspace-teardown sequence are each duplicated once. [type: cleanup] [source: backlog-remediate-20260922T115026Z] | S | items/runtime-duplication-cleanup.md |
