@@ -69,7 +69,7 @@ Measured cost and wiring of every validation gate. Read a gate's row before runn
 
 | Task | Command |
 |---|---|
-| Build | `npm run build` (TS 7 native `tsc`; emits `dist/`) |
+| Build | `npm run build` (`prebuild` empties `dist/` first; TS 7 native `tsc`; emits `dist/`). Auto-runs after a merge/pull that changes `src/`, `package*.json` or `tsconfig.json` (`.githooks/post-merge`, installed by `npm install`) |
 | Typecheck incl. tests | `npm run typecheck` |
 | Test | `npx vitest run` |
 | Install matrix compilers | `npm run matrix:install` (idempotent; also run by the vitest global setup) |
@@ -115,5 +115,6 @@ Owner-only by design: `goto_definition`, `goto_type_definition`, `symbol_info`, 
 
 - The repo root's own `typescript` is **7.x** (native Go port, no JS API): it is only the build compiler. Fixtures resolve TS 5.9.3 from `test/fixtures/node_modules`; the matrix trees from `test/matrix/ts-<v>/`.
 - Per-test workspace copies must live under `test/fixtures/` (or a matrix tree) so `typescript` resolves upward; `.tmp-*` dirs are gitignored.
+- The registered `typescript` MCP server runs THIS checkout's `dist/`. Tests build `dist/` only in the checkout where they run (worktrees included), so after merging from a worktree the primary checkout rebuilds via `.githooks/post-merge`. If `core.hooksPath` is unset (no `npm install` since the hook landed), run `npm run build` by hand, then restart the server.
 - Inline `node -e`/heredoc scripts are blocked by a hook here: write a `.mjs` file or use the script-bridge MCP.
 - `test/smoke/` reads real repos under `C:/Code-Repo/`; a missing repo fails loudly (`TSC_MCP_SMOKE_ALLOW_MISSING=1` to skip elsewhere).

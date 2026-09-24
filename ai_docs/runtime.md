@@ -17,7 +17,8 @@ The canonical runner is `npm` (see `package.json` `scripts`) — this repo has n
 
 | Task | Command |
 |---|---|
-| Build | `npm run build` (emits `dist/`) |
+| Build | `npm run build` (`prebuild` = `scripts/clean-dist.mjs` empties `dist/` first, so no stale output survives; emits `dist/`) |
+| Git hooks | `npm install` runs `prepare` (`scripts/install-hooks.mjs`), which sets `core.hooksPath=.githooks`; `.githooks/post-merge` rebuilds `dist/` when a merge/pull changes build inputs |
 | Typecheck (src + test) | `npm run typecheck` |
 | Test (full suite) | `npm test` (= `npx vitest run`) |
 | Test (watch) | `npm run test:watch` |
