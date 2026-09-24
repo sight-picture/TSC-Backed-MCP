@@ -29,7 +29,15 @@ vi.mock('node:child_process', () => ({
   }),
 }));
 
-import { Supervisor, WorkerCrashError } from '../src/host/supervisor.js';
+import { fork } from 'node:child_process';
+import {
+  DEFAULT_WORKER_MAX_OLD_SPACE_MB,
+  InvalidWorkerHeapLimitError,
+  Supervisor,
+  WORKER_MAX_OLD_SPACE_ENV,
+  WorkerCrashError,
+  parseWorkerMaxOldSpaceMb,
+} from '../src/host/supervisor.js';
 
 let sup: Supervisor;
 beforeEach(() => {
@@ -114,5 +122,62 @@ describe('Supervisor: request bookkeeping (M5)', () => {
     await sup.spawn('ws_1', 'C:/x/tsconfig.json');
     a.emit('error', new Error('late'));
     expect(sup.has('ws_1')).toBe(true);
+  });
+});
+
+describe('Supervisor: per-worker heap limit', () => {
+  const forkMock = vi.mocked(fork);
+  let savedEnv: string | undefined;
+  beforeEach(() => {
+    savedEnv = process.env[WORKER_MAX_OLD_SPACE_ENV];
+    forkMock.mockClear();
+  });
+  afterEach(() => {
+    if (savedEnv === undefined) delete process.env[WORKER_MAX_OLD_SPACE_ENV];
+    else process.env[WORKER_MAX_OLD_SPACE_ENV] = savedEnv;
+  });
+
+  const lastExecArgv = (): string[] => {
+    const opts = forkMock.mock.calls.at(-1)?.[2] as { execArgv?: string[] } | undefined;
+    return opts?.execArgv ?? [];
+  };
+  const heapFlags = (argv: string[]) => argv.filter((a) => a.startsWith('--max-old-space-size'));
+
+  it('forks with the default --max-old-space-size when the env var is unset or empty', async () => {
+    delete process.env[WORKER_MAX_OLD_SPACE_ENV];
+    await sup.spawn('ws_1', 'C:/x/tsconfig.json');
+    expect(heapFlags(lastExecArgv())).toEqual([`--max-old-space-size=${DEFAULT_WORKER_MAX_OLD_SPACE_MB}`]);
+
+    process.env[WORKER_MAX_OLD_SPACE_ENV] = '';
+    await sup.spawn('ws_2', 'C:/x/tsconfig.json');
+    expect(heapFlags(lastExecArgv())).toEqual([`--max-old-space-size=${DEFAULT_WORKER_MAX_OLD_SPACE_MB}`]);
+  });
+
+  it('forks with the configured limit, keeping inherited flags but replacing an inherited heap limit', async () => {
+    process.env[WORKER_MAX_OLD_SPACE_ENV] = '1536';
+    const saved = process.execArgv;
+    Object.defineProperty(process, 'execArgv', { value: ['--import=tsx', '--max-old-space-size=99'], configurable: true, writable: true });
+    try {
+      await sup.spawn('ws_1', 'C:/x/tsconfig.json');
+    } finally {
+      Object.defineProperty(process, 'execArgv', { value: saved, configurable: true, writable: true });
+    }
+    expect(lastExecArgv()).toEqual(['--import=tsx', '--max-old-space-size=1536']);
+  });
+
+  it.each(['0', '-1', '12.5', 'abc', '0x100', ' 512', '99999999999999999999'])('refuses %j at spawn without forking', async (raw) => {
+    process.env[WORKER_MAX_OLD_SPACE_ENV] = raw;
+    const err = await sup.spawn('ws_1', 'C:/x/tsconfig.json').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(InvalidWorkerHeapLimitError);
+    expect((err as Error).name).toBe('InvalidWorkerHeapLimitError');
+    expect((err as Error).message).toContain(WORKER_MAX_OLD_SPACE_ENV);
+    expect(forkMock).not.toHaveBeenCalled();
+    expect(sup.has('ws_1')).toBe(false);
+  });
+
+  it('parses the knob', () => {
+    expect(parseWorkerMaxOldSpaceMb(undefined)).toBe(DEFAULT_WORKER_MAX_OLD_SPACE_MB);
+    expect(parseWorkerMaxOldSpaceMb('2048')).toBe(2048);
+    expect(() => parseWorkerMaxOldSpaceMb('2048MB')).toThrow(InvalidWorkerHeapLimitError);
   });
 });
