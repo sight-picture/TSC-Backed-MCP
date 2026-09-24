@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { initState, projectsOf, refreshProjects, type WorkerState } from '../src/worker/context.js';
+import { RACE_MARGIN_MS, readConfigTracked } from '../src/compiler/config-inputs.js';
+import { resolveTypeScript } from '../src/compiler/resolve-typescript.js';
+import { pathKey } from '../src/core/paths.js';
+
+// Fan-out requests call refreshProjects on every request. It must re-parse a tsconfig only when a
+// stat says its inputs changed, yet still see every change that can alter the project's node.
+let root: string;
+let state: WorkerState;
+let parses = 0;
+
+// A stamp newer than the read's start (minus RACE_MARGIN_MS) is deliberately distrusted, so a test
+// asserting "no re-read" first lets the disk state age past that margin.
+const settle = () => new Promise((r) => setTimeout(r, RACE_MARGIN_MS * 2));
+
+async function load(): Promise<void> {
+  await settle();
+  state = initState(join(root, 'tsconfig.json'), 'ws-refresh-cost');
+  const ts = state.ts as Record<string, unknown>;
+  state.ts = new Proxy(ts, {
+    get(target, prop, receiver) {
+      const v = Reflect.get(target, prop, receiver);
+      if (prop !== 'parseJsonConfigFileContent') return v;
+      return (...args: unknown[]) => {
+        parses++;
+        return (v as (...a: unknown[]) => unknown)(...args);
+      };
+    },
+  });
+  projectsOf(state);
+  parses = 0;
+}
+
+const fileKeys = () => projectsOf(state).flatMap((p) => p.node.fileNames.map(pathKey));
+const has = (rel: string) => fileKeys().includes(pathKey(join(root, rel)));
+
+beforeEach(() => {
+  root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-rc-'));
+  cpSync(resolve('test/fixtures/flat'), root, { recursive: true });
+});
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('refreshProjects re-reads a tsconfig only when its inputs changed', () => {
+  it('repeat refreshes with no disk change parse nothing (the build seeds the inputs)', async () => {
+    await load();
+    refreshProjects(state);
+    refreshProjects(state);
+    expect(parses).toBe(0);
+  });
+
+  it('editing a source file (content only) parses nothing: it cannot change the file set', async () => {
+    await load();
+    writeFileSync(join(root, 'src/index.ts'), `${readFileSync(join(root, 'src/index.ts'), 'utf8')}\n// edit\n`);
+    refreshProjects(state);
+    expect(parses).toBe(0);
+  });
+
+  it('a new file in a pre-existing .ts-less subdirectory joins the file set on the next refresh', async () => {
+    mkdirSync(join(root, 'src/empty/deeper'), { recursive: true });
+    await load();
+    writeFileSync(join(root, 'src/empty/deeper/fresh.ts'), 'export const fresh = 1;\n');
+    await settle();
+    refreshProjects(state);
+    expect(parses).toBe(1);
+    expect(has('src/empty/deeper/fresh.ts')).toBe(true);
+    parses = 0;
+    refreshProjects(state);
+    expect(parses).toBe(0);
+  });
+
+  it('a deleted file leaves the file set', async () => {
+    writeFileSync(join(root, 'src/doomed.ts'), 'export const doomed = 1;\n');
+    await load();
+    expect(has('src/doomed.ts')).toBe(true);
+    rmSync(join(root, 'src/doomed.ts'));
+    refreshProjects(state);
+    expect(has('src/doomed.ts')).toBe(false);
+  });
+
+  it('a tsconfig broken then repaired enters and then leaves `failed`', async () => {
+    await load();
+    const good = readFileSync(join(root, 'tsconfig.json'), 'utf8');
+    writeFileSync(join(root, 'tsconfig.json'), '{ this is not json');
+    expect(refreshProjects(state).failed.map((f) => f.code)).toEqual(['InvalidTsconfig']);
+    // still broken on a repeat refresh even though nothing changed since the failed read
+    expect(refreshProjects(state).failed).toHaveLength(1);
+    writeFileSync(join(root, 'src/while-broken.ts'), 'export const wb = 1;\n');
+    writeFileSync(join(root, 'tsconfig.json'), good);
+    expect(refreshProjects(state).failed).toEqual([]);
+    expect(has('src/while-broken.ts')).toBe(true);
+  });
+
+  it('an edit to an `extends` base config is seen', async () => {
+    mkdirSync(join(root, 'extra'));
+    writeFileSync(join(root, 'extra/more.ts'), 'export const more = 1;\n');
+    const own = JSON.parse(readFileSync(join(root, 'tsconfig.json'), 'utf8'));
+    writeFileSync(join(root, 'tsconfig.base.json'), JSON.stringify(own));
+    writeFileSync(join(root, 'tsconfig.json'), '{ "extends": "./tsconfig.base.json" }');
+    await load();
+    expect(has('extra/more.ts')).toBe(false);
+    writeFileSync(join(root, 'tsconfig.base.json'), JSON.stringify({ ...own, include: ['src', 'extra'] }));
+    refreshProjects(state);
+    expect(has('extra/more.ts')).toBe(true);
+  });
+
+  it('a literal-file include that appears after load joins the file set', async () => {
+    const own = JSON.parse(readFileSync(join(root, 'tsconfig.json'), 'utf8'));
+    writeFileSync(join(root, 'tsconfig.json'), JSON.stringify({ ...own, include: ['src', 'late.ts'] }));
+    await load();
+    writeFileSync(join(root, 'late.ts'), 'export const late = 1;\n');
+    refreshProjects(state);
+    expect(has('late.ts')).toBe(true);
+  });
+
+  it('a new file inside a symlinked/junctioned include subdirectory is seen (links are followed)', async () => {
+    mkdirSync(join(root, 'outside'));
+    writeFileSync(join(root, 'outside/first.ts'), 'export const first = 1;\n');
+    symlinkSync(join(root, 'outside'), join(root, 'src/linked'), 'junction');
+    await load();
+    expect(has('src/linked/first.ts')).toBe(true);
+    writeFileSync(join(root, 'outside/second.ts'), 'export const second = 1;\n');
+    refreshProjects(state);
+    expect(has('src/linked/second.ts')).toBe(true);
+  });
+
+  it('a read racing a write is marked stale, and trusted once its inputs age past the margin', async () => {
+    const read = readConfigTracked(resolveTypeScript(root).ts);
+    writeFileSync(join(root, 'src/just-now.ts'), 'export const n = 1;\n');
+    expect(read(join(root, 'tsconfig.json')).inputs.stale).toBe(true);
+    await settle();
+    expect(read(join(root, 'tsconfig.json')).inputs.stale).toBe(false);
+  });
+});

@@ -1,5 +1,6 @@
-import { dirname, resolve } from 'node:path';
+import { dirname } from 'node:path';
 import { ScriptVersions, createHostConfig } from './snapshot-host.js';
+import { readConfigTracked, type ConfigInputs } from './config-inputs.js';
 import { EmptyGraphError, resolveGraph, type ConfigNode } from '../core/tsconfig-graph.js';
 import { normalizePath, pathKey } from '../core/paths.js';
 import { InvalidTsconfigError } from '../core/request-errors.js';
@@ -9,13 +10,16 @@ type Ts = any; // the dynamically loaded instance; shape is guarded by TsApi
 export class ProjectHost {
   #ls: unknown;
   #node: ConfigNode;
+  #inputs: ConfigInputs | undefined;
   readonly versions = new ScriptVersions();
 
   constructor(
     private readonly ts: Ts,
     node: ConfigNode,
+    inputs?: ConfigInputs,
   ) {
     this.#node = node;
+    this.#inputs = inputs;
   }
 
   /** The CURRENT config-derived node (swapped by refresh); never cache its fileNames. */
@@ -23,12 +27,18 @@ export class ProjectHost {
     return this.#node;
   }
 
+  /** What `node` was read from; undefined when unknown (then every refresh re-reads). */
+  get inputs(): ConfigInputs | undefined {
+    return this.#inputs;
+  }
+
   /**
    * Swap in a freshly read config (same tsconfig path): the LanguageService host reads
    * `node` on every call, so the new fileNames/options are seen on its next program sync.
    */
-  refresh(next: ConfigNode): void {
+  refresh(next: ConfigNode, inputs?: ConfigInputs): void {
     this.#node = next;
+    this.#inputs = inputs;
   }
 
   // Materialize the LanguageService ONLY. Program/TypeChecker come from
@@ -66,26 +76,10 @@ export class ProjectHost {
   }
 }
 
-// `fileNames` MUST come from parseJsonConfigFileContent (config-derived roots), never
-// from program.getSourceFiles(): ownership routing counts roots, and files pulled in
-// only through imports must not become owned.
+/** Read a tsconfig into its node only (see readConfigTracked for the parse contract). */
 export function readConfigWith(ts: Ts) {
-  return (p: string): ConfigNode => {
-    const read = ts.readConfigFile(p, ts.sys.readFile);
-    if (read.error) {
-      throw new InvalidTsconfigError(normalizePath(p), ts.flattenDiagnosticMessageText(read.error.messageText, '\n'));
-    }
-    const base = dirname(p);
-    const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, base);
-    return {
-      path: normalizePath(p),
-      references: (read.config.references ?? []).map((r: { path: string }) =>
-        normalizePath(ts.resolveProjectReferencePath({ path: resolve(base, r.path) })),
-      ),
-      fileNames: parsed.fileNames.map(normalizePath),
-      options: parsed.options,
-    };
-  };
+  const read = readConfigTracked(ts);
+  return (p: string): ConfigNode => read(p).node;
 }
 
 /**
@@ -98,11 +92,14 @@ export function readConfigWith(ts: Ts) {
  */
 export function buildProjects(ts: Ts, rootTsconfig: string, onBroken?: (configPath: string, detail: string) => void): ProjectHost[] {
   const root = normalizePath(rootTsconfig);
-  const read = readConfigWith(ts);
+  const read = readConfigTracked(ts);
+  const inputs = new Map<string, ConfigInputs>();
   const broken: InvalidTsconfigError[] = [];
   const tolerant = (p: string): ConfigNode => {
     try {
-      return read(p);
+      const r = read(p);
+      inputs.set(pathKey(r.node.path), r.inputs);
+      return r.node;
     } catch (e) {
       if (!onBroken || !(e instanceof InvalidTsconfigError) || pathKey(p) === pathKey(root)) throw e;
       broken.push(e);
@@ -117,7 +114,7 @@ export function buildProjects(ts: Ts, rootTsconfig: string, onBroken?: (configPa
     throw e;
   }
   for (const e of broken) onBroken?.(e.configPath, e.detail);
-  return nodes.map((n) => new ProjectHost(ts, n));
+  return nodes.map((n) => new ProjectHost(ts, n, inputs.get(pathKey(n.path))));
 }
 
 // Every project whose CURRENT Program contains `file` — the owner (file is one of its config
