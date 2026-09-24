@@ -115,6 +115,13 @@ describe('MCP server over stdio', () => {
     // mutating tools never guess the workspace: omitting it is rejected before anything runs
     const noWs = await call(client, 'rename_apply', { editId });
     expect(noWs.isError).toBe(true);
+    // Every writer's schema requires workspaceId, so input validation refuses first; the registry's
+    // coded WorkspaceIdRequired (pinned in workspace-registry.test.ts) is defense in depth behind it.
+    expect(noWs.text).toMatch(/^Input validation error: .* at workspaceId$/);
+    // an unknown id is a coded registry failure that names what IS loaded
+    const unknownWs = await call(client, 'rename_apply', { workspaceId: 'ws_nope', editId });
+    expect(unknownWs.isError).toBe(true);
+    expect(unknownWs.text).toBe('UnknownWorkspaceError: Unknown workspaceId: ws_nope. Loaded: ws_1 [UnknownWorkspace]');
     expect(readFileSync(file).equals(original)).toBe(true);
 
     const applied = await call(client, 'rename_apply', { workspaceId: 'ws_1', editId });
@@ -144,7 +151,7 @@ describe('MCP server over stdio', () => {
     expect(rel.text).toMatch(/^WorkspaceLoadError: /); // the error class survives to the client
     const none = await call(client, 'document_symbols', { file: join(root, 'src/index.ts') });
     expect(none.isError).toBe(true);
-    expect(none.text).toMatch(/workspace_load/);
+    expect(none.text).toBe('NoWorkspaceLoadedError: No workspace is loaded; call workspace_load first. [NoWorkspaceLoaded]');
     const seven = await call(client, 'workspace_load', { path: resolve('tsconfig.json') });
     expect(seven.isError).toBe(true);
     expect(seven.text).toMatch(/supported range/); // worker-side errors cross IPC as attributable messages ([ws_1] ...)
