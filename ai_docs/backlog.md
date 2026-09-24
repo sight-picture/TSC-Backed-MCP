@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-24T16:56:33Z
+**updated_at:** 2026-09-24T17:47:09Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -68,7 +68,6 @@
 | `request-path-bare-throws` | Low | — | **Name the remaining request-path bare throws** — Bare Errors in compiler/edits, splice, worker/entry and tools/rename cross IPC as Unknown. Name them, widen the structural guard, reject registry/lifecycle kind collisions. [type: defect] [source: s1-read-surface-review-20260923] | L | items/request-path-bare-throws.md |
 | `runtime-read-dead-code` | Low | — | **Delete Runtime.read and #flagExternal** — Runtime.read and #flagExternal have no production callers now that tools use Runtime.query. Move the three tests that use them onto rt.query and delete both. [type: cleanup] [source: s1-read-surface-review-20260923] | S | items/runtime-read-dead-code.md |
 | `position-lexer-hardening` | Low | — | **Harden the position token lexer** — core/position.ts mis-lexes regex literals (quote/backtick/`//` inside), `\r\n` string continuation, `#!` shebang and NBSP/U+FEFF identifiers. Fix and update the documented limit. [type: defect] [source: s1-read-surface-review-20260923] | S | items/position-lexer-hardening.md |
-| `tools-list-schema-dedup` | Low | — | **Shrink the tools/list schema payload** — tools/list is 23744 bytes; find_references 1795, rename_preview 1662, callers_callees 1486 (schema ~75-80% of each). Dedupe repeated position-field text, measure the real SDK size, then lower the ceiling. [type: enhancement] [source: s1-read-surface-review-20260923] | M | items/tools-list-schema-dedup.md |
 | `smoke-non-vacuous` | Low | — | **Make the smoke assertions non-vacuous** — The find_implementations and project_diagnostics smoke assertions pass trivially on clean real repos. Probe a class/interface found via symbol_search and run a whole-workspace project_diagnostics. [type: chore] [source: s1-read-surface-review-20260923] | S | items/smoke-non-vacuous.md |
 | `find-implementations-non-identifier-names` | Low | — | **Keep quoted and computed member implementations** — find_implementations filters with isIdentifierText(hit.text), silently dropping quoted/computed member names (`'x'(){}`, `[Symbol.iterator]`). Filter by declaration-name role instead. [type: defect] [source: s1-read-surface-review-20260923] | M | items/find-implementations-non-identifier-names.md |
 | `type-hierarchy-followups` | Low | — | **Tidy type_hierarchy and cover its edges** — Non-type target gives supers [] but overrides as subs; collect/skipSelf duplicates queries.ts; SuperRef crosses worker into tools; cap, multi-project and external-base tests missing. [type: cleanup] [source: s1-read-surface-review-20260923] | M | items/type-hierarchy-followups.md |
