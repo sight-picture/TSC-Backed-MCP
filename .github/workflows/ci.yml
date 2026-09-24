@@ -2,7 +2,8 @@ name: CI
 
 # Runs the documented validation gate (AGENTS.md "Validation runtime"; addenda `ci_equivalent`):
 #   npm run typecheck && npm test
-# The `gate` job is the check to mark as required in branch protection.
+# The `gate` job is the required check (ruleset on main). Docs-only changes skip it: a job skipped
+# via `if:` reports success to a required check, so a docs PR merges in seconds.
 
 on:
   pull_request:
@@ -18,12 +19,49 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: changes
+    # Decides whether the change touches anything the build or tests consume. FAIL-SAFE: `code` is
+    # 'false' only when every changed file is proven docs-only; any error or unknown range means
+    # 'true' (and `gate` below also runs if this job fails outright).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.classify.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: classify
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then base=$PR_BASE; head=$PR_HEAD; else base=$PUSH_BEFORE; head=$PUSH_AFTER; fi
+          # Docs = ai_docs/** and Markdown at any depth. No test or source reads them (verified 2026-09-24).
+          if files=$(git diff --no-renames --name-only "$base...$head" 2>/dev/null) && [ -n "$files" ]; then
+            code=$(printf '%s\n' "$files" | grep -Ev '^ai_docs/|\.md$' >/dev/null && echo true || echo false)
+          else
+            code=true
+          fi
+          printf 'changed files:\n%s\n' "$files"
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   gate:
     name: gate
+    needs: changes
+    # Runs unless `changes` PROVED docs-only; !cancelled() keeps a failed `changes` job from skipping
+    # the gate (a skipped required check would otherwise count as passing).
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     # Windows only: the suite asserts win32 semantics (case-insensitive paths, read-only file
     # writes failing, tmpdir resolution) and 4 tests fail on ubuntu-latest. Add a POSIX leg
     # once the suite is portable.
     runs-on: windows-latest
+    # A healthy run takes ~11 min; the 6 h default would burn 2x-billed Windows minutes on a hang.
+    timeout-minutes: 25
     env:
       # test/smoke/real-repos.test.ts reads sibling repos under C:/Code-Repo/; none exist on a runner.
       TSC_MCP_SMOKE_ALLOW_MISSING: '1'
