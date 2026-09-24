@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { workspaceIdField } from './schema.js';
 import type { ToolDescriptor } from './types.js';
 
 export const workspaceLoadTool = {
@@ -25,7 +26,7 @@ export const workspaceStatusTool = {
   readOnly: true,
   description:
     'Workspace health in one call: worker liveness, queued requests, the TypeScript version and where it was resolved from, and the file-bearing projects (fileCount is refreshed; projects whose tsconfig stopped parsing are listed in `failed`).',
-  inputSchema: { workspaceId: z.string().optional().describe('Omit only when exactly one workspace is loaded.') },
+  inputSchema: { workspaceId: workspaceIdField },
   run: (rt, args: { workspaceId?: string }) => rt.status(args.workspaceId),
 } satisfies ToolDescriptor;
 

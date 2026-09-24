@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { writerWorkspaceIdField } from './schema.js';
 import type { ToolDescriptor } from './types.js';
 
 // Undo lives in process memory for the session (see backlog: persistence to the scratchpad).
@@ -7,7 +8,7 @@ export const revertLastApplyTool = {
   readOnly: false,
   description:
     'Undo the most recent apply in a workspace. Refuses (touching nothing) if any affected file changed since that apply.',
-  inputSchema: { workspaceId: z.string().describe('Required: mutating tools never guess the workspace.') },
+  inputSchema: { workspaceId: writerWorkspaceIdField },
   run: (rt, args: { workspaceId: string }) => rt.revertLast(args),
 } satisfies ToolDescriptor;
 

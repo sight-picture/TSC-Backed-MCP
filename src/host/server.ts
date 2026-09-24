@@ -1,9 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { CallToolRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { listTools } from '../tools/catalog.js';
 import { createApplyIo } from '../tools/apply-io.js';
+import { toWireInputSchema } from '../tools/schema.js';
 import { SERVER_NAME, SERVER_VERSION } from '../tools/server-info.js';
 import type { ToolDescriptor } from '../tools/types.js';
 import { Runtime } from './runtime.js';
@@ -39,6 +40,8 @@ function issueText(issues: readonly z.core.$ZodIssue[]): string {
 }
 
 type Registered = {
+  // The tools/list entry, built once: registration order is the advertised order.
+  listed: Tool;
   shape: ToolDescriptor['inputSchema'];
   schema: z.ZodObject<ToolDescriptor['inputSchema']>;
   invoke: (args: unknown) => Promise<CallToolResult>;
@@ -57,28 +60,37 @@ export function createServer(runtime: Runtime = new Runtime(createApplyIo)): Mcp
         return errorResult(errorText(e));
       }
     };
-    server.registerTool(
-      t.name,
-      {
-        description: t.description,
-        inputSchema: t.inputSchema,
-        // Closed world: every tool acts only on the local workspace through its own compiler, never
-        // an external system. openWorldHint defaults to true in the MCP spec, so it must be explicit.
-        // idempotentHint is left unset: it is meaningless for read-only tools, and false is correct
-        // for the writers (a second apply or revert is not a no-op).
-        annotations: { readOnlyHint: t.readOnly, destructiveHint: !t.readOnly, openWorldHint: false },
-      },
+    // Closed world: every tool acts only on the local workspace through its own compiler, never an
+    // external system. openWorldHint defaults to true in the MCP spec, so it must be explicit.
+    // idempotentHint is left unset: it is meaningless for read-only tools, and false is correct for
+    // the writers (a second apply or revert is not a no-op).
+    const annotations = { readOnlyHint: t.readOnly, destructiveHint: !t.readOnly, openWorldHint: false };
+    server.registerTool(t.name, { description: t.description, inputSchema: t.inputSchema, annotations }, invoke);
+    registered.set(t.name, {
+      listed: { name: t.name, description: t.description, inputSchema: toWireInputSchema(t.inputSchema), annotations },
+      shape: t.inputSchema,
+      schema: z.object(t.inputSchema),
       invoke,
-    );
-    registered.set(t.name, { shape: t.inputSchema, schema: z.object(t.inputSchema), invoke });
+    });
   }
 
-  // McpServer still owns registration and tools/list (the advertised schemas are unchanged), but
-  // tools/call is replaced. The SDK validates arguments with a STRIPPING z.object, so an undeclared
+  // McpServer still owns registration (it declares the tools capability), but both tool handlers are
+  // replaced. setRequestHandler must run AFTER the registerTool loop: the first registerTool installs
+  // the SDK handlers and asserts none exists yet, so an earlier override would make it throw.
+  //
+  // tools/list: the SDK's list sends lossless overhead on every tool — a `$schema` dialect URI, the
+  // safe-integer bounds zod's `.int()` emits, and `execution: {taskSupport: "forbidden"}`, which the
+  // spec treats exactly like an absent field. toWireInputSchema drops the first two; the entries
+  // below never carry the third. Descriptions and annotations are unchanged. Every tool is always
+  // enabled, so the SDK's per-tool enabled filter has nothing to skip.
+  const listed = [...registered.values()].map((r) => r.listed);
+  server.server.setRequestHandler(ListToolsRequestSchema, () => ({ tools: listed }));
+
+  // tools/call: the SDK validates arguments with a STRIPPING z.object, so an undeclared
   // key (a misspelled `filter` for `only`, `limit` for `cap`) is silently dropped and the call
-  // succeeds with the argument ignored. A strict/loose schema would reject it, but it also adds
-  // `additionalProperties` to every advertised tool schema, which the tools/list byte ceiling does
-  // not allow. So unknown keys are rejected here against the RAW arguments, before parsing.
+  // succeeds with the argument ignored. Unknown keys are rejected here against the RAW arguments,
+  // before parsing, so the refusal can name the valid keys; the advertised schemas stay free of
+  // `additionalProperties` (bytes the tools/list ceiling would pay on every tool).
   // setRequestHandler replaces the SDK handler; Server still re-validates the result. Task
   // augmentation, outputSchema and per-tool enable/disable are bypassed — no tool here uses them.
   server.server.setRequestHandler(CallToolRequestSchema, async (request) => {
