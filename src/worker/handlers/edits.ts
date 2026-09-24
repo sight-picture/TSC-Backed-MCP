@@ -1,4 +1,4 @@
-import { buildRenamePreview } from '../../compiler/edits.js';
+import { buildRenamePreview, type RenameLanguageService, type RenameLocation } from '../../compiler/edits.js';
 import { projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import { normalizePath } from '../../core/paths.js';
 import {
@@ -15,7 +15,7 @@ import {
 // renameability (getRenameInfo/canRename) by the OWNER only — renameability is a property of the
 // identifier, not of which project asked. Presented as a single language-service-shaped object so
 // buildRenamePreview's existing merge logic (compiler/edits.ts) needs no change.
-function mergedRenameLs(owner: ProjectHost, seeing: ProjectHost[]) {
+function mergedRenameLs(owner: ProjectHost, seeing: ProjectHost[]): RenameLanguageService {
   const ownerLs = owner.getLanguageService();
   return {
     getRenameInfo: (file: string, position: number, options: unknown) => ownerLs.getRenameInfo(file, position, options),
@@ -26,7 +26,7 @@ function mergedRenameLs(owner: ProjectHost, seeing: ProjectHost[]) {
       findInComments: boolean,
       options: unknown,
     ) => {
-      const merged: unknown[] = [];
+      const merged: RenameLocation[] = [];
       for (const p of seeing) {
         const locs = p.getLanguageService().findRenameLocations(file, position, findInStrings, findInComments, options);
         if (locs) merged.push(...locs);

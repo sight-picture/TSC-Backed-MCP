@@ -1,18 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { assertValidIdentifier, buildRenamePreview, InvalidIdentifierError, NotRenameableError } from '../src/compiler/edits.js';
+import {
+  assertValidIdentifier,
+  buildRenamePreview,
+  InvalidIdentifierError,
+  NotRenameableError,
+  type RenameLanguageService,
+  type RenameLocation,
+} from '../src/compiler/edits.js';
 import { SourceUnreadableError } from '../src/core/request-errors.js';
 
 // A stub LanguageService: buildRenamePreview's own logic (grouping, de-dup, prefix/suffix,
 // preconditions) is what is under test here, independent of a real compiler.
 const SRC = 'let a = 1; a = a + 1;';
 const ts = { flattenDiagnosticMessageText: (m: unknown) => String(m) };
-const stub = (locations: unknown[] | undefined, canRename = true) => ({
+const stub = (locations: RenameLocation[] | undefined, canRename = true) => ({
   getRenameInfo: () => ({ canRename, localizedErrorMessage: 'nope' }),
   findRenameLocations: () => locations,
   getSemanticDiagnostics: () => [],
   getSyntacticDiagnostics: () => [],
 });
-const preview = (ls: unknown, name = 'b') => buildRenamePreview(ls, ts, 'ws_1', 'C:/r/a.ts', 4, name, () => SRC, async () => []);
+const preview = (ls: RenameLanguageService, name = 'b') => buildRenamePreview(ls, ts, 'ws_1', 'C:/r/a.ts', 4, name, () => SRC, async () => []);
 const loc = (start: number, extra: object = {}) => ({ fileName: 'C:\\r\\a.ts', textSpan: { start, length: 1 }, ...extra });
 
 describe('buildRenamePreview', () => {
