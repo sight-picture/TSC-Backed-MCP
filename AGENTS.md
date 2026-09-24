@@ -120,3 +120,4 @@ Owner-only by design: `goto_definition`, `goto_type_definition`, `symbol_info`, 
 - Tests and `src/` must NOT read `ai_docs/**` or any `*.md`: CI skips the `gate` job for docs-only changes (`ai_docs/runtime.md` §CI pipeline), which is only safe while docs cannot change a test outcome.
 - Inline `node -e`/heredoc scripts are blocked by a hook here: write a `.mjs` file or use the script-bridge MCP.
 - `test/smoke/` reads real repos under `C:/Code-Repo/`; a missing repo fails loudly (`TSC_MCP_SMOKE_ALLOW_MISSING=1` to skip elsewhere).
+- `test/smoke/worktree-apply.test.ts` (layer 5) is OPT-IN: skipped unless `TSC_MCP_SMOKE_APPLY=1`. It runs a rename preview → apply → revert round-trip on TradeWise in a disposable `%TEMP%/tsc-mcp-l5-*` worktree (junction-grafted `node_modules`/`.next`) and asserts the primary checkout is unchanged. Run it locally, alone: `TSC_MCP_SMOKE_APPLY=1 npx vitest run test/smoke/worktree-apply.test.ts`. Never set it in CI or parallel gates.
