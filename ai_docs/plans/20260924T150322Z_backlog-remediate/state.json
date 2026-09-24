@@ -1,12 +1,12 @@
 {
   "schemaVersion": 4,
   "generatedAt": "2026-09-24T15:03:25.315Z",
-  "backlogSnapshot": "2026-09-24T14:40:55Z",
+  "backlogSnapshot": "2026-09-24T16:45:55Z",
   "addendaLoaded": true,
   "phase": "complete",
   "cycleCount": 0,
   "maxCycles": 2,
-  "completed": false,
+  "completed": true,
   "reviewStatus": "passed-with-warnings",
   "readyForExecute": true,
   "initiatives": [
@@ -681,7 +681,7 @@
     {
       "id": "layer5-worktree-apply-roundtrip",
       "order": 14,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "layer5-worktree-apply-roundtrip"
       ],
@@ -708,14 +708,24 @@
         "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/layer5-worktree-apply-roundtrip",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/85",
+      "mergedAt": "2026-09-24T16:45:28Z",
       "notes": null,
       "fileSetHash": "b916c332433999970bae82b4beb58ba6575c39a5769f8663536ec99302b6c235",
       "stanzaHash": "109e509bb3b21fce2a9f3c72653f45593279807a3a998863fb90c7aa15582624",
-      "reviewedStanzaHash": "109e509bb3b21fce2a9f3c72653f45593279807a3a998863fb90c7aa15582624"
+      "reviewedStanzaHash": "109e509bb3b21fce2a9f3c72653f45593279807a3a998863fb90c7aa15582624",
+      "integrationGate": {
+        "pr": 85,
+        "base": "main",
+        "mainOid": "d072491aa86b3d3f339ff92d420a42da2b7f86ac",
+        "headOid": "456dfb55d2ff5fd4979d950ca3e44d497d3d4f64",
+        "gatedTree": "10331878442ac717861a97301ecdf4e7e8d3b363",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/a5c5e8f5-8f3b-4a76-a66a-863d1af0e83f/scratchpad/20260924T150322Z_backlog-remediate/gate-logs/gate-layer5-worktree-apply-roundtrip-pr85-20260924T164432666Z-58184.log",
+        "gatedAt": "2026-09-24T16:45:22.149Z"
+      }
     },
     {
       "id": "source-text-bom-raw-char",
@@ -944,5 +954,6 @@
   "planHash": "1584331497c86b2cb084a6c8db2909a25d2838e7d44f685f6fbe098f3d4f4aed",
   "backlogSnapshotHash": "6057a9a24389d3c78bd02f2007b7dffd1295159e9f5a45eb82d7147bce5595ac",
   "reviewedPlanHash": "1584331497c86b2cb084a6c8db2909a25d2838e7d44f685f6fbe098f3d4f4aed",
-  "reviewedBacklogSnapshotHash": "6057a9a24389d3c78bd02f2007b7dffd1295159e9f5a45eb82d7147bce5595ac"
+  "reviewedBacklogSnapshotHash": "6057a9a24389d3c78bd02f2007b7dffd1295159e9f5a45eb82d7147bce5595ac",
+  "completedAt": "2026-09-24T16:46:26.997Z"
 }
