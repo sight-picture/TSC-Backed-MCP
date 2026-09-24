@@ -41,7 +41,6 @@ export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Hand
     'renamePreview',
     async (state, req) => {
       const file = normalizePath(String(req.file));
-      const ts = state.ts as { sys: { readFile(f: string): string | undefined } };
       const { projects: all } = refreshProjects(state);
       const owner = resolveIn(all, file); // owner first: locate takes its text from it
       assertOwnerHealthy(state, owner);
@@ -54,7 +53,16 @@ export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Hand
         file,
         loc.position,
         req.newName as string,
-        (p) => ts.sys.readFile(p) ?? '',
+        // The program snapshot the rename spans index (same read as context.ts sourceOf), not a
+        // fresh disk read; every `seeing` program was synced by projectsSeeing in this request.
+        // `undefined` when no project holds the file -> buildRenamePreview throws SourceUnreadable.
+        (p) => {
+          for (const project of seeing) {
+            const sf = project.getProgram().getSourceFile(p) as { text: string } | undefined;
+            if (sf !== undefined) return sf.text;
+          }
+          return undefined;
+        },
         async (files) => (await diagnosticsByOwner(state, files)).diagnostics,
       );
     },
