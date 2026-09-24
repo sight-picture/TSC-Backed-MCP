@@ -15,3 +15,4 @@
 ## Evidence
 
 - Code review of S1 Task 13. — cold code review of S1 Tasks 1-22 (2026-09-23).
+Field test 2026-09-24: reproduced on TradeWise — callers of tradewiseFetch/runScoringFormAction in test files come back as {line:1, text:'', src:'import { beforeEach, describe, ... } from "vitest";', kind:'module'}; the agent cannot find the call site from that hit.

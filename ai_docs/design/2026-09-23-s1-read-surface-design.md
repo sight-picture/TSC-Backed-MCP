@@ -5,7 +5,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Implemented per `ai_docs/plans/2026-09-23-s1-read-surface.md`; where code differs from this text, code governs (this doc was reconciled to the reviewed code in plan Task 23) |
+| Status | Implemented in PR #38 (S1 plan retired; history in git); where code differs from this text, code governs (this doc was reconciled to the reviewed code in plan Task 23) |
 | Parent spec | `ai_docs/design/2026-09-21-tsc-mcp-design.md` (binding for everything not amended below) |
 | Consumer | AI agents. Every decision below is justified by agent cost: `tools/list` tokens per session, result tokens, round-trips, first-call input correctness. Human ergonomics are not a criterion. |
 | Baseline | 13 tools shipped (spine + `apply_with_verify` + `revert_*`), HEAD `6618b86` |

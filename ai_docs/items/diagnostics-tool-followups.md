@@ -16,3 +16,4 @@
 ## Evidence
 
 - Code review of S1 Tasks 16-17. — cold code review of S1 Tasks 1-22 (2026-09-23).
+Field test 2026-09-24: diagnostic_details related[] on TS2551 in a TradeWise copy returned file 'C:/Code-Repo/TradeWise/frontend/node_modules/typescript/lib/lib.es5.d.ts' (absolute, outside the copy's root) with no external flag. NoDiagnostic/NoOwner messages also carry absolute paths (~350 B each under a long root).

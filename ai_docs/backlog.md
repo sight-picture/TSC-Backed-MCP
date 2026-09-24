@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-23T20:04:44Z
+**updated_at:** 2026-09-24T03:24:51Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -51,6 +51,7 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
+| `program-reuse-mtime-redirects` | High | — | **Version scripts by content so deduped packages reuse the program** — mtime versions differ across TS redirect copies, so ND rebuilds its program on every call (workspace_diagnostics 134 s vs tsc 5 s). [type: perf] [source: field-test-20260924] | S | items/program-reuse-mtime-redirects.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Medium
@@ -65,6 +66,9 @@
 | `capHits-external-ordering` | Medium | — | **Cap in-root hits before external ones** — capHits sorts by absolute pathKey and caps BEFORE groupUsage splits in-root from external, so external hits can consume the cap and omit in-root hits. Order in-root first, with a test. [type: defect] [source: s1-read-surface-review-20260923] | S | items/capHits-external-ordering.md |
 | `rename-preview-diff-absolute-paths` | Medium | — | **Relativize rename_preview diff headers** — rename_preview diff headers carry absolute paths (machine-specific, extra tokens) while files[] is workspace-relative. Relativize in the tool layer or via a mapper. [type: defect] [source: s1-read-surface-review-20260923] | M | items/rename-preview-diff-absolute-paths.md |
 | `fanout-refresh-cost` | Medium | — | **Stop re-reading every tsconfig per fan-out** — refreshProjects re-reads and re-globs every project's tsconfig on each fan-out request; throttle or invalidate on an mtime/watcher signal. [type: perf] [source: s1-final-review-20260923] | M | items/fanout-refresh-cost.md |
+| `request-scoped-program-sync` | Medium | — | **Sync each project's program once per request** — diagnostics, type-position filtering and hitFactory re-sync host data per file/hit; TradeWise workspace_diagnostics is 2.2x tsc and type-positions 5x slower. [type: perf] [source: field-test-20260924] | M | items/request-scoped-program-sync.md |
+| `workspace-load-path-validation` | Medium | — | **Refuse non-tsconfig files in workspace_load** — package.json loads as a 554-file project with default options; a directory path gets a non-actionable error. Validate and resolve <dir>/tsconfig.json. [type: bug] [source: field-test-20260924] | S | items/workspace-load-path-validation.md |
+| `library-file-queries-noowner` | Medium | — | **Answer reads on library files a project's program contains** — goto_definition/callees/supers return node_modules and lib .d.ts hits that every follow-up tool rejects with NoOwner, breaking chaining. [type: bug] [source: field-test-20260924] | M | items/library-file-queries-noowner.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
@@ -107,6 +111,10 @@
 | `rebuild-drops-lastgood-node` | Low | — | **Keep a broken sibling's last-good node across a repair rebuild** — repairing one broken config rebuilds the whole graph and drops another currently-broken project's last-good host. [type: bug] [source: s1-fix-wave-review-20260923] | M | items/rebuild-drops-lastgood-node.md |
 | `broken-intermediate-descendants-unnamed` | Low | — | **Name projects hidden below a broken intermediate tsconfig** — descendants of a config broken at build are dropped with no entry in failed. [type: bug] [source: s1-fix-wave-review-20260923] | S | items/broken-intermediate-descendants-unnamed.md |
 | `repair-cycle-fails-fanouts` | Low | — | **Report a repair-introduced reference cycle in failed instead of failing every fan-out** — TsconfigCycle after a rebuild is rethrown on every refresh. [type: bug] [source: s1-fix-wave-review-20260923] | S | items/repair-cycle-fails-fanouts.md |
+| `document-symbols-source-order` | Low | — | **Return document_symbols in source order** — the description promises source order but the list is the navigation tree's alphabetical order, so a capped list is not the file's first N declarations. Sort by start before capping. [type: bug] [source: field-test-20260924] | S | items/document-symbols-source-order.md |
+| `symbol-search-library-declarations` | Low | — | **Make includeDeclarations reach node_modules** — symbol_search passes excludeLibFiles=true always, so includeDeclarations never finds package declarations (useState: 0 hits). [type: bug] [source: field-test-20260924] | S | items/symbol-search-library-declarations.md |
+| `position-text-echo-unbounded` | Low | — | **Truncate echoed input in SymbolNotOnLine** — a 100000-char text is echoed whole, making a 100 KB error; cap the echo. [type: dx] [source: field-test-20260924] | S | items/position-text-echo-unbounded.md |
+| `writer-results-agent-shape` | Low | — | **Give writer results the read-tool shape** — apply/revert list absolute files and diagnostics deltas carry raw start offsets, so they cannot chain into diagnostic_details. Relativize files; report line/character. [type: dx] [source: field-test-20260924] | M | items/writer-results-agent-shape.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer

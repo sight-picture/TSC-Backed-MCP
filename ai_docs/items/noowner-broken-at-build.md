@@ -14,3 +14,4 @@
 ## Evidence
 
 - Since the S1 fix wave a non-root sibling broken at build is skipped (`buildProjects` onBroken); its files then resolve to `NoOwner` in `ownerOf` (`src/worker/context.ts`), whose message lists only the healthy projects, so an agent is not told the real cause. `failed` on fan-outs and `workspace_load` does name it. — S1 final fix wave (2026-09-23).
+Field test 2026-09-24: reproduced on a Firewall-Analyzer client copy — tsconfig.node.json broken before the first load; symbol_info on e2e/uses-src.test.ts answers 'NoOwnerError ... Registered: tsconfig.app.json' although workspace_load itself listed tsconfig.node.json in failed[].
