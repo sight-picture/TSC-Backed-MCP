@@ -42,6 +42,9 @@ export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string,
           symbols.push({ name: child.text, kind: child.kind, start, line: index.positionAt(start).line, text: child.text });
         }
       }
+      // The navigation tree lists children alphabetically; the tool promises source order, so a
+      // capped list is the file's first N declarations.
+      symbols.sort((x, y) => x.start - y.start);
       // Cap AFTER filtering, so `total` is the true count of real declarations.
       const { items, ...capped } = capList(symbols, (req.cap as number | undefined) ?? USAGE_DEFAULT_CAP);
       return { symbols: items, importsOmitted, ...capped };

@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { Supervisor } from '../src/host/supervisor.js';
 
 const flat = resolve('test/fixtures/flat/tsconfig.json');
@@ -108,6 +108,47 @@ describe('document_symbols', () => {
     };
     expect(capped).toMatchObject({ total: 2, cap: 1, truncated: true, omitted: 1, importsOmitted: 0 });
     expect(capped.symbols).toHaveLength(1);
+  });
+
+  // The navigation tree orders children alphabetically; the tool promises source order, so a
+  // capped list must be the file's FIRST N declarations, not the alphabetically-first N.
+  describe('source order', () => {
+    let root: string;
+    let file: string;
+    beforeAll(() => {
+      root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-docsym-order-'));
+      mkdirSync(join(root, 'src'));
+      writeFileSync(
+        join(root, 'tsconfig.json'),
+        '{ "compilerOptions": { "strict": true, "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "noEmit": true }, "include": ["src"] }',
+      );
+      file = join(root, 'src/order.ts').replace(/\\/g, '/');
+      writeFileSync(
+        file,
+        ['export const zeta = 1;', 'export function beta(): void {}', 'export class Alpha {}', 'export type Mid = string;', ''].join('\n'),
+      );
+    });
+    afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+    it('lists declarations in source order, not alphabetical order', async () => {
+      sup = new Supervisor();
+      await sup.spawn('ws_1', join(root, 'tsconfig.json'));
+      const r = (await sup.request('ws_1', { kind: 'documentSymbols', file })) as { symbols: { name: string; line: number }[] };
+      expect(r.symbols.map((s) => s.name)).toEqual(['zeta', 'beta', 'Alpha', 'Mid']);
+      expect(r.symbols.map((s) => s.line)).toEqual([1, 2, 3, 4]);
+    });
+
+    it('a cap smaller than the total keeps the first N declarations of the file', async () => {
+      sup = new Supervisor();
+      await sup.spawn('ws_1', join(root, 'tsconfig.json'));
+      const r = (await sup.request('ws_1', { kind: 'documentSymbols', file, cap: 2 })) as {
+        symbols: { name: string }[];
+        total: number;
+        truncated: boolean;
+      };
+      expect(r.symbols.map((s) => s.name)).toEqual(['zeta', 'beta']);
+      expect(r).toMatchObject({ total: 4, truncated: true });
+    });
   });
 
   it('routes each file in a solution-style workspace to its own project', async () => {
