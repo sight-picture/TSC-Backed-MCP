@@ -1,12 +1,12 @@
 {
   "schemaVersion": 4,
   "generatedAt": "2026-09-24T03:40:08.867Z",
-  "backlogSnapshot": "2026-09-24T03:24:51Z",
+  "backlogSnapshot": "2026-09-24T05:13:45Z",
   "addendaLoaded": true,
   "phase": "complete",
   "cycleCount": 0,
   "maxCycles": 2,
-  "completed": false,
+  "completed": true,
   "reviewStatus": "passed-with-warnings",
   "readyForExecute": true,
   "initiatives": [
@@ -415,7 +415,7 @@
     {
       "id": "request-scoped-program-sync",
       "order": 9,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "request-scoped-program-sync"
       ],
@@ -442,10 +442,10 @@
         "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/request-scoped-program-sync",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/57",
+      "mergedAt": "2026-09-24T05:12:12Z",
       "notes": null,
       "fileSetHash": "a64d0364f3c06dc8ac4e1a77b2b165b8ad66ebff2b6a49382e365ce429d70839",
       "stanzaHash": "f3a6d1cd1e41172d8383eaa7c510c5387a4c48ddcda6a8f9683c46fac3166a45",
@@ -458,7 +458,17 @@
           "previousStanzaHash": "f4c9518057cdcebd2f02285cf350cf1bc8473da287e076101306cb121cbe7e96",
           "stanzaHash": "f3a6d1cd1e41172d8383eaa7c510c5387a4c48ddcda6a8f9683c46fac3166a45"
         }
-      ]
+      ],
+      "integrationGate": {
+        "pr": 57,
+        "base": "main",
+        "mainOid": "6330c2d43dc5e3078314693884935a089620d3f3",
+        "headOid": "69cfd51890eaa598a81c60f4fc0e4720fc29e5ab",
+        "gatedTree": "418ba923c231491db217cac2787f417723ea98ea",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/5a188509-6c77-4e50-8229-dbf7bdee1413/scratchpad/20260924T034007Z_backlog-remediate/gate-logs/gate-request-scoped-program-sync-pr57-20260924T051129442Z-37944.log",
+        "gatedAt": "2026-09-24T05:12:07.706Z"
+      }
     },
     {
       "id": "workspace-load-path-validation",
@@ -512,7 +522,7 @@
     {
       "id": "library-file-queries-noowner",
       "order": 11,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "library-file-queries-noowner"
       ],
@@ -550,10 +560,10 @@
         "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/library-file-queries-noowner",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/58",
+      "mergedAt": "2026-09-24T05:13:01Z",
       "notes": null,
       "fileSetHash": "3b07ddeca02878c33937669e5033ea1e6f550e2ce83716521f4816780ced81d9",
       "stanzaHash": "e4d28996b8253a2c9d8c4534e272679fba0b6456414a5a5452c179b902bb404b",
@@ -566,7 +576,17 @@
           "previousStanzaHash": "051b57e13743a6b759db1dfbaa4409d69e98ea2e9b175b6b254e59b852e2bc29",
           "stanzaHash": "e4d28996b8253a2c9d8c4534e272679fba0b6456414a5a5452c179b902bb404b"
         }
-      ]
+      ],
+      "integrationGate": {
+        "pr": 58,
+        "base": "main",
+        "mainOid": "48a8109de57bf84b26e917e97c7e6f263f8f1a46",
+        "headOid": "f3bac3760435d914811477f3f3e8973596a7ac76",
+        "gatedTree": "ccfa9967ea3311bf4906ced1be61a140f9c65b91",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/5a188509-6c77-4e50-8229-dbf7bdee1413/scratchpad/20260924T034007Z_backlog-remediate/gate-logs/gate-library-file-queries-noowner-pr58-20260924T051218210Z-14696.log",
+        "gatedAt": "2026-09-24T05:12:56.152Z"
+      }
     },
     {
       "id": "package-engines",
@@ -980,5 +1000,6 @@
   "planHash": "4c20e2a637fcb7c537ce352801a6392cb01db29224c696f4a80030c0e634ca15",
   "backlogSnapshotHash": "889ca4a66d68a940c7e197f6ee1fff08165e81f7487b568db00088b5041bd14d",
   "reviewedPlanHash": "4c20e2a637fcb7c537ce352801a6392cb01db29224c696f4a80030c0e634ca15",
-  "reviewedBacklogSnapshotHash": "889ca4a66d68a940c7e197f6ee1fff08165e81f7487b568db00088b5041bd14d"
+  "reviewedBacklogSnapshotHash": "889ca4a66d68a940c7e197f6ee1fff08165e81f7487b568db00088b5041bd14d",
+  "completedAt": "2026-09-24T05:13:46.186Z"
 }

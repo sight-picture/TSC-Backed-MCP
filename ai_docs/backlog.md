@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-24T05:01:22Z
+**updated_at:** 2026-09-24T05:13:45Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -58,8 +58,6 @@
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
 | `plan-wider-tool-catalog` | Medium | — | **Write plans for catalog slices S2-S5** — S1 (read surface) is built. Remaining: S2 analysis/ module (+semantic_grep), S3 LanguageService edit tools, S4 file operations, S5 LRU eviction + layer-5 worktree tests; roadmap in the S1 design doc. [type: docs] [source: plan-closeout-2026-09-23] | — | — |
-| `request-scoped-program-sync` | Medium | — | **Sync each project's program once per request** — diagnostics, type-position filtering and hitFactory re-sync host data per file/hit; TradeWise workspace_diagnostics is 2.2x tsc and type-positions 5x slower. [type: perf] [source: field-test-20260924] | M | items/request-scoped-program-sync.md |
-| `library-file-queries-noowner` | Medium | — | **Answer reads on library files a project's program contains** — goto_definition/callees/supers return node_modules and lib .d.ts hits that every follow-up tool rejects with NoOwner, breaking chaining. [type: bug] [source: field-test-20260924] | M | items/library-file-queries-noowner.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
