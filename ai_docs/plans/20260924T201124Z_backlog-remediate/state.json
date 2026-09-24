@@ -656,7 +656,7 @@
     {
       "id": "symbol-info-alias-kind",
       "order": 15,
-      "status": "pending",
+      "status": "in-progress",
       "backlogRowsClosed": [
         "symbol-info-alias-kind"
       ],
@@ -682,8 +682,8 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
-      "worktreePath": null,
+      "branch": "remediation/symbol-info-alias-kind",
+      "worktreePath": ".worktrees/symbol-info-alias-kind",
       "prUrl": null,
       "mergedAt": null,
       "notes": null,
