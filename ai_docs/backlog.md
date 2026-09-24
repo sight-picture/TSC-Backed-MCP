@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-24T19:18:08Z
+**updated_at:** 2026-09-24T20:15:29Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -70,7 +70,6 @@
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
 | `readme-over-private-warn-budget` | Low | — | **Decide README.md size policy** — root README stays over the private-repo 600-token warn budget (under the 1200 hard cap); no docs/ dir exists yet to offload its tool-table/safety-properties content to. [type: docs] [source: doc-audit-refresh-20260923] | S | items/readme-over-private-warn-budget.md |
-| `request-path-bare-throws` | Low | — | **Name the remaining request-path bare throws** — Bare Errors in compiler/edits, splice, worker/entry and tools/rename cross IPC as Unknown. Name them, widen the structural guard, reject registry/lifecycle kind collisions. [type: defect] [source: s1-read-surface-review-20260923] | L | items/request-path-bare-throws.md |
 | `runtime-read-dead-code` | Low | — | **Delete Runtime.read and #flagExternal** — Runtime.read and #flagExternal have no production callers now that tools use Runtime.query. Move the three tests that use them onto rt.query and delete both. [type: cleanup] [source: s1-read-surface-review-20260923] | S | items/runtime-read-dead-code.md |
 | `position-lexer-hardening` | Low | — | **Harden the position token lexer** — core/position.ts mis-lexes regex literals (quote/backtick/`//` inside), `\r\n` string continuation, `#!` shebang and NBSP/U+FEFF identifiers. Fix and update the documented limit. [type: defect] [source: s1-read-surface-review-20260923] | S | items/position-lexer-hardening.md |
 | `smoke-non-vacuous` | Low | — | **Make the smoke assertions non-vacuous** — The find_implementations and project_diagnostics smoke assertions pass trivially on clean real repos. Probe a class/interface found via symbol_search and run a whole-workspace project_diagnostics. [type: chore] [source: s1-read-surface-review-20260923] | S | items/smoke-non-vacuous.md |
@@ -103,6 +102,11 @@
 | `publish-release-tooling` | Low | publish-plugin-packaging | **Add release workflow and version tooling** — a tag-triggered npm publish workflow plus release-cut/bump/publish-preflight skills keeping package and plugin versions in lockstep. [type: chore] [source: publish-readiness-20260924] | M | items/publish-release-tooling.md |
 | `ci-macos-leg` | Low | — | **Add macOS to the CI matrix** — CI runs Windows and Ubuntu only; add macos-latest and fix or document any path-handling failures. [type: test] [source: publish-readiness-20260924] | S | items/ci-macos-leg.md |
 | `publish-contract-care-switch` | Low | publish-plugin-packaging | **Switch to contract-care at first publish** — record contract-care mode (ADR + migration note for surface breaks) in AGENTS.md; operator updates the Directive #4 public set. [type: docs] [source: publish-readiness-20260924] | S | items/publish-contract-care-switch.md |
+| `empty-graph-error-code` | Low | — | **Give EmptyGraphError a worker error code** — a workspace resolving to zero file-bearing projects reaches the agent as Unknown; map EmptyGraphError in CODE_BY_ERROR_NAME and pin it with a test. [type: bug] [source: request-path-bare-throws] | S | items/empty-graph-error-code.md |
+| `request-path-named-errors` | Low | — | **Name the worker request-path bare throws** — bare Errors in compiler/edits, core/splice and worker/entry cross IPC as Unknown; replace them with named classes mapped in the worker error-code map. [type: bug] [source: request-path-bare-throws] | M | items/request-path-named-errors.md |
+| `rename-difflimit-coded-error` | Low | — | **Code the rename diffLimit validation error** — tools/rename.ts throws a bare Error for an invalid diffLimit; throw the named InvalidArgument-style error the other tool inputs use and test it. [type: bug] [source: request-path-bare-throws] | S | items/rename-difflimit-coded-error.md |
+| `bare-throw-guard-scope` | Low | request-path-named-errors, rename-difflimit-coded-error | **Widen the bare-throw structural guard** — it scans only src/worker/handlers/; cover the request-path files and the `throw Error(` / `reject(new Error(` forms, and give the registry-parity guard a synthetic failing case. [type: test] [source: request-path-bare-throws] | S | items/bare-throw-guard-scope.md |
+| `registry-kind-collision-guard` | Low | — | **Reject a worker group kind equal to a lifecycle kind** — the handler registry accepts a group kind that shadows a lifecycle kind; reject it at registration with a test. [type: bug] [source: request-path-bare-throws] | S | items/registry-kind-collision-guard.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer
