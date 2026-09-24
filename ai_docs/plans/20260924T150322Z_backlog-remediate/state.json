@@ -115,7 +115,7 @@
     {
       "id": "missing-file-reported-as-noowner",
       "order": 3,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "missing-file-reported-as-noowner"
       ],
@@ -150,19 +150,29 @@
         "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/missing-file-reported-as-noowner",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/83",
+      "mergedAt": "2026-09-24T16:17:56Z",
       "notes": null,
       "fileSetHash": "bc2a007aacb9d979f25222bca619183fc2f10ede2a81beff24a3dc9a4325944a",
       "stanzaHash": "f6d732b3ef04946e662161bc6054e8f8cff6ca417718f62ca0114169c7327611",
-      "reviewedStanzaHash": "f6d732b3ef04946e662161bc6054e8f8cff6ca417718f62ca0114169c7327611"
+      "reviewedStanzaHash": "f6d732b3ef04946e662161bc6054e8f8cff6ca417718f62ca0114169c7327611",
+      "integrationGate": {
+        "pr": 83,
+        "base": "main",
+        "mainOid": "66de5700f21a050ca9ef297098fb47462edf88b7",
+        "headOid": "642dc04e867049e89c8c1a6ed60502fbf52c5ead",
+        "gatedTree": "ea540ff479931b77ebd7345eaa5c6f339275beaa",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/a5c5e8f5-8f3b-4a76-a66a-863d1af0e83f/scratchpad/20260924T150322Z_backlog-remediate/gate-logs/gate-missing-file-reported-as-noowner-pr83-20260924T161703331Z-10184.log",
+        "gatedAt": "2026-09-24T16:17:51.457Z"
+      }
     },
     {
       "id": "symbol-search-library-declarations",
       "order": 4,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "symbol-search-library-declarations"
       ],
@@ -189,14 +199,24 @@
         "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/symbol-search-library-declarations",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/82",
+      "mergedAt": "2026-09-24T16:15:47Z",
       "notes": null,
       "fileSetHash": "a73b517add233516f79f12768ca709af356757da8092e71d783dcc9acc05eefb",
       "stanzaHash": "f18d0a98163792050c8d70d4010b3fe343836647e13544a990fc0f5012312d00",
-      "reviewedStanzaHash": "f18d0a98163792050c8d70d4010b3fe343836647e13544a990fc0f5012312d00"
+      "reviewedStanzaHash": "f18d0a98163792050c8d70d4010b3fe343836647e13544a990fc0f5012312d00",
+      "integrationGate": {
+        "pr": 82,
+        "base": "main",
+        "mainOid": "10f0daa0b0b331a45b9c5d5654a95c365b0893f1",
+        "headOid": "d9b908e49625c59b1f638c28e685e9f1f569a441",
+        "gatedTree": "42b07267cf0ad8d4eb5bb6094cb77a6aca67fc2c",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/a5c5e8f5-8f3b-4a76-a66a-863d1af0e83f/scratchpad/20260924T150322Z_backlog-remediate/gate-logs/gate-symbol-search-library-declarations-pr82-20260924T161445482Z-58616.log",
+        "gatedAt": "2026-09-24T16:15:39.530Z"
+      }
     },
     {
       "id": "tsconfig-graph-cycle-coverage",
@@ -249,7 +269,7 @@
     {
       "id": "registry-error-codes",
       "order": 6,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "registry-error-codes"
       ],
@@ -277,14 +297,47 @@
         "ruleOneBundleResolved": "n/a"
       },
       "dependsOn": [],
-      "branch": null,
+      "branch": "remediation/registry-error-codes",
       "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/81",
+      "mergedAt": "2026-09-24T16:24:01Z",
       "notes": null,
       "fileSetHash": "fb669c365bc9d1299537582b0935a4565e68e1183137482f37029c51b27f3944",
-      "stanzaHash": "7c554b3ae8d3288cb14ffda145b424305e0d9edead88ecb094bc69c573caf70f",
-      "reviewedStanzaHash": "7c554b3ae8d3288cb14ffda145b424305e0d9edead88ecb094bc69c573caf70f"
+      "stanzaHash": "f0ff4ba43efe3c9b426aab9e9a6224e5199a0dd130d439013ca614aace8c68f9",
+      "reviewedStanzaHash": "f0ff4ba43efe3c9b426aab9e9a6224e5199a0dd130d439013ca614aace8c68f9",
+      "amendments": [
+        {
+          "at": "2026-09-24T16:09:49.812Z",
+          "finding": "implementation-reviewer spec/high missing: e2e WorkspaceIdRequired assertion at mcp-e2e.test.ts:117",
+          "reason": "WorkspaceIdRequired is unreachable over MCP (writer schemas require workspaceId); e2e now pins the schema refusal and the code is pinned at unit level",
+          "previousStanzaHash": "7c554b3ae8d3288cb14ffda145b424305e0d9edead88ecb094bc69c573caf70f",
+          "stanzaHash": "eac0b07a6c2df49e0e3510a8884786e4484d9e5550a6698c0a8501efbb01d20d"
+        },
+        {
+          "at": "2026-09-24T16:10:00.035Z",
+          "finding": "stanza over 5120-byte read cap after amendment 1",
+          "reason": "Risks condensed; content unchanged in substance",
+          "previousStanzaHash": "eac0b07a6c2df49e0e3510a8884786e4484d9e5550a6698c0a8501efbb01d20d",
+          "stanzaHash": "42cab055221ffac80be76b9af1201bc900e253befee34d32c029e26109a37d37"
+        },
+        {
+          "at": "2026-09-24T16:10:13.838Z",
+          "finding": "stanza over 5120-byte read cap after amendment 1",
+          "reason": "Diagnosis condensed; content unchanged in substance",
+          "previousStanzaHash": "42cab055221ffac80be76b9af1201bc900e253befee34d32c029e26109a37d37",
+          "stanzaHash": "f0ff4ba43efe3c9b426aab9e9a6224e5199a0dd130d439013ca614aace8c68f9"
+        }
+      ],
+      "integrationGate": {
+        "pr": 81,
+        "base": "main",
+        "mainOid": "de83e30d602d1947977447e1c7e7cca3bf7a9a42",
+        "headOid": "6bb0639646ac4938cb10fabe4b6776ace4f1278c",
+        "gatedTree": "5da9f8cdd4be30eb18ba70889ca19f17c3710e74",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/a5c5e8f5-8f3b-4a76-a66a-863d1af0e83f/scratchpad/20260924T150322Z_backlog-remediate/gate-logs/gate-registry-error-codes-pr81-20260924T162259676Z-16172.log",
+        "gatedAt": "2026-09-24T16:23:55.462Z"
+      }
     },
     {
       "id": "worker-error-code-map-hardening",
@@ -888,8 +941,8 @@
     }
   ],
   "conflictGraphInputHash": "7beba865355d2b6662229166379eea6ac03b90bfa7cd3ac3991651b48ed69e7a",
-  "planHash": "2653de4cd949f30b286c045a689e308b2c332ac2ce2c3f4e3218b66c6f2802e8",
+  "planHash": "1584331497c86b2cb084a6c8db2909a25d2838e7d44f685f6fbe098f3d4f4aed",
   "backlogSnapshotHash": "6057a9a24389d3c78bd02f2007b7dffd1295159e9f5a45eb82d7147bce5595ac",
-  "reviewedPlanHash": "2653de4cd949f30b286c045a689e308b2c332ac2ce2c3f4e3218b66c6f2802e8",
+  "reviewedPlanHash": "1584331497c86b2cb084a6c8db2909a25d2838e7d44f685f6fbe098f3d4f4aed",
   "reviewedBacklogSnapshotHash": "6057a9a24389d3c78bd02f2007b7dffd1295159e9f5a45eb82d7147bce5595ac"
 }
