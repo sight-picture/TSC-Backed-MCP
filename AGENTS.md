@@ -30,7 +30,7 @@ Restated from `~/.claude/CLAUDE.md` (canonical source). These eight directive **
 - Open work / backlog rules: `ai_docs/backlog.md` (see **Agent contract** in that file)
 - Doc index: `ai_docs/README.md` routes to every other agent doc by task
 - Claude pointer: `CLAUDE.md` points to this file (collapsed-pointer form — no mirror)
-- Not yet present (no CI or Copilot usage exists in this repo): `.github/copilot-instructions.md`, `CI_POLICY.md`
+- CI: `.github/workflows/ci.yml` (summary in `ai_docs/runtime.md` §CI pipeline). Not yet present: `.github/copilot-instructions.md`, `CI_POLICY.md`
 
 ## Session Start (Required)
 

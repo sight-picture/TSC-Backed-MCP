@@ -42,7 +42,17 @@ No `lint` script exists in `package.json` — `npm run typecheck` is the sole st
 
 ## CI pipeline
 
-No `.github/workflows` exists yet — there is no CI to summarize. `AGENTS.md` §Validation runtime is the closest equivalent (the gates an agent runs before shipping).
+| Item | Value |
+|---|---|
+| Workflow | `.github/workflows/ci.yml`, one job `gate` (the check to mark required in branch protection) |
+| Triggers | `pull_request` → main, `push` → main; in-flight PR runs cancelled on a new push |
+| Runner | `windows-latest` only: 4 tests assume win32 semantics (POSIX leg tracked as backlog `ci-posix-leg`) |
+| Steps | long-form `TEMP`, `actions/checkout@v7`, `actions/setup-node@v7` (Node 24, npm cache), `npm ci`, `npm run typecheck`, `npm test` (globalSetup builds `dist/`) |
+| Env | `TSC_MCP_SMOKE_ALLOW_MISSING=1` (no sibling repos on the runner) |
+| Duration | ~11 min (median successful PR run) |
+| Updates | `.github/dependabot.yml` bumps action versions monthly (npm deps stay manual: the TS build/analysis versions are pinned on purpose) |
+
+Local equivalent: `AGENTS.md` §Validation runtime.
 
 ## Gate durations, timeouts, hooks
 

@@ -1,0 +1,12 @@
+# Keeps workflow action versions current (the Node 20 action deprecation went unnoticed until a CI
+# annotation surfaced it). Actions only: npm dependencies are updated deliberately, because the
+# build compiler (typescript 7) and the analysis range (>=5.6 <7) are pinned on purpose.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
