@@ -24,7 +24,7 @@ beforeEach(async () => {
   rt = new Runtime(createApplyIo);
   ws = (await rt.load(join(root, 'tsconfig.json'))).workspaceId;
   // materialize the LanguageService BEFORE the file exists, so a frozen file list is observable
-  await rt.read('findReferences', { workspaceId: ws, file: idx(), position: pos(idx(), 'greet') });
+  await rt.query('findReferences', { workspaceId: ws, file: idx(), position: pos(idx(), 'greet') });
 });
 afterEach(() => {
   rt.dispose();
@@ -34,23 +34,23 @@ afterEach(() => {
 describe('C1: files created after workspace_load', () => {
   it('find_references finds a use in a file created after load', async () => {
     writeFileSync(created(), USES);
-    const r = await rt.read<{ items: { file: string }[]; total: number }>('findReferences', {
+    const r = (await rt.query<{ items: { file: string }[]; total: number }>('findReferences', {
       workspaceId: ws, file: idx(), position: pos(idx(), 'greet'),
-    });
+    })).result;
     expect(r.items.map((i) => i.file)).toContain(normalizePath(created()));
   });
 
   it('document_symbols works on a just-created file (NoOwner -> refresh -> retry)', async () => {
     writeFileSync(created(), 'export const brandNew = 1;\n');
-    const r = await rt.read<{ symbols: { name: string }[] }>('documentSymbols', { workspaceId: ws, file: created() });
+    const r = (await rt.query<{ symbols: { name: string }[] }>('documentSymbols', { workspaceId: ws, file: created() })).result;
     expect(r.symbols.map((s) => s.name)).toContain('brandNew');
   });
 
   it('goto_definition works on a just-created file', async () => {
     writeFileSync(created(), USES);
-    const r = await rt.read<{ items: { file: string }[] }>('gotoDefinition', {
+    const r = (await rt.query<{ items: { file: string }[] }>('gotoDefinition', {
       workspaceId: ws, file: created(), position: pos(created(), "greet('late')"),
-    });
+    })).result;
     expect(r.items.map((i) => i.file)).toEqual([normalizePath(idx())]);
   });
 
@@ -69,14 +69,14 @@ describe('C1: files created after workspace_load', () => {
 
   it('a file deleted after load does not crash refresh and drops out of the answer', async () => {
     writeFileSync(created(), USES);
-    await rt.read('findReferences', { workspaceId: ws, file: idx(), position: pos(idx(), 'greet') });
+    await rt.query('findReferences', { workspaceId: ws, file: idx(), position: pos(idx(), 'greet') });
     rmSync(created());
-    const r = await rt.read<{ items: { file: string }[] }>('findReferences', {
+    const r = (await rt.query<{ items: { file: string }[] }>('findReferences', {
       workspaceId: ws, file: idx(), position: pos(idx(), 'greet'),
-    });
+    })).result;
     expect(r.items.map((i) => i.file)).not.toContain(normalizePath(created()));
     expect(r.items.length).toBeGreaterThan(0);
-    await expect(rt.read('documentSymbols', { workspaceId: ws, file: created() })).rejects.toThrowError(/file not found: /);
+    await expect(rt.query('documentSymbols', { workspaceId: ws, file: created() })).rejects.toThrowError(/file not found: /);
   });
 });
 

@@ -101,12 +101,13 @@ describe('a shared file answers in every tool, under the same owner', () => {
   it('the post-apply diagnostics batch checks a shared file under its owner (lax first: clean; strict first: 7006)', async () => {
     const shared = () => join(root, 'src/shared.ts').replace(/\\/g, '/');
     await load(['lax', 'strict']);
-    let r = await rt.read<{ diagnostics: { code: number }[]; unchecked: string[] }>('diagnostics', { fileNames: [shared()] });
+    type Diags = { diagnostics: { code: number }[]; unchecked: string[] };
+    let r = (await rt.query<Diags>('diagnostics', { fileNames: [shared()] })).result;
     expect(r).toMatchObject({ diagnostics: [], unchecked: [] });
     rt.dispose();
     rmSync(root, { recursive: true, force: true });
     await load(['strict', 'lax']);
-    r = await rt.read('diagnostics', { fileNames: [shared()] });
+    r = (await rt.query<Diags>('diagnostics', { fileNames: [shared()] })).result;
     expect(r.diagnostics.map((d) => d.code)).toEqual([7006]);
   });
 

@@ -38,10 +38,10 @@ const libPos = () => readFileSync(join(root, 'src/a/lib.ts'), 'utf8').indexOf('s
 describe('a tsconfig that stops parsing after load', () => {
   it('a fan-out request still answers from the healthy projects and reports the broken one in `failed`', async () => {
     writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
-    const r = await rt.read<{ items: { file: string }[]; failed?: { project: string; code: string; message: string }[] }>(
+    const r = (await rt.query<{ items: { file: string }[]; failed?: { project: string; code: string; message: string }[] }>(
       'findReferences',
       { workspaceId: ws, file: join(root, 'src/a/lib.ts'), position: libPos() },
-    );
+    )).result;
     expect(r.items.length).toBeGreaterThanOrEqual(2); // declaration in A + the import/use in B
     expect(r.failed).toHaveLength(1);
     expect(r.failed![0]!.code).toBe('InvalidTsconfig');
@@ -52,9 +52,9 @@ describe('a tsconfig that stops parsing after load', () => {
   it('a request owned by the broken project fails with an attributed error naming the path', async () => {
     writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
     // a project-wide request refreshes and detects the breakage...
-    await rt.read('findReferences', { workspaceId: ws, file: join(root, 'src/a/lib.ts'), position: libPos() });
+    await rt.query('findReferences', { workspaceId: ws, file: join(root, 'src/a/lib.ts'), position: libPos() });
     // ...after which the broken project's own files are refused with the attributed error
-    await expect(rt.read('documentSymbols', { workspaceId: ws, file: join(root, 'src/c/other.ts') })).rejects.toThrowError(
+    await expect(rt.query('documentSymbols', { workspaceId: ws, file: join(root, 'src/c/other.ts') })).rejects.toThrowError(
       /Invalid tsconfig .*tsconfig\.c\.json/,
     );
   });
@@ -62,13 +62,13 @@ describe('a tsconfig that stops parsing after load', () => {
   it('repairing the file clears the failure', async () => {
     const good = readFileSync(join(root, 'tsconfig.c.json'), 'utf8');
     writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
-    await rt.read('findReferences', { workspaceId: ws, file: join(root, 'src/a/lib.ts'), position: libPos() });
+    await rt.query('findReferences', { workspaceId: ws, file: join(root, 'src/a/lib.ts'), position: libPos() });
     writeFileSync(join(root, 'tsconfig.c.json'), good);
-    const r = await rt.read<{ failed?: unknown[] }>('findReferences', {
+    const r = (await rt.query<{ failed?: unknown[] }>('findReferences', {
       workspaceId: ws,
       file: join(root, 'src/a/lib.ts'),
       position: libPos(),
-    });
+    })).result;
     expect(r.failed).toBeUndefined();
   });
 
@@ -88,10 +88,10 @@ describe('a tsconfig that stops parsing after load', () => {
     await rt.status(ws); // a refresh detects and remembers the breakage
     const aFile = join(root, 'src/a/lib.ts').replace(/\\/g, '/');
     const cFile = join(root, 'src/c/other.ts').replace(/\\/g, '/');
-    const r = await rt.read<{ diagnostics: { file: string; code: number }[]; unchecked: string[] }>('diagnostics', {
+    const r = (await rt.query<{ diagnostics: { file: string; code: number }[]; unchecked: string[] }>('diagnostics', {
       workspaceId: ws,
       fileNames: [cFile, aFile],
-    });
+    })).result;
     expect(r.diagnostics.map((d) => d.code)).toEqual([2322]);
     expect(r.unchecked).toEqual([cFile]);
   });
@@ -138,13 +138,13 @@ describe('a tsconfig that stops parsing after load', () => {
     writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
     const loaded = await rt.load(join(root, 'tsconfig.json')); // same path: reload + rebuild from disk
     expect(loaded.failed?.map((f) => f.project)).toEqual([expect.stringMatching(/tsconfig\.c\.json$/)]);
-    const r = await rt.read<{ symbols: unknown[] }>('documentSymbols', { workspaceId: ws, file: join(root, 'src/a/lib.ts') });
+    const r = (await rt.query<{ symbols: unknown[] }>('documentSymbols', { workspaceId: ws, file: join(root, 'src/a/lib.ts') })).result;
     expect(r.symbols).toHaveLength(1);
-    const refs = await rt.read<{ items: unknown[]; failed?: unknown[] }>('findReferences', {
+    const refs = (await rt.query<{ items: unknown[]; failed?: unknown[] }>('findReferences', {
       workspaceId: ws,
       file: join(root, 'src/a/lib.ts'),
       position: libPos(),
-    });
+    })).result;
     expect(refs.items.length).toBeGreaterThanOrEqual(2);
     expect(refs.failed).toHaveLength(1);
   });
@@ -155,7 +155,7 @@ describe('a tsconfig that stops parsing after load', () => {
     await rt.status(ws); // a refresh detects and remembers the breakage
     writeFileSync(join(root, 'tsconfig.c.json'), good);
     await rt.load(join(root, 'tsconfig.json')); // same path: the worker reloads its project table
-    const r = await rt.read<{ symbols: unknown[] }>('documentSymbols', { workspaceId: ws, file: join(root, 'src/c/other.ts') });
+    const r = (await rt.query<{ symbols: unknown[] }>('documentSymbols', { workspaceId: ws, file: join(root, 'src/c/other.ts') })).result;
     expect(r.symbols).toHaveLength(1);
   });
 });
@@ -178,11 +178,11 @@ describe('a sibling tsconfig that is broken when the workspace is first loaded',
     expect(loaded.projects.map((p) => p.path)).toEqual([expect.stringMatching(/tsconfig\.a\.json$/), expect.stringMatching(/tsconfig\.b\.json$/)]);
     expect(loaded.failed).toHaveLength(1);
     expect(loaded.failed![0]).toMatchObject({ code: 'InvalidTsconfig', project: expect.stringMatching(/tsconfig\.c\.json$/) });
-    const refs = await fresh.read<{ items: unknown[]; failed?: { project: string }[] }>('findReferences', {
+    const refs = (await fresh.query<{ items: unknown[]; failed?: { project: string }[] }>('findReferences', {
       workspaceId: id,
       file: join(root, 'src/a/lib.ts'),
       position: libPos(),
-    });
+    })).result;
     expect(refs.items.length).toBeGreaterThanOrEqual(2);
     expect(refs.failed).toHaveLength(1);
   });
@@ -202,7 +202,7 @@ describe('a sibling tsconfig that is broken when the workspace is first loaded',
     const s = await fresh.status(id);
     expect(s.failed).toBeUndefined();
     expect(s.projects).toHaveLength(3);
-    const r = await fresh.read<{ symbols: unknown[] }>('documentSymbols', { workspaceId: id, file: join(root, 'src/c/other.ts') });
+    const r = (await fresh.query<{ symbols: unknown[] }>('documentSymbols', { workspaceId: id, file: join(root, 'src/c/other.ts') })).result;
     expect(r.symbols).toHaveLength(1);
   });
 

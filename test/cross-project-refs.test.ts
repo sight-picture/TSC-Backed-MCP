@@ -45,11 +45,11 @@ describe('cross-project find_references / rename_preview', () => {
     layout();
     const { workspaceId } = await rt.load(join(root, 'tsconfig.json'));
     const libFile = join(root, 'src/a/lib.ts');
-    const r = await rt.read<{ items: { file: string }[]; total: number; projects: string[] }>('findReferences', {
+    const r = (await rt.query<{ items: { file: string }[]; total: number; projects: string[] }>('findReferences', {
       workspaceId,
       file: libFile,
       position: readFileSync(libFile, 'utf8').indexOf('shared'),
-    });
+    })).result;
     expect(r.projects.map(normalizePath).sort()).toEqual(
       [normalizePath(join(root, 'tsconfig.a.json')), normalizePath(join(root, 'tsconfig.b.json'))].sort(),
     );
@@ -87,11 +87,11 @@ describe('cross-project find_references / rename_preview', () => {
 
     // C's own `shared` is a fully separate symbol: querying it directly only ever consults C.
     const otherFile = join(root, 'src/c/other.ts');
-    const r = await rt.read<{ items: { file: string }[]; total: number; projects: string[] }>('findReferences', {
+    const r = (await rt.query<{ items: { file: string }[]; total: number; projects: string[] }>('findReferences', {
       workspaceId,
       file: otherFile,
       position: readFileSync(otherFile, 'utf8').indexOf('shared'),
-    });
+    })).result;
     expect(r.projects.map(normalizePath)).toEqual([normalizePath(join(root, 'tsconfig.c.json'))]);
     expect(r.items.every((i) => i.file.endsWith('other.ts'))).toBe(true);
   });
