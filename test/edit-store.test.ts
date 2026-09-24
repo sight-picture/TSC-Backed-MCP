@@ -419,6 +419,28 @@ describe('EditStore undo', () => {
     expect(files['a.ts']).toBe('abc');
   });
 
+  it('propagates PathEscapeError from a revert read instead of folding it into a RevertConflictError', () => {
+    const files = { 'a.ts': 'abc', 'b.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files));
+    const { sequence } = store.commit('e1', memIo(files));
+    const writes: string[] = [];
+    const io: EditIo = {
+      read: (f) => {
+        if (f === 'b.ts') throw new PathEscapeError(f, '/root');
+        return files[f as 'a.ts']!;
+      },
+      write: (f) => void writes.push(f),
+    };
+    const e = caught(() => store.revertLast(io));
+    expect(e).toBeInstanceOf(PathEscapeError);
+    expect(e).not.toBeInstanceOf(RevertConflictError);
+    expect(writes).toEqual([]);
+    // The refusal dropped nothing: the record still reverts through a well-behaved io.
+    expect(store.revertLast(memIo(files))).toBe(sequence);
+    expect(files).toEqual({ 'a.ts': 'abc', 'b.ts': 'abc' });
+  });
+
   it('the same record cannot be reverted twice', () => {
     const files = { 'a.ts': 'abc' };
     const store = new EditStore('ws_1');

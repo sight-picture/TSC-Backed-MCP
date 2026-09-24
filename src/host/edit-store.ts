@@ -319,6 +319,9 @@ export class EditStore {
           superseded.push(f.fileName);
         }
       } catch (err) {
+        // A path escape is a security refusal, not a conflict: never launder it into a retryable-looking
+        // RevertConflictError (mirrors commit()'s precondition-read guard).
+        if (err instanceof PathEscapeError) throw err;
         // An unsupported encoding is not a conflict: the file is readable, it simply is not text
         // this server can speak. Surface it rather than laundering it into a retry-forever conflict.
         if (err instanceof UnsupportedEncodingError) throw err;
