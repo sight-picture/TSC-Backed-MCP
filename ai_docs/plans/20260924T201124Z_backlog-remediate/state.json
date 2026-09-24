@@ -802,7 +802,7 @@
     {
       "id": "broken-intermediate-descendants-unnamed",
       "order": 18,
-      "status": "pending",
+      "status": "in-progress",
       "backlogRowsClosed": [
         "broken-intermediate-descendants-unnamed"
       ],
@@ -828,8 +828,8 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
-      "worktreePath": null,
+      "branch": "remediation/broken-intermediate-descendants-unnamed",
+      "worktreePath": ".worktrees/broken-intermediate-descendants-unnamed",
       "prUrl": null,
       "mergedAt": null,
       "notes": null,
