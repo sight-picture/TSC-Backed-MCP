@@ -60,18 +60,30 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
             : node
               ? checker.getTypeAtLocation(node)
               : undefined;
+      // `kind` is passed through so a construct signature renders as `new (...): T`, telling "new it"
+      // apart from "call it" without an extra field.
       const sig = (kind: unknown): string[] =>
-        type ? (checker.getSignaturesOfType(type, kind) as unknown[]).map((s) => checker.signatureToString(s)) : [];
+        type
+          ? (checker.getSignaturesOfType(type, kind) as unknown[]).map((s) => checker.signatureToString(s, undefined, undefined, kind))
+          : [];
       const calls = sig(ts.SignatureKind.Call);
+      // An overloaded function's type prints as `{ (a: string): void; (a: number): void; }`, which only
+      // restates `signatures`; it is left empty (and so omitted). A type with properties keeps it.
+      const overloadsOnly = !!type && calls.length > 1 && (checker.getPropertiesOfType(type) as unknown[]).length === 0;
       const defs = (ls.getDefinitionAtPosition(file, loc.position) ?? []) as { fileName: string; textSpan: { start: number; length: number } }[];
       const mk = hitFactory();
       const first = defs[0];
+      // At `export default function main`, the checker names the symbol `default`, a reserved word the
+      // agent cannot pass back as `text`; the identifier it addressed is the name. An anonymous default
+      // export has no identifier to address and keeps `default`.
+      const symbolName: string = asked?.name ?? sym?.name ?? String(req.text ?? '');
+      const name = symbolName === 'default' && node && ts.isIdentifier(node) ? (node.text as string) : symbolName;
       return {
         at: loc.at,
         ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
-        name: asked?.name ?? sym?.name ?? String(req.text ?? ''),
+        name,
         kind: quick.kind as string,
-        type: type ? (checker.typeToString(type) as string) : '',
+        type: type && !overloadsOnly ? (checker.typeToString(type) as string) : '',
         signatures: calls.length > 0 ? calls : sig(ts.SignatureKind.Construct),
         doc: ts.displayPartsToString(quick.documentation) as string,
         ...(first ? { declaredAt: mk(owner, first.fileName, first.textSpan.start, first.textSpan.length) } : {}),

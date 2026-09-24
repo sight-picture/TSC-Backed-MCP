@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { resolve } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { Runtime } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { callersCalleesTool } from '../src/tools/callers-callees.js';
@@ -71,6 +72,35 @@ describe('symbol_info (agent-facing)', () => {
     const a = at(use, 'n: string');
     const r = (await symbolInfoTool.run(rt, { file: 'src/use.ts', line: a.line, text: a.text })) as Record<string, unknown>;
     expect(r).not.toHaveProperty('signatures');
+  });
+
+  describe('an overloaded function', () => {
+    let root: string;
+    beforeAll(() => {
+      root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-info-over-'));
+      mkdirSync(join(root, 'src'));
+      writeFileSync(
+        join(root, 'tsconfig.json'),
+        '{ "compilerOptions": { "strict": true, "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "noEmit": true }, "include": ["src"] }',
+      );
+      writeFileSync(
+        join(root, 'src/over.ts'),
+        ['export function over(a: string): string;', 'export function over(a: number): number;', 'export function over(a: string | number) { return a; }', ''].join('\n'),
+      );
+    });
+    afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+    it('omits `type`, which would only restate the overloads listed in `signatures`', async () => {
+      const own = new Runtime(createApplyIo);
+      try {
+        await own.load(join(root, 'tsconfig.json'));
+        const r = (await symbolInfoTool.run(own, { file: 'src/over.ts', line: 1, text: 'over' })) as Record<string, unknown>;
+        expect(r).toMatchObject({ name: 'over', kind: 'function', signatures: ['(a: string): string', '(a: number): number'] });
+        expect(r).not.toHaveProperty('type');
+      } finally {
+        own.dispose();
+      }
+    });
   });
 });
 

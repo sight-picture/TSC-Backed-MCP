@@ -267,7 +267,7 @@ export const CONTRACTS: Contract[] = [
     check: (r) => {
       expect(r.name).toBe('Base');
       expect(r.type).toBe('typeof Base');
-      expect(r.signatures).toEqual(['(): Base']);
+      expect(r.signatures).toEqual(['new (): Base']);
     },
   },
   {

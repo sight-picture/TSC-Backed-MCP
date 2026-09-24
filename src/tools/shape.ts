@@ -102,7 +102,7 @@ export function symbolInfoResult(raw: RawSymbolInfo, rootDir: string, queriedFil
   return {
     name: raw.name,
     kind: raw.kind,
-    type: raw.type,
+    ...(raw.type ? { type: raw.type } : {}),
     ...(raw.signatures.length > 0 ? { signatures: raw.signatures } : {}),
     ...(raw.doc ? { doc: raw.doc } : {}),
     ...(declared ? { declaredAt: declared } : {}),
