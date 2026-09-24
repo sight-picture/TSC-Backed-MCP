@@ -16,3 +16,20 @@
 ## Evidence
 
 - HEAD `532d9cb`: `src/compiler/resolve-typescript.ts` refuses `typescript` >= 7.0.0 by version ceiling (tested by `test/resolve-typescript.test.ts` "refuses typescript 7.0.2 via the version ceiling"); README "Its own compiler" bullet: supported `>=5.6.0 <7.0.0`. This repo's own devDependency is already `typescript ^7.0.2`, so published users on TS 7 projects get a refusal. Operator decision 2026-09-24: internal use during testing, then publish like Roslyn-Backed-MCP.
+
+## TS 7 findings (2026-09-24, probed installed typescript@7.0.2)
+
+| Surface | Status | Covers |
+|---|---|---|
+| JS compiler API (`typescript` main export, today's backend) | Removed: `.` exports only `lib/version.cjs` | none |
+| `typescript/unstable/sync`, `/unstable/async` (+ `unstable/ast/*`) | Present, marked unstable; JSON-RPC to the native compiler | Checker-level only: symbols, types, signatures, `getReferencesToSymbolInFile`, `getReferencedSymbolsForNode`, diagnostics, AST. No rename, navigateTo, call hierarchy, implementations |
+| `tsc --lsp --stdio` (serverInfo `typescript-go` 7.0.2) | Present; live `initialize` handshake succeeded | Declares references, definition, typeDefinition, implementation, rename, callHierarchy, documentSymbol, workspaceSymbol, hover, signatureHelp, diagnostic, codeAction and more; NO typeHierarchyProvider |
+
+Probe script: session scratchpad `lsp-probe.mjs` (spawns `node_modules/typescript/bin/tsc --lsp --stdio`, sends `initialize`, prints capability keys).
+
+## Recommendation (orchestrator, pending operator decision)
+
+- Add a second backend for TS 7 that drives the workspace's own `tsc --lsp`; keep the 5.6-6.x LanguageService backend. The LSP is the stable, editor-backed surface; use `unstable/*` only to fill gaps (type hierarchy, syntax tree, symbol_info detail).
+- Host-side safety layer (hash-guarded apply, undo, diagnostics delta, file/line/text addressing) is backend-agnostic; an LSP rename `WorkspaceEdit` feeds the existing preview/apply pipeline. "Your own compiler" still holds.
+- Do not block v1 publish on it: publish as 5.6-6.x with the clear TS 7 refusal plus a README line that a TS 7 backend is planned; build the LSP backend as the next major slice after `ts7-lsp-backend-spike`.
+- Unverified: only declared capabilities were read; response correctness/completeness and typescript-go's handling of solution-style tsconfigs / project references are open (the spike answers them).
