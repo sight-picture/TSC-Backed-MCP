@@ -3,7 +3,8 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { join, resolve } from 'node:path';
 import { Runtime } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
-import { renamePreviewTool, summarizePreview } from '../src/tools/rename.js';import { normalizePath } from '../src/core/paths.js';
+import { renamePreviewTool, summarizePreview } from '../src/tools/rename.js';
+import { normalizePath } from '../src/core/paths.js';
 
 // I2: the rename_preview TOOL result is a summary (bounded); the full edit stays staged server-side.
 let root: string;
@@ -69,7 +70,7 @@ describe('rename_preview tool result is a summary (I2)', () => {
     expect(s.diffTruncated).toBe(false);
     const absRoot = normalizePath(root) + '/';
     expect(s.diff).toBe(full.diff.replaceAll(absRoot, ''));
-    expect(s.diffBytes).toBe(Buffer.byteLength(s.diff));
+    expect(s.diffChars).toBe(s.diff.length);
   });
 
   it('names files workspace-relative in the diff headers, while apply still writes the staged edit', async () => {
@@ -104,14 +105,39 @@ describe('rename_preview tool result is a summary (I2)', () => {
     expect(s.diff).toBe(
       `Index: src/a.ts\n${'='.repeat(67)}\n--- src/a.ts\n+++ src/a.ts\n@@ -1,2 +1,2 @@\n--- ${abs}\n+++ ${abs}\n b\n`,
     );
-    expect(s.diffBytes).toBe(Buffer.byteLength(s.diff));
+    expect(s.diffChars).toBe(s.diff.length);
+  });
+
+  it('never ends a truncated diff in half a surrogate pair, and measures in diffLimit units', () => {
+    // '😀' is one surrogate pair (2 UTF-16 chars, 4 UTF-8 bytes): a 5-char limit lands between its halves.
+    const diff = 'abcd😀efgh';
+    const make = (diffLimit: number) =>
+      summarizePreview(
+        {
+          editId: 'e',
+          workspaceId: 'w',
+          fileChanges: [],
+          diff,
+          affectedFiles: [],
+          preconditions: {},
+          diagnosticsBefore: [],
+        },
+        { diffLimit },
+      );
+    const straddling = make(5);
+    expect(straddling.diff).toBe('abcd');
+    expect(straddling.diffTruncated).toBe(true);
+    expect(straddling.diffChars).toBe(diff.length); // 10 UTF-16 chars, not 12 UTF-8 bytes
+    expect(make(6).diff).toBe('abcd😀');
+    expect(make(0).diff).toBe('');
+    expect(make(10)).toMatchObject({ diff, diffTruncated: false, diffChars: 10 });
   });
 
   it('flags a truncated diff and reports its true size', async () => {
     const s = await preview({ diffLimit: 200 });
     expect(s.diffTruncated).toBe(true);
     expect(s.diff).toHaveLength(200);
-    expect(s.diffBytes).toBeGreaterThan(200);
+    expect(s.diffChars).toBeGreaterThan(200);
     // truncating the diff never truncates what apply does
     const applied = await rt.renameApply({ workspaceId: ws, editId: s.editId });
     expect(applied.files).toHaveLength(N + 1);
