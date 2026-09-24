@@ -227,6 +227,40 @@ describe('a sibling tsconfig that is broken when the workspace is first loaded',
     expect(d.unchecked).toContainEqual(expect.stringMatching(/src\/b\/consumer\.ts$/));
   });
 
+  it('a repair that introduces a reference cycle keeps fan-outs answering and names the cycle in `failed`, on every refresh', async () => {
+    const good = readFileSync(join(root, 'tsconfig.c.json'), 'utf8');
+    const goodA = readFileSync(join(root, 'tsconfig.a.json'), 'utf8');
+    writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
+    id = (await load()).workspaceId;
+    // A now references C, and C is "repaired" to reference A: the rebuild from disk is cyclic.
+    const withRef = (text: string, ref: string) => text.replace(/\}\s*$/, `, "references": [{ "path": "${ref}" }] }`);
+    writeFileSync(join(root, 'tsconfig.a.json'), withRef(goodA, './tsconfig.c.json'));
+    writeFileSync(join(root, 'tsconfig.c.json'), withRef(good, './tsconfig.a.json'));
+    const cycleFailure = [
+      expect.objectContaining({
+        project: expect.stringMatching(/tsconfig\.c\.json$/),
+        message: expect.stringMatching(/tsconfig reference cycle: .*tsconfig\.(a|c)\.json -> .*tsconfig\.(a|c)\.json/),
+      }),
+    ];
+    const refs = (await fresh.query<{ items: unknown[]; failed?: { project: string; message: string }[] }>('findReferences', {
+      workspaceId: id,
+      file: join(root, 'src/a/lib.ts'),
+      position: libPos(),
+    })).result;
+    expect(refs.items.length).toBeGreaterThanOrEqual(2); // answered from the restored table
+    expect(refs.failed).toEqual(cycleFailure);
+    for (let i = 0; i < 2; i++) {
+      // a later refresh re-attempts the rebuild and still reports the cycle, not a thrown error
+      const s = await fresh.status(id);
+      expect(s.projects).toHaveLength(2);
+      expect(s.failed).toEqual(cycleFailure);
+    }
+    writeFileSync(join(root, 'tsconfig.a.json'), goodA); // breaking the cycle lets C join
+    const s = await fresh.status(id);
+    expect(s.failed).toBeUndefined();
+    expect(s.projects).toHaveLength(3);
+  });
+
   it('a position request on a file of the broken-at-load project is NoOwner naming the broken tsconfig', async () => {
     writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
     id = (await load()).workspaceId;
