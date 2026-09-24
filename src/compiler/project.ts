@@ -1,6 +1,6 @@
 import { dirname } from 'node:path';
 import { ScriptVersions, createHostConfig } from './snapshot-host.js';
-import { readConfigTracked, type ConfigInputs } from './config-inputs.js';
+import { readConfigTracked, resolveReferencePath, type ConfigInputs } from './config-inputs.js';
 import { EmptyGraphError, resolveGraph, type ConfigNode } from '../core/tsconfig-graph.js';
 import { normalizePath, pathKey } from '../core/paths.js';
 import { InvalidTsconfigError } from '../core/request-errors.js';
@@ -153,18 +153,37 @@ export function readConfigWith(ts: Ts) {
 }
 
 /**
+ * A config that does not parse, as far as its text can still be read. TypeScript's tsconfig reader
+ * recovers what it can from a syntax error, so `references` is what the file still names (resolved
+ * exactly as readConfigTracked resolves it); undefined when no `references` array survives (the file
+ * is missing, or too broken to name any). `detail` is then the compiler's text plus the stated
+ * reason that whatever the config references is not loaded, so those projects are never dropped
+ * silently.
+ */
+export function describeBrokenConfig(ts: Ts, e: InvalidTsconfigError): { references?: string[]; detail: string } {
+  const refs: unknown = ts.readConfigFile(e.configPath, ts.sys.readFile).config?.references;
+  if (!Array.isArray(refs)) {
+    return { detail: `${e.detail} (any projects it references are not loaded until it parses)` };
+  }
+  const paths = refs.map((r) => (r as { path?: unknown } | null)?.path).filter((p): p is string => typeof p === 'string');
+  return { references: paths.map((p) => resolveReferencePath(ts, e.configPath, p)), detail: e.detail };
+}
+
+/**
  * Build the workspace's projects from disk. A NON-root tsconfig that cannot be read or parsed (a
  * syntax error, a stale `references` entry naming a missing file) is reported through `onBroken`
- * and skipped, so the rest of the graph still answers (spec: partial results); what it would have
- * referenced is unknown until it parses again. Without `onBroken` every failure throws. The ROOT
- * failing still throws, and so does a graph left with no file-bearing project because its projects
- * are broken (their error, not "zero projects").
+ * and skipped, so the rest of the graph still answers (spec: partial results). The `references`
+ * its text still names are walked (describeBrokenConfig), so the projects below a broken
+ * intermediate config still load; when none can be read, the reported detail says they are not
+ * loaded. Without `onBroken` every failure throws. The ROOT failing still throws, and so does a
+ * graph left with no file-bearing project because its projects are broken (their error, not "zero
+ * projects").
  *
  * `lastGood` (a rebuild of a live table, see worker/context.ts refreshProjects) supplies the node a
  * broken NON-root config had before it broke: the config is still reported through `onBroken`, but
  * the project keeps that node, so it stays hosted (its files answer InvalidTsconfig, not NoOwner)
  * and its last-good `references` are still walked. Without it (or with no last-good node for the
- * path) a broken config gets a file-less stub and has no host.
+ * path) a broken config gets a file-less node and has no host.
  */
 export function buildProjects(
   ts: Ts,
@@ -183,13 +202,16 @@ export function buildProjects(
       return r.node;
     } catch (e) {
       if (!onBroken || !(e instanceof InvalidTsconfigError) || pathKey(p) === pathKey(root)) throw e;
-      broken.push(e);
       const kept = lastGood?.(p);
       if (kept) {
+        broken.push(e);
         if (kept.inputs) inputs.set(pathKey(kept.node.path), kept.inputs);
         return kept.node;
       }
-      return { path: normalizePath(p), references: [], fileNames: [] }; // no files: resolveGraph skips it
+      const { references = [], detail } = describeBrokenConfig(ts, e);
+      broken.push(detail === e.detail ? e : new InvalidTsconfigError(e.configPath, detail));
+      // No files: resolveGraph hosts nothing for it, but still walks (and cycle-checks) its references.
+      return { path: normalizePath(p), references, fileNames: [] };
     }
   };
   let nodes: ConfigNode[];
