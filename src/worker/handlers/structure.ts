@@ -53,7 +53,10 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       if (req.line !== undefined) {
         const first = Number(req.line);
         const last = req.endLine === undefined ? first : Number(req.endLine);
-        for (const l of [first, last]) if (!Number.isInteger(l) || l < 1 || l > index.lineCount) throw new LineOutOfRangeError(l, index.lineCount);
+        // A non-integer is a malformed argument; only a well-formed line outside the file is LineOutOfRange.
+        if (!Number.isInteger(first)) throw new InvalidArgumentError(`line must be an integer; got ${String(req.line)}`);
+        if (!Number.isInteger(last)) throw new InvalidArgumentError(`endLine must be an integer; got ${String(req.endLine)}`);
+        for (const l of [first, last]) if (l < 1 || l > index.lineCount) throw new LineOutOfRangeError(l, index.lineCount);
         if (last < first) throw new InvalidArgumentError('endLine must not be before line');
         regionStart = index.lineStart(first);
         regionEnd = index.lineEnd(last);
@@ -66,20 +69,33 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       let count = 0;
       let truncated = false;
 
-      // A node is in the region when its (trivia-free) span meets it. A blank or comment-only line
-      // is an empty/trivia region: only nodes that genuinely span it qualify.
-      const inRegion = (n: Node): boolean => !(n.end <= regionStart || n.getStart(sf) >= regionEnd);
+      // A node is in the region when its span, including its leading JSDoc, meets it: a region on a
+      // declaration's JSDoc line resolves to that declaration (whose `line` is still its first code
+      // line). Other comments and blank lines are trivia: only nodes that genuinely span them qualify.
+      const inRegion = (n: Node): boolean => !(n.end <= regionStart || n.getStart(sf, true) >= regionEnd);
 
-      // The caller has already checked `inRegion` (and, except for the root, the cap).
-      const emit = (n: Node, d: number): TreeNode => {
+      // The root reports its full span (line 1, leading comments included); every other node reports
+      // its first code line. `endLine` is the node's last code line either way.
+      const make = (n: Node, root: boolean): TreeNode => {
         count++;
         const start = n.getStart(sf) as number;
         const out: TreeNode = {
           kind: name(n.kind),
-          line: index.positionAt(start).line,
+          line: index.positionAt(root ? (n.getFullStart() as number) : start).line,
           endLine: index.positionAt(Math.max(start, n.end - 1)).line,
         };
         if (ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) out.text = n.text as string;
+        return out;
+      };
+
+      // Breadth-first: the node budget is spent level by level, so every in-region top-level statement
+      // is shown before any grandchild and a large first statement cannot starve the later ones. Any
+      // in-region child left out (depth limit or node cap) is counted as `more` on the node that owns it.
+      // The root is always answered (even for a region with no statements), so `nodes` is never 0.
+      const tree = make(sf, true);
+      const queue: { n: Node; out: TreeNode; d: number }[] = [{ n: sf, out: tree, d: 0 }];
+      for (let i = 0; i < queue.length; i++) {
+        const { n, out, d } = queue[i]!;
         const kids: TreeNode[] = [];
         let more = 0;
         // braced bodies: forEachChild stops the moment its callback returns a truthy value
@@ -91,16 +107,14 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
             more++;
             truncated = true;
           } else {
-            kids.push(emit(c, d + 1));
+            const child = make(c, false);
+            kids.push(child);
+            queue.push({ n: c, out: child, d: d + 1 });
           }
         });
         if (kids.length > 0) out.children = kids;
         if (more > 0) out.more = more;
-        return out;
-      };
-
-      // The root is always answered (even for a region with no statements), so `nodes` is never 0.
-      const tree = emit(sf, 0);
+      }
       return { tree, nodes: count, ...(truncated ? { truncated: true as const } : {}) };
     },
   ],
