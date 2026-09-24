@@ -48,6 +48,7 @@
 - document_symbols now returns symbols in source order, so a capped list is the first N declarations.
 - symbol_info at an imported name now reports the imported declaration's kind (e.g. `interface`) instead of `alias`.
 - Repairing one broken tsconfig no longer drops another currently broken project from the graph. That project keeps its last-good config, its files still answer `InvalidTsconfig` (not NoOwner), and they stay listed in `unchecked`.
+- A broken intermediate tsconfig no longer silently drops the projects below it: its references are still followed when the file is valid JSON, and otherwise the failure states that they are not loaded.
 
 ### Changed
 
