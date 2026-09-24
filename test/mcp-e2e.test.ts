@@ -115,6 +115,9 @@ describe('MCP server over stdio', () => {
     // mutating tools never guess the workspace: omitting it is rejected before anything runs
     const noWs = await call(client, 'rename_apply', { editId });
     expect(noWs.isError).toBe(true);
+    // Every writer's schema requires workspaceId, so input validation refuses first; the registry's
+    // coded WorkspaceIdRequired (pinned in workspace-registry.test.ts) is defense in depth behind it.
+    expect(noWs.text).toMatch(/^Input validation error: .* at workspaceId$/);
     // an unknown id is a coded registry failure that names what IS loaded
     const unknownWs = await call(client, 'rename_apply', { workspaceId: 'ws_nope', editId });
     expect(unknownWs.isError).toBe(true);
