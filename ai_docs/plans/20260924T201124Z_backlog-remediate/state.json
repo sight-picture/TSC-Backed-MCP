@@ -808,10 +808,11 @@
       "backlogRowsClosed": [
         "writer-results-agent-shape"
       ],
-      "productionFilesTouched": 5,
+      "productionFilesTouched": 6,
       "productionFiles": [
         "src/core/types.ts",
         "src/compiler/diagnostics.ts",
+        "src/compiler/diagnostic-report.ts",
         "src/tools/shape.ts",
         "src/tools/rename.ts",
         "src/tools/revert.ts"
@@ -842,8 +843,17 @@
       "mergedAt": null,
       "notes": null,
       "fileSetHash": "5f3afc855cb65a2c071ba18b58a55fa5ef50d44f345e807ae650d166ebd798e9",
-      "stanzaHash": "c6ce5caa0263cc73e08bfbfe2d2b34f75911aeb3b19e5f088d32a8f2a37feb48",
-      "reviewedStanzaHash": "c6ce5caa0263cc73e08bfbfe2d2b34f75911aeb3b19e5f088d32a8f2a37feb48"
+      "stanzaHash": "86b2253b7995381877b2208229dcee52fd345952e08f11d0edb992a1de607c2c",
+      "reviewedStanzaHash": "86b2253b7995381877b2208229dcee52fd345952e08f11d0edb992a1de607c2c",
+      "amendments": [
+        {
+          "at": "2026-09-24T21:38:23.405Z",
+          "finding": "impl-review cycle 0 LOW duplication: diagnostics.ts LineIndex cache duplicates diagnostic-report.ts reportFile",
+          "reason": "the dedup fix extracts positionOf used by both files; diagnostic-report.ts added to Scope as a behaviour-preserving companion (impl-review cycle 1 scope-overshoot, reviewer option A)",
+          "previousStanzaHash": "c6ce5caa0263cc73e08bfbfe2d2b34f75911aeb3b19e5f088d32a8f2a37feb48",
+          "stanzaHash": "86b2253b7995381877b2208229dcee52fd345952e08f11d0edb992a1de607c2c"
+        }
+      ]
     }
   ],
   "anchorVerification": "performed",
@@ -1196,8 +1206,8 @@
     }
   ],
   "conflictGraphInputHash": "f8b8a21e453ad6628acd384e6f7722de30c162dcc5c539130236514e1768fc1b",
-  "planHash": "d1cf4b79bb3d3808964dc0c384a000050bdbddd536597ca03790d2ff8047749f",
+  "planHash": "75b9dd8af97fa03b8026d546b34e1ec547180994d595b0bfff3ba40fb17b99e2",
   "backlogSnapshotHash": "0bd7acbefe8fcacb6f9456542a2b39993d872897a97d71092e30c90a7a93b0d5",
-  "reviewedPlanHash": "d1cf4b79bb3d3808964dc0c384a000050bdbddd536597ca03790d2ff8047749f",
+  "reviewedPlanHash": "75b9dd8af97fa03b8026d546b34e1ec547180994d595b0bfff3ba40fb17b99e2",
   "reviewedBacklogSnapshotHash": "0bd7acbefe8fcacb6f9456542a2b39993d872897a97d71092e30c90a7a93b0d5"
 }
