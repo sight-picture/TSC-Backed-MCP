@@ -31,6 +31,10 @@ for (const group of [NAVIGATION_HANDLERS, SYMBOLS_HANDLERS, HIERARCHY_HANDLERS, 
   }
 }
 
+// Test-only fault-injection kinds (`boom`, `crash`): served only when the test suite sets this
+// (vitest.config.ts test.env; forked workers inherit it). A production worker answers them as unknown.
+const DEBUG_KINDS = process.env.TS_MCP_DEBUG_KINDS === '1';
+
 /** Every kind served by a group module (lifecycle kinds live in `handle` itself). */
 export function registeredKinds(): string[] {
   return [...REGISTRY.keys()].sort();
@@ -97,12 +101,11 @@ async function dispatch(state: WorkerState, req: WorkerRequest): Promise<unknown
       if (!Array.isArray(files)) throw new InvalidArgumentError('diagnostics requires fileNames: string[]');
       return await diagnosticsByOwner(state, files.map((x) => normalizePath(String(x))));
     }
-    case 'boom':
-      throw new Error('Debug Failure. Simulated compiler assertion.');
-    case 'crash':
-      process.exit(7); // simulates an OOM / hard death
-    // eslint-disable-next-line no-fallthrough
     default: {
+      if (DEBUG_KINDS) {
+        if (req.kind === 'boom') throw new Error('Debug Failure. Simulated compiler assertion.');
+        if (req.kind === 'crash') process.exit(7); // simulates an OOM / hard death
+      }
       const handler = REGISTRY.get(req.kind);
       if (!handler) throw new UnknownRequestKindError(req.kind);
       return handler(state, req);
