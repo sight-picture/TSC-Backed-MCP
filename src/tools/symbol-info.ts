@@ -6,7 +6,7 @@ export const symbolInfoTool = {
   name: 'symbol_info',
   readOnly: true,
   description:
-    'What the symbol at file:line (`text`) is, in one call: {name, kind, type, signatures (call, or construct for a class), doc, declaredAt {file, line, text}}. Empty fields are omitted. A keyword or non-symbol is a NoSymbol error.',
+    "The symbol at file:line (`text`): {name, kind, type, signatures (call, or `new (...)`), doc, declaredAt {file, line, text}}. Omits empty fields and an overload set's `type`. Reserved word: SymbolNotOnLine; no symbol: NoSymbol.",
   workerKind: 'symbolInfo',
   inputSchema: { workspaceId: workspaceIdField, ...positionFields },
   run: async (rt, args: { workspaceId?: string; file: string; line: number; text: string; occurrence?: number }) => {

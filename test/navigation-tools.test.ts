@@ -172,9 +172,9 @@ describe('symbolInfo', () => {
     expect(r.declaredAt!.file.replace(/\\/g, '/')).toMatch(/oop\/src\/shapes\.ts$/);
   });
 
-  it('a class: its construct signatures stand in for call signatures', async () => {
+  it('a class: its construct signatures stand in for call signatures, written as `new`', async () => {
     const r = await info(at(shapes, 'Base')); // the class declaration itself (in use.ts every `Base` is an import alias)
-    expect(r).toMatchObject({ name: 'Base', kind: 'class', type: 'typeof Base', signatures: ['(): Base'] });
+    expect(r).toMatchObject({ name: 'Base', kind: 'class', type: 'typeof Base', signatures: ['new (): Base'] });
   });
 
   it('a plain value has a type and no signatures', async () => {
@@ -197,6 +197,66 @@ describe('symbolInfo', () => {
     const err = (await ask('symbolInfo', at(shapes, 'abstract class')).catch((e: unknown) => e)) as unknown as WorkerRemoteError;
     expect(err.code).toBe('NoSymbol');
     expect(err.message).toMatch(/no symbol/i);
+  });
+});
+
+describe('symbolInfo on overloads, generics and default exports', () => {
+  let root: string;
+  let main: string;
+  let widget: string;
+  let text: string;
+  beforeAll(() => {
+    root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-info-sigs-'));
+    mkdirSync(join(root, 'src'));
+    writeFileSync(
+      join(root, 'tsconfig.json'),
+      '{ "compilerOptions": { "strict": true, "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "noEmit": true }, "include": ["src"] }',
+    );
+    main = join(root, 'src/main.ts').replace(/\\/g, '/');
+    widget = join(root, 'src/widget.ts').replace(/\\/g, '/');
+    text = [
+      'export function over(a: string): string;',
+      'export function over(a: number): number;',
+      'export function over(a: string | number): string | number { return a; }',
+      'export function ident<T>(x: T): T { return x; }',
+      'export class Generic<T> { value?: T; }',
+      'export default function main(): void {}',
+      '',
+    ].join('\n');
+    writeFileSync(main, text);
+    writeFileSync(widget, 'export default class Widget { size = 1; }\n');
+  });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+  const infoAt = async (file: string, needle: string): Promise<Info> => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', join(root, 'tsconfig.json'));
+    return (await sup.request('ws_1', { kind: 'symbolInfo', ...at(file, needle) })) as unknown as Info;
+  };
+
+  it('an overloaded function: no `type` restating the overloads, one `signatures` entry per overload', async () => {
+    const r = await infoAt(main, 'over(a: string): string;');
+    expect(r).toMatchObject({ name: 'over', kind: 'function', type: '', signatures: ['(a: string): string', '(a: number): number'] });
+  });
+
+  it('a generic function keeps its type, with the type parameter in both forms', async () => {
+    const r = await infoAt(main, 'ident');
+    expect(r).toMatchObject({ name: 'ident', type: '<T>(x: T) => T', signatures: ['<T>(x: T): T'] });
+  });
+
+  it('a generic class: a `new` construct signature carrying the type parameter', async () => {
+    const r = await infoAt(main, 'Generic');
+    expect(r).toMatchObject({ name: 'Generic', kind: 'class', signatures: ['new <T>(): Generic<T>'] });
+  });
+
+  it('a named default-export function is named by its identifier, never `default`', async () => {
+    const r = await infoAt(main, 'main');
+    expect(r).toMatchObject({ name: 'main', kind: 'function', type: '() => void', signatures: ['(): void'] });
+  });
+
+  it('a named default-export class is named by its identifier, never `default`', async () => {
+    const r = await infoAt(widget, 'Widget');
+    expect(r).toMatchObject({ name: 'Widget', kind: 'class', signatures: ['new (): Widget'] });
   });
 });
 
