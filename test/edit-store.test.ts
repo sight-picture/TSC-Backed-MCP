@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EditStore,
+  MAX_EDITID_TOMBSTONES,
   MAX_STAGED_PREVIEWS,
   MAX_UNDO_BYTES,
   MAX_UNDO_RECORDS,
@@ -8,6 +9,7 @@ import {
   PreconditionDriftError,
   RevertConflictError,
   RevertFailedError,
+  UnknownEditIdError,
   type EditIo,
 } from '../src/host/edit-store.js';
 import { hashContent } from '../src/core/hash.js';
@@ -663,6 +665,71 @@ describe('EditStore staged-preview bound (I6)', () => {
     for (let i = 0; i < MAX_STAGED_PREVIEWS; i++) store.stage(preview(files, `e${i}`));
     store.stage(preview(files, 'e0')); // same id again: still 25 distinct previews
     expect(store.commit('e1', memIo(files)).files).toEqual(['a.ts']);
+  });
+});
+
+describe('EditStore unknown editId reason (bl: evicted-editid-message)', () => {
+  function unknownErr(fn: () => unknown): UnknownEditIdError {
+    const e = caught(fn);
+    expect(e).toBeInstanceOf(UnknownEditIdError);
+    return e as UnknownEditIdError;
+  }
+
+  it('an id pushed out by the staged-preview cap reads evicted', () => {
+    const files = { 'a.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    for (let i = 0; i < MAX_STAGED_PREVIEWS + 1; i++) store.stage(preview(files, `e${i}`));
+    const e = unknownErr(() => store.commit('e0', memIo(files)));
+    expect(e.reason).toBe('evicted');
+    expect(e.editId).toBe('e0');
+    expect(e.name).toBe('UnknownEditIdError');
+    expect(e.message).toMatch(/^unknown editId: e0 \(evicted/);
+    expect(e.message).toMatch(/rename_preview/);
+  });
+
+  it('an id already applied reads consumed', () => {
+    const files = { 'a.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files));
+    store.commit('e1', memIo(files));
+    const e = unknownErr(() => store.commit('e1', memIo(files)));
+    expect(e.reason).toBe('consumed');
+    expect(e.message).toMatch(/unknown editId: e1 \(consumed/);
+  });
+
+  it('an id refused on drift reads consumed on retry', () => {
+    const files = { 'a.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files));
+    files['a.ts'] = 'xyz';
+    expect(() => store.commit('e1', memIo(files))).toThrowError(PreconditionDriftError);
+    expect(unknownErr(() => store.commit('e1', memIo(files))).reason).toBe('consumed');
+  });
+
+  it('an id never staged reads unknown', () => {
+    const e = unknownErr(() => new EditStore('ws_1').commit('nope', memIo({})));
+    expect(e.reason).toBe('unknown');
+    expect(e.message).toMatch(/^unknown editId: nope \(never issued/);
+  });
+
+  it('re-staging a consumed id makes it live again', () => {
+    const files = { 'a.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    store.stage(preview(files));
+    store.commit('e1', memIo(files));
+    store.stage(preview(files, 'e1', 1));
+    expect(store.commit('e1', memIo(files)).files).toEqual(['a.ts']);
+    expect(files['a.ts']).toBe('ZZc');
+  });
+
+  it('tombstones are bounded: the oldest reason is forgotten and reads unknown', () => {
+    const files = { 'a.ts': 'abc' };
+    const store = new EditStore('ws_1');
+    const total = MAX_STAGED_PREVIEWS + MAX_EDITID_TOMBSTONES + 1;
+    for (let i = 0; i < total; i++) store.stage(preview(files, `e${i}`));
+    // e0 was the first of MAX_EDITID_TOMBSTONES + 1 evictions, so its tombstone aged out
+    expect(unknownErr(() => store.commit('e0', memIo(files))).reason).toBe('unknown');
+    expect(unknownErr(() => store.commit('e1', memIo(files))).reason).toBe('evicted');
   });
 });
 
