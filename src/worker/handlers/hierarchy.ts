@@ -137,21 +137,33 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       if (!(Array.isArray(prepared) ? prepared[0] : prepared)) {
         throw new NotCallableError(file, loc.at.line, String(req.text ?? ''));
       }
-      type CallItem = { file: string; kind?: string; selectionSpan: { start: number; length: number } };
+      type Span = { start: number; length: number };
+      type CallItem = { file: string; kind?: string; selectionSpan: Span };
       const mk = hitFactory();
       // Every item becomes a hit, including ones with no name to chain from (a module-level caller
       // has an empty span; an anonymous function's span is not an identifier): the compiler's `kind`
       // says what it is, so the agent can tell them apart instead of losing them.
-      const asHit = (p: ProjectHost, c: CallItem): RawHit => ({
-        ...mk(p, c.file, c.selectionSpan.start, c.selectionSpan.length),
+      const asHit = (p: ProjectHost, c: CallItem, span: Span = c.selectionSpan): RawHit => ({
+        ...mk(p, c.file, span.start, span.length),
         ...(c.kind ? { kind: c.kind } : {}),
       });
-      const seeing = projectsSeeing(healthy(state, all), file);
+      // A module-level caller's `from` span is empty at offset 0, so it would report line 1 of the
+      // file (usually an import). Anchor it at the first call site instead: a zero-length span there
+      // keeps `text` empty (still nothing to chain from) while `line`/`src` show the actual call.
+      const callerHit = (p: ProjectHost, c: { from: CallItem; fromSpans?: Span[] }): RawHit => {
+        const site = c.fromSpans?.[0];
+        return c.from.selectionSpan.length === 0 && site ? asHit(p, c.from, { start: site.start, length: 0 }) : asHit(p, c.from);
+      };
+      // Only the callers side is gathered across projects; callees come from the owner alone.
+      const seeing = direction !== 'callees' ? projectsSeeing(healthy(state, all), file) : [owner];
       const callerHits: RawHit[] = [];
       if (direction !== 'callees') {
         for (const p of seeing) {
-          const incoming = (p.getLanguageService().provideCallHierarchyIncomingCalls(file, loc.position) ?? []) as { from: CallItem }[];
-          for (const c of incoming) callerHits.push(asHit(p, c.from));
+          const incoming = (p.getLanguageService().provideCallHierarchyIncomingCalls(file, loc.position) ?? []) as {
+            from: CallItem;
+            fromSpans?: Span[];
+          }[];
+          for (const c of incoming) callerHits.push(callerHit(p, c));
         }
       }
       const calleeHits: RawHit[] = [];

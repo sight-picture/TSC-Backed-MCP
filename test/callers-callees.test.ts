@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { normalizePath } from '../src/core/paths.js';
 import { Supervisor, WorkerRemoteError } from '../src/host/supervisor.js';
+import { callsResult, type RawCalls } from '../src/tools/shape.js';
 import { at } from './helpers/at.js';
 
 const oop = resolve('test/fixtures/oop/tsconfig.json');
@@ -15,10 +17,11 @@ afterEach(() => {
   for (const d of scratch.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
-type SideItem = { file: string; line: number; text: string; kind?: string; start: number; length: number };
-type Side = { items: SideItem[]; total: number };
+type SideItem = { file: string; line: number; text: string; src: string; kind?: string; start: number; length: number };
+type Side = { items: SideItem[]; total: number; omitted: number; truncated: boolean };
 type Calls = { callers?: Side; callees?: Side; projects?: string[]; failed?: unknown[] };
 async function calls(tsconfig: string, extra: Record<string, unknown>): Promise<Calls> {
+  sup?.killAll();
   sup = new Supervisor();
   await sup.spawn('ws_1', tsconfig);
   return (await sup.request('ws_1', { kind: 'callersCallees', ...extra })) as Calls;
@@ -110,9 +113,53 @@ describe('callersCallees', () => {
     const r = await calls(join(root, 'tsconfig.json'), { ...at(f, 'target'), direction: 'callers' });
     expect(r.callers!.total).toBe(3);
     const byText = Object.fromEntries(r.callers!.items.map((i) => [i.text, i]));
-    expect(byText['']).toMatchObject({ kind: 'module', line: 1 }); // no name to chain from, but present and typed
+    // no name to chain from, but present, typed, and anchored at the call site (line 2), not line 1
+    expect(byText['']).toMatchObject({ kind: 'module', line: 2, src: 'target();' });
     expect(byText['default']).toMatchObject({ kind: 'function' });
     expect(byText['arrow']).toMatchObject({ kind: 'function' });
+  });
+
+  it('a module-level caller below an import points at the call, not the import on line 1', async () => {
+    const root = scratchProject({
+      'lib.ts': 'export function target(): void {}\n',
+      'main.ts': "import { target } from './lib';\n\nconst x = 1;\nif (x) target();\n",
+    });
+    const r = await calls(join(root, 'tsconfig.json'), { ...at(join(root, 'src/lib.ts'), 'target'), direction: 'callers' });
+    expect(r.callers!.items).toHaveLength(1);
+    expect(r.callers!.items[0]).toMatchObject({ kind: 'module', text: '', line: 4, src: 'if (x) target();' });
+  });
+
+  it('cap truncates a side and reports total and omitted', async () => {
+    const root = scratchProject({
+      'lib.ts':
+        'export function target(): void {}\n' +
+        'export function a(): void {\n  target();\n}\n' +
+        'export function b(): void {\n  target();\n}\n' +
+        'export function c(): void {\n  target();\n}\n',
+    });
+    const r = await calls(join(root, 'tsconfig.json'), { ...at(join(root, 'src/lib.ts'), 'target'), direction: 'callers', cap: 2 });
+    expect(r.callers).toMatchObject({ total: 3, omitted: 1, truncated: true });
+    expect(r.callers!.items).toHaveLength(2);
+  });
+
+  it('a callee declared in a library file is reported as external', async () => {
+    const root = scratchProject({ 'lib.ts': 'export function biggest(): number {\n  return Math.max(1, 2);\n}\n' });
+    const f = join(root, 'src/lib.ts');
+    const raw = await calls(join(root, 'tsconfig.json'), { ...at(f, 'biggest'), direction: 'callees' });
+    expect(names(raw.callees)).toEqual(['max']);
+    const shaped = callsResult(raw as RawCalls, root, f);
+    expect(shaped.callees!.external).toHaveLength(1);
+    expect(shaped.callees!.external![0]).toMatch(/lib\.es5\.d\.ts$/);
+  });
+
+  it('direction both returns both sides for one query', async () => {
+    const root = scratchProject({
+      'lib.ts': 'export function leaf(): void {}\nexport function mid(): void {\n  leaf();\n}\nexport function top(): void {\n  mid();\n}\n',
+    });
+    const r = await calls(join(root, 'tsconfig.json'), { ...at(join(root, 'src/lib.ts'), 'mid'), direction: 'both' });
+    expect(names(r.callers)).toEqual(['top']);
+    expect(names(r.callees)).toEqual(['leaf']);
+    expect(r.projects).toEqual([normalizePath(join(root, 'tsconfig.json'))]);
   });
 
   it('a class with no name-token callee (an anonymous default class) does not break the walk', async () => {
@@ -139,5 +186,8 @@ describe('callersCallees', () => {
     const r = await calls(join(root, 'tsconfig.json'), { ...at(lib, 'shared'), direction: 'callers' });
     expect(r.callers!.items.map((i) => `${basename(i.file)}:${i.text}`)).toEqual(['consumer.ts:run']);
     expect(r.projects).toHaveLength(2);
+    // callees are answered by the owning project alone, so no cross-project scan is reported
+    const callees = await calls(join(root, 'tsconfig.json'), { ...at(lib, 'shared'), direction: 'callees' });
+    expect(callees.projects).toEqual([normalizePath(join(root, 'tsconfig.a.json'))]);
   });
 });
