@@ -26,6 +26,14 @@ export class SourceUnreadableError extends Error {
   }
 }
 
+/** The requested file does not exist on disk (checked only when no project owns the path). */
+export class FileNotFoundError extends Error {
+  constructor(readonly file: string) {
+    super(`file not found: ${file}`);
+    this.name = 'FileNotFoundError';
+  }
+}
+
 /** A tsconfig cannot be read or parsed. `message` names the path; `detail` is the compiler's own text. */
 export class InvalidTsconfigError extends Error {
   constructor(

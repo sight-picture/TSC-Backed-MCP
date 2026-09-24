@@ -15,6 +15,7 @@ export type WorkerErrorCode =
   | 'InvalidArgument'
   | 'UnknownRequest'
   | 'SourceUnreadable'
+  | 'FileNotFound'
   | 'InvalidTsconfig'
   | 'SymbolNotOnLine'
   | 'LineOutOfRange'
@@ -35,6 +36,7 @@ const CODE_BY_ERROR_NAME: Readonly<Record<string, WorkerErrorCode>> = {
   InvalidArgumentError: 'InvalidArgument', // core/request-errors.ts
   UnknownRequestKindError: 'UnknownRequest', // core/request-errors.ts
   SourceUnreadableError: 'SourceUnreadable', // core/request-errors.ts
+  FileNotFoundError: 'FileNotFound', // core/request-errors.ts
   InvalidTsconfigError: 'InvalidTsconfig', // core/request-errors.ts
   SymbolNotOnLineError: 'SymbolNotOnLine', // core/request-errors.ts
   LineOutOfRangeError: 'LineOutOfRange', // core/request-errors.ts

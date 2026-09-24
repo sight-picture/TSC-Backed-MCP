@@ -17,6 +17,7 @@ import { reportFile, severityOfCategory } from '../../compiler/diagnostic-report
 import { rawDiagnostics } from '../../compiler/diagnostics.js';
 import { LineIndex } from '../../core/position.js';
 import {
+  assertIsFile,
   assertOwnerHealthy,
   failedOf,
   healthy,
@@ -166,7 +167,8 @@ export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string
       let targets: Target[];
       if (Array.isArray(req.files) && req.files.length > 0) {
         // each file is answered by its OWNER; a file no project owns, or whose owner's tsconfig is
-        // broken (that project is reported in `failed`), is listed as unchecked, never called clean
+        // broken (that project is reported in `failed`), is listed as unchecked, never called clean.
+        // A path that does not exist (or is a directory) fails the request: it is a caller error.
         const byOwner = new Map<ProjectHost, string[]>();
         const seen = new Set<string>();
         for (const raw of req.files) {
@@ -174,6 +176,7 @@ export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string
           if (seen.has(pathKey(f))) continue;
           seen.add(pathKey(f));
           const owner = owners.get(pathKey(f));
+          if (!owner) assertIsFile(f);
           try {
             if (!owner) throw new NoOwnerError(f, all.map((x) => x.node.path));
             assertOwnerHealthy(state, owner);

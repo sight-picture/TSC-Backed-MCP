@@ -6,6 +6,7 @@ import { NoOwnerError } from '../src/core/ownership.js';
 import { OverlappingChangeError } from '../src/core/splice.js';
 import { TsconfigCycleError } from '../src/core/tsconfig-graph.js';
 import {
+  FileNotFoundError,
   InvalidArgumentError,
   InvalidTsconfigError,
   LineOutOfRangeError,
@@ -31,6 +32,7 @@ const TABLE: ReadonlyArray<readonly [Error, WorkerErrorCode]> = [
   [new InvalidArgumentError('m'), 'InvalidArgument'],
   [new UnknownRequestKindError('k'), 'UnknownRequest'],
   [new SourceUnreadableError('m'), 'SourceUnreadable'],
+  [new FileNotFoundError('/a.ts'), 'FileNotFound'],
   [new InvalidTsconfigError('/a/tsconfig.json', 'd'), 'InvalidTsconfig'],
   [new SymbolNotOnLineError(1, 'x', [], 0, 1), 'SymbolNotOnLine'],
   [new LineOutOfRangeError(9, 1), 'LineOutOfRange'],

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { Runtime } from '../src/host/runtime.js';
+import type { WorkerRemoteError } from '../src/host/supervisor.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { projectDiagnosticsTool } from '../src/tools/project-diagnostics.js';
 import { workspaceDiagnosticsTool } from '../src/tools/workspace-diagnostics.js';
@@ -27,8 +28,14 @@ describe('project_diagnostics (agent-facing)', () => {
   });
 
   it('an unowned workspace-relative file is listed relative in `unchecked`', async () => {
-    const r = (await projectDiagnosticsTool.run(rt, { files: ['src/missing.ts'] })) as { unchecked?: string[] };
-    expect(r.unchecked).toEqual(['src/missing.ts']);
+    const r = (await projectDiagnosticsTool.run(rt, { files: ['tsconfig.json'] })) as { unchecked?: string[] };
+    expect(r.unchecked).toEqual(['tsconfig.json']);
+  });
+
+  it('a nonexistent workspace-relative file fails the request with FileNotFound', async () => {
+    const err = (await projectDiagnosticsTool.run(rt, { files: ['src/missing.ts'] }).catch((e: unknown) => e)) as WorkerRemoteError;
+    expect(err.code).toBe('FileNotFound');
+    expect(err.message).toMatch(/file not found: .*src\/missing\.ts/);
   });
 });
 
