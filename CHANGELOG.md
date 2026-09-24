@@ -46,6 +46,8 @@
 - `symbol_info` no longer repeats overloads in `type`, renders construct signatures as `new (...)`, and reports a default export's declared name instead of `default`.
 - A request on a file of a project whose tsconfig was already broken at load now names that tsconfig in the NoOwner error instead of listing only healthy projects.
 - document_symbols now returns symbols in source order, so a capped list is the first N declarations.
+- symbol_info at an imported name now reports the imported declaration's kind (e.g. `interface`) instead of `alias`.
+- Repairing one broken tsconfig no longer drops another currently broken project from the graph. That project keeps its last-good config, its files still answer `InvalidTsconfig` (not NoOwner), and they stay listed in `unchecked`.
 
 ### Changed
 
