@@ -51,7 +51,7 @@ No `lint` script exists in `package.json` — `npm run typecheck` is the sole st
 | Runner | `windows-latest` (ship platform: case-folding paths, rename-over-read-only) + `ubuntu-latest` (POSIX: case-sensitive paths, directory-governed writes). Platform-specific tests pair `it.skipIf(win32)` / `it.skipIf(!win32)` twins |
 | Steps | per leg: long-form `TEMP` (Windows only), `actions/checkout@v7`, `actions/setup-node@v7` (Node 24, npm cache), `npm ci`, `npm run typecheck`, `npm test` (globalSetup builds `dist/`) |
 | Env | `TSC_MCP_SMOKE_ALLOW_MISSING=1` (no sibling repos on the runner) |
-| Duration | windows leg ~11 min, ubuntu leg ~1-2 min (suite ~50-70 s); legs run in parallel, `timeout-minutes: 25`; a docs-only run ~15 s |
+| Duration | measured on PR #67: windows leg ~11 min (suite 618 s), ubuntu leg ~7.5 min (suite 444 s on the 4-vCPU runner); legs run in parallel, so wall-clock ≈ the windows leg; `timeout-minutes: 25`; a docs-only run ~15 s |
 | Updates | `.github/dependabot.yml` bumps action versions monthly (npm deps stay manual: the TS build/analysis versions are pinned on purpose) |
 
 Local equivalent: `AGENTS.md` §Validation runtime.
