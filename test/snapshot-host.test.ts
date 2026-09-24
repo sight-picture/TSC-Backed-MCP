@@ -74,6 +74,31 @@ describe('ScriptVersions', () => {
     expect(v.version(f)).not.toBe(first);
   });
 
+  it('is equal for byte-identical files at different paths with different mtimes (dedup redirects)', () => {
+    const v = new ScriptVersions();
+    const g = join(dir, 'copy.ts');
+    writeFileSync(g, 'export const a = 1;');
+    utimesSync(f, new Date(1_600_000_000_000), new Date(1_600_000_000_000));
+    utimesSync(g, new Date(1_700_000_000_000), new Date(1_700_000_000_000));
+    expect(v.version(g)).toBe(v.version(f));
+    writeFileSync(g, 'export const a = 2;');
+    expect(v.version(g)).not.toBe(v.version(f));
+  });
+
+  it('bump() drops the cached hash, so a blind-spot edit is re-read from disk', () => {
+    const v = new ScriptVersions();
+    const stamp = new Date(1_600_000_000_000);
+    writeFileSync(f, 'aa');
+    utimesSync(f, stamp, stamp);
+    v.version(f);
+    writeFileSync(f, 'bb');
+    utimesSync(f, stamp, stamp);
+    v.bump(f);
+    const [hashAfterBump] = v.version(f).split(':');
+    const [freshHash] = new ScriptVersions().version(f).split(':');
+    expect(hashAfterBump).toBe(freshHash);
+  });
+
   it('changes version when file transitions from missing to present', () => {
     const v = new ScriptVersions();
     const goneFile = join(dir, 'new.ts');

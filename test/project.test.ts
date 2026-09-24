@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { resolveTypeScript } from '../src/compiler/resolve-typescript.js';
 import { buildProjects } from '../src/compiler/project.js';
 import { pathKey } from '../src/core/paths.js';
@@ -62,6 +64,41 @@ describe('buildProjects / readConfigWith', () => {
     const dir = resolve(fixtures, 'imports');
     const [p] = buildProjects(tsFor(dir), resolve(dir, 'tsconfig.json'));
     expect(p!.getProgram()).toBe(p!.getLanguageService().getProgram());
+  });
+
+  it('reuses the program across calls when TypeScript dedupes identical package copies into a redirect', () => {
+    // Two byte-identical copies of dup@1.0.0 under different nested node_modules, installed
+    // at different times (different mtimes). TS keeps ONE SourceFile and a redirect for the
+    // other; an mtime-based script version never matched the redirect and rebuilt every call.
+    const dir = mkdtempSync(join(tmpdir(), 'redirect-'));
+    try {
+      const write = (rel: string, text: string, mtime?: number) => {
+        const p = join(dir, rel);
+        mkdirSync(dirname(p), { recursive: true });
+        writeFileSync(p, text);
+        if (mtime !== undefined) utimesSync(p, new Date(mtime), new Date(mtime));
+      };
+      write('tsconfig.json', JSON.stringify({ compilerOptions: { strict: true, noEmit: true, types: [] }, files: ['main.ts'] }));
+      write('main.ts', "import { A } from 'a';\nimport { B } from 'b';\nexport const x: number = A + B;\n");
+      for (const [pkg, mtime] of [['a', 1_600_000_000_000], ['b', 1_700_000_000_000]] as const) {
+        write(`node_modules/${pkg}/package.json`, JSON.stringify({ name: pkg, version: '1.0.0', types: 'index.d.ts' }));
+        write(`node_modules/${pkg}/index.d.ts`, `import { N } from 'dup';\nexport declare const ${pkg.toUpperCase()}: N;\n`);
+        write(`node_modules/${pkg}/node_modules/dup/package.json`, JSON.stringify({ name: 'dup', version: '1.0.0', types: 'index.d.ts' }), mtime);
+        write(`node_modules/${pkg}/node_modules/dup/index.d.ts`, 'export type N = number;\n', mtime);
+      }
+      const [p] = buildProjects(tsFor(fixtures), join(dir, 'tsconfig.json'));
+      const first = p!.getProgram();
+      // Precondition: the fixture really produced a deduplicated redirect.
+      const dupB = first.getSourceFile(join(dir, 'node_modules/b/node_modules/dup/index.d.ts'));
+      const dupA = first.getSourceFile(join(dir, 'node_modules/a/node_modules/dup/index.d.ts'));
+      expect(dupA).toBeDefined();
+      expect(dupB).toBeDefined();
+      expect(Boolean(dupA.redirectInfo) !== Boolean(dupB.redirectInfo)).toBe(true); // exactly one copy is a redirect
+      expect(p!.getProgram()).toBe(first);
+      expect(p!.getProgram()).toBe(first);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('a syntax/config error in the tsconfig is an attributable error, not a silent empty project', () => {
