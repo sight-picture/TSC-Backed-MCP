@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-24T22:47:34Z
+**updated_at:** 2026-09-24T23:15:39Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -70,8 +70,6 @@
 | `locate-relativizer-followups` | Low | — | **Fix locate and relativizer edges** — relativizer garbles paths under a symlinked root; locate cuts surrogate pairs in the src trim and lets `line` beat `position`; documentSymbols drops children silently; at() matches substrings. [type: defect] [source: s1-read-surface-review-20260923] | M | items/locate-relativizer-followups.md |
 | `diagnostics-tool-followups` | Low | — | **Close diagnostics tool gaps** — diagnostic_details: spanless diagnostics, uncapped messages, no `external` on related paths, related cap untested. project_diagnostics: unmarked top-N tail, loose `files` validation, owner rule undocumented. [type: defect] [source: s1-read-surface-review-20260923] | M | items/diagnostics-tool-followups.md |
 | `cap-upper-bound` | Low | — | **Bound the cap argument** — capField (tools/schema.ts) has no maximum, so an agent can request an unbounded payload; pick a maximum and pin it with a test. [type: defect] [source: s1-final-review-20260923] | S | items/cap-upper-bound.md |
-| `symbol-info-alias-kind` | Low | — | **Report the imported kind at an import use site** — symbol_info resolves an import for type/declaredAt but kind stays the quick-info 'alias'; report the imported declaration's kind. [type: defect] [source: s1-final-fix-wave-20260923] | S | items/symbol-info-alias-kind.md |
-| `rebuild-drops-lastgood-node` | Low | — | **Keep a broken sibling's last-good node across a repair rebuild** — repairing one broken config rebuilds the whole graph and drops another currently-broken project's last-good host. [type: bug] [source: s1-fix-wave-review-20260923] | M | items/rebuild-drops-lastgood-node.md |
 | `broken-intermediate-descendants-unnamed` | Low | — | **Name projects hidden below a broken intermediate tsconfig** — descendants of a config broken at build are dropped with no entry in failed. [type: bug] [source: s1-fix-wave-review-20260923] | S | items/broken-intermediate-descendants-unnamed.md |
 | `repair-cycle-fails-fanouts` | Low | — | **Report a repair-introduced reference cycle in failed instead of failing every fan-out** — TsconfigCycle after a rebuild is rethrown on every refresh. [type: bug] [source: s1-fix-wave-review-20260923] | S | items/repair-cycle-fails-fanouts.md |
 | `engines-check-coverage` | Low | — | **Test the Node engines check and sync the lockfile** — assertSupportedNode refusal branches never run; package-lock root lacks the engines field. [type: defect] [source: backlog-remediate-20260924T034007Z] | S | items/engines-check-coverage.md |
