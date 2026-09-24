@@ -216,6 +216,19 @@ export function resolveIn(ps: ProjectHost[], file: string): ProjectHost {
   return ps.find((p) => p.node.path === node.path)!;
 }
 
+/**
+ * A final NoOwner (after the refresh-and-retry) also names the projects that were broken when the
+ * graph was built: they have no host, so no owner rule can see their files, and a message listing
+ * only the healthy projects would hide why. A broken project that HAS a host still owns its files
+ * (assertOwnerHealthy reports it), so it is not listed here.
+ */
+function withUnloaded(state: WorkerState, e: unknown): unknown {
+  if (!(e instanceof NoOwnerError)) return e;
+  const hosted = new Set((state.projects ?? []).map((p) => pathKey(p.node.path)));
+  const unloaded = [...(state.broken?.keys() ?? [])].filter((path) => !hosted.has(pathKey(path)));
+  return unloaded.length === 0 ? e : new NoOwnerError(e.file, e.registered, unloaded);
+}
+
 // Cheap per-file requests: try the current set; only when NO project owns the file (it may have
 // been created since load) refresh once and retry.
 export function ownerOf(state: WorkerState, file: string): ProjectHost {
@@ -224,7 +237,11 @@ export function ownerOf(state: WorkerState, file: string): ProjectHost {
     owner = resolveIn(projectsOf(state), file);
   } catch (e) {
     if (!(e instanceof NoOwnerError)) throw e;
-    owner = resolveIn(refreshProjects(state).projects, file);
+    try {
+      owner = resolveIn(refreshProjects(state).projects, file);
+    } catch (retry) {
+      throw withUnloaded(state, retry);
+    }
   }
   assertOwnerHealthy(state, owner);
   return owner;
@@ -257,7 +274,11 @@ export function readerOf(state: WorkerState, file: string): ProjectHost {
     return resolveReader(state, projectsOf(state), file);
   } catch (e) {
     if (!(e instanceof NoOwnerError)) throw e;
-    return resolveReader(state, refreshProjects(state).projects, file);
+    try {
+      return resolveReader(state, refreshProjects(state).projects, file);
+    } catch (retry) {
+      throw withUnloaded(state, retry);
+    }
   }
 }
 

@@ -1,9 +1,21 @@
 import type { ConfigNode } from './tsconfig-graph.js';
 import { pathKey } from './paths.js';
 
+/**
+ * `broken` names projects that are NOT registered because their tsconfig did not parse when the
+ * graph was built (no host, so their file lists are unknown). It is a hint, not an ownership claim:
+ * the file may belong to one of them, or to none.
+ */
 export class NoOwnerError extends Error {
-  constructor(file: string, readonly registered: string[]) {
-    super(`No registered project owns ${file}. Registered: ${registered.join(', ')}`);
+  constructor(
+    readonly file: string,
+    readonly registered: string[],
+    readonly broken: readonly string[] = [],
+  ) {
+    super(
+      `No registered project owns ${file}. Registered: ${registered.join(', ')}` +
+        (broken.length > 0 ? `; not loaded because their tsconfig does not parse: ${broken.join(', ')}` : ''),
+    );
     this.name = 'NoOwnerError';
   }
 }

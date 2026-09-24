@@ -206,6 +206,17 @@ describe('a sibling tsconfig that is broken when the workspace is first loaded',
     expect(r.symbols).toHaveLength(1);
   });
 
+  it('a position request on a file of the broken-at-load project is NoOwner naming the broken tsconfig', async () => {
+    writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
+    id = (await load()).workspaceId;
+    const err = await fresh
+      .query('documentSymbols', { workspaceId: id, file: join(root, 'src/c/other.ts') })
+      .then(() => undefined, (e: unknown) => e as { code?: string; message: string });
+    expect(err?.code).toBe('NoOwner');
+    expect(err?.message).toMatch(/Registered: .*tsconfig\.a\.json/);
+    expect(err?.message).toMatch(/not loaded because their tsconfig does not parse: .*tsconfig\.c\.json/);
+  });
+
   it('when EVERY referenced project is broken the load fails with the attributed error, not "zero projects"', async () => {
     for (const d of ['a', 'b', 'c']) writeFileSync(join(root, `tsconfig.${d}.json`), '{ this is not json');
     await expect(load()).rejects.toThrowError(/Invalid tsconfig .*tsconfig\.a\.json/);
