@@ -93,6 +93,24 @@ describe('Runtime workspace lifecycle', () => {
     expect(() => rt.registry.resolve(workspaceId, { mutating: false })).toThrowError(/Unknown workspaceId/);
   });
 
+  it('workspace_status doubles as the health check: liveness, queue depth, compiler, projects', async () => {
+    const { workspaceId } = await rt.load(tsconfig);
+    const s = await rt.status(workspaceId);
+    expect(s).toMatchObject({ workspaceId, running: true, pendingRequests: 0 });
+    expect(s.version).toMatch(/^5\.9\./);
+    expect(s.projects).toHaveLength(1);
+    expect(s).not.toHaveProperty('failed');
+  });
+
+  it('a crashed worker is visible in status without a worker round trip', async () => {
+    const { workspaceId } = await rt.load(tsconfig);
+    rt.supervisor.kill(workspaceId);
+    const s = await rt.status(workspaceId);
+    expect(s.running).toBe(false);
+    expect(s).not.toHaveProperty('pendingRequests');
+    expect(s).not.toHaveProperty('version');
+  });
+
   it('close discards staged previews but NOT the undo history: re-loading the same tsconfig restores it', async () => {
     // Pins the workspace_close description (tools/workspace.ts): close deletes the in-memory
     // EditStore (runtime.ts close()), yet every apply/revert already persisted the undo stack to
@@ -164,6 +182,15 @@ describe('Runtime routing rules', () => {
   it('a read may omit workspaceId when exactly one workspace is loaded', async () => {
     await rt.load(tsconfig);
     const r = await rt.read<{ symbols: unknown[] }>('documentSymbols', { file: idx() });
+    expect(r.symbols.length).toBeGreaterThan(0);
+  });
+
+  it('a tool argument named `kind` can never replace the request kind', async () => {
+    await rt.load(tsconfig);
+    // `boom` is a debug kind that throws: were the argument to win, these would reject
+    const q = await rt.query<{ symbols: unknown[] }>('documentSymbols', { file: idx(), kind: 'boom' });
+    expect(q.result.symbols.length).toBeGreaterThan(0);
+    const r = await rt.read<{ symbols: unknown[] }>('documentSymbols', { file: idx(), kind: 'boom' });
     expect(r.symbols.length).toBeGreaterThan(0);
   });
 

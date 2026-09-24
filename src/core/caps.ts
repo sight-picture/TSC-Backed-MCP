@@ -1,3 +1,5 @@
+import { InvalidArgumentError } from './request-errors.js';
+
 export const DEFAULT_CAP = 500;
 
 /**
@@ -16,7 +18,7 @@ export type CappedList<T> = {
 };
 
 export function capList<T>(items: T[], cap: number = DEFAULT_CAP): CappedList<T> {
-  if (!Number.isInteger(cap) || cap < 1) throw new Error('cap must be a positive integer');
+  if (!Number.isInteger(cap) || cap < 1) throw new InvalidArgumentError('cap must be a positive integer');
   const total = items.length;
   if (total <= cap) return { items: items.slice(), total, truncated: false, cap, omitted: 0 };
   return { items: items.slice(0, cap), total, truncated: true, cap, omitted: total - cap };

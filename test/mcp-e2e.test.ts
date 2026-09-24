@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { EXPECTED_TOOLS, WRITERS } from './helpers/tool-names.js';
 
 // The REAL server, over the REAL stdio protocol: `node dist/host/cli.js` driven by the MCP SDK
 // client. Everything else in the suite calls modules directly; this is the only test that proves
@@ -56,15 +57,9 @@ describe('MCP server over stdio', () => {
     client = await connect();
     const { tools } = await client.listTools();
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
-    expect(Object.keys(byName).sort()).toEqual(
-      [
-        'apply_with_verify', 'document_symbols', 'find_references', 'goto_definition', 'rename_apply', 'rename_preview',
-        'revert_apply_by_sequence', 'revert_last_apply', 'server_info', 'workspace_close', 'workspace_list',
-        'workspace_load', 'workspace_status',
-      ],
-    );
+    expect(Object.keys(byName).sort()).toEqual(EXPECTED_TOOLS);
     for (const t of tools) {
-      const writer = ['apply_with_verify', 'rename_apply', 'revert_last_apply', 'revert_apply_by_sequence'].includes(t.name);
+      const writer = WRITERS.includes(t.name);
       expect(t.annotations?.readOnlyHint, t.name).toBe(!writer);
       expect(t.annotations?.destructiveHint, t.name).toBe(writer);
       expect(t.description, t.name).toBeTruthy();
@@ -85,7 +80,6 @@ describe('MCP server over stdio', () => {
     const tsconfig = join(root, 'tsconfig.json');
     const file = join(root, 'src/index.ts');
     const original = readFileSync(file);
-    const text = original.toString('utf8');
 
     const load = await call(client, 'workspace_load', { path: tsconfig });
     expect(load.isError, load.text).toBe(false);
@@ -100,19 +94,21 @@ describe('MCP server over stdio', () => {
     const syms = await call(client, 'document_symbols', { file });
     expect(syms.json.symbols.map((s: { name: string }) => s.name)).toContain('greet');
 
-    const refs = await call(client, 'find_references', { file, position: text.indexOf('greet') });
+    const refs = await call(client, 'find_references', { file, line: 1, text: 'greet' });
     expect(refs.json.total).toBe(2);
-    const capped = await call(client, 'find_references', { file, position: text.indexOf('greet'), cap: 1 });
-    expect(capped.json).toMatchObject({ truncated: true, total: 2 });
-    const def = await call(client, 'goto_definition', { file, position: text.indexOf("greet('world')") });
-    expect(def.json.items).toHaveLength(1);
+    const capped = await call(client, 'find_references', { file, line: 1, text: 'greet', cap: 1 });
+    expect(capped.json).toMatchObject({ truncated: true, total: 2, omitted: 1 });
+    const def = await call(client, 'goto_definition', { file, line: 4, text: 'greet' });
+    expect(def.isError, def.text).toBe(false);
+    expect(def.json.total).toBe(1);
+    expect(def.json.results['src/index.ts']).toHaveLength(1);
 
-    const preview = await call(client, 'rename_preview', { file, position: text.indexOf('greet'), newName: 'salute' });
+    const preview = await call(client, 'rename_preview', { file, line: 1, text: 'greet', newName: 'salute' });
     expect(preview.isError, preview.text).toBe(false);
     expect(readFileSync(file).equals(original)).toBe(true); // a preview writes nothing
     // the tool result is a bounded SUMMARY of the staged edit, not the edit itself
     expect(preview.json).toMatchObject({ workspaceId: 'ws_1', totalFiles: 1, truncated: false, diffTruncated: false, diagnosticsBeforeCount: 0 });
-    expect(preview.json.files).toEqual([{ fileName: expect.stringContaining('index.ts'), changes: 2 }]);
+    expect(preview.json.files).toEqual([{ fileName: 'src/index.ts', changes: 2 }]);
     expect(preview.json).not.toHaveProperty('fileChanges');
     const editId = preview.json.editId as string;
 
@@ -201,7 +197,8 @@ describe('MCP server over stdio', () => {
     await call(client, 'workspace_load', { path: join(root, 'tsconfig.json') });
     const p = await call(client, 'rename_preview', {
       file,
-      position: readFileSync(file, 'utf8').indexOf('greet'),
+      line: 1,
+      text: 'greet',
       newName: 'salute',
     });
     expect(p.isError, p.text).toBe(false); // previewing is allowed in read-only mode

@@ -19,16 +19,17 @@
 | Domain / Feature | Source path(s) | Key types | Tests |
 |------------------|----------------|-----------|-------|
 | Host process | `src/host/` | `Runtime`, `Supervisor`, `EditStore`, `FileWriter` | `test/edit-store.test.ts`, `test/apply-failure.test.ts`, `test/file-writer.test.ts` |
-| Worker process | `src/worker/` | `entry.ts`, `handlers.ts` | `test/matrix/`, `test/smoke/` |
-| Compiler adapter | `src/compiler/` | `resolve-typescript.ts`, `project.ts`, `edits.ts`, `diagnostics.ts` | `test/resolve-typescript.test.ts` |
-| Pure core | `src/core/` | `paths.ts`, `splice.ts`, `hash.ts`, `workspace-registry.ts`, `types.ts` | `test/splice.test.ts`, `test/workspace-registry.test.ts` |
+| Worker process | `src/worker/` | `entry.ts`, `handlers.ts`, `context.ts`, `handlers/*.ts` | `test/handler-registry.test.ts`, `test/matrix/`, `test/smoke/` |
+| Compiler adapter | `src/compiler/` | `resolve-typescript.ts`, `project.ts`, `edits.ts`, `diagnostics.ts`, `diagnostic-report.ts`, `reference-roles.ts` | `test/resolve-typescript.test.ts`, `test/reference-roles.test.ts`, `test/diagnostic-report.test.ts` |
+| Pure core | `src/core/` | `paths.ts`, `splice.ts`, `hash.ts`, `workspace-registry.ts`, `types.ts`, `position.ts`, `results.ts`, `enclosing.ts`, `diagnostics-summary.ts`, `syntax-kind-names.ts`, `request-errors.ts` | `test/splice.test.ts`, `test/position.test.ts`, `test/results.test.ts`, `test/workspace-registry.test.ts` |
 | Tools | `src/tools/` | `catalog.ts`, `apply-io.ts`, one descriptor module per tool | `test/registration.test.ts`, `test/structural/` |
 
 ## Data flow
 
 ```
 MCP client → src/host/server.ts (McpServer) → src/tools/<tool>.ts → src/host/runtime.ts (Runtime)
-  → src/host/supervisor.ts (per-workspace worker, child_process.fork) → src/worker/handlers.ts
+  → src/host/supervisor.ts (per-workspace worker, child_process.fork) → src/worker/handlers.ts (dispatch) → src/worker/handlers/<group>.ts
+  ← src/tools/shape.ts (host-side: relativize, group, cap envelope)
   → src/compiler/project.ts (workspace's own typescript LanguageService)
 
 Mutating tool (rename_apply, revert_*) additionally routes through:
@@ -47,6 +48,16 @@ Mutating tool (rename_apply, revert_*) additionally routes through:
 | `FileWriter` | `src/host/file-writer.ts` | The only module permitted to write to disk (enforced by `test/structural/`); one BOM-stripped UTF-8 text source shared with the compiler adapter; refuses UTF-16-BOM files with `UnsupportedEncodingError` |
 | `applyChanges` | `src/core/splice.ts` | Ascending-sort + running-max-end overlap sweep; throws `OverlappingChangeError` rather than corrupting text |
 
+## Conventions and policies
+
+| Topic | Rule | Authority |
+|-------|------|-----------|
+| Agent-facing input/output | `file`+`line`+`text` positions; grouped `{line,text,src}` results; default cap 100 | `ai_docs/design/2026-09-23-s1-read-surface-design.md` |
+| Routing | Usage tools fan out over projects that see the file; property tools use the owner | same, D1 |
+| Ownership | One rule for every tool: a file listed by several projects is owned by the first in graph order | `core/ownership.ts` (`ownerMap`) |
+| Broken tsconfig | `InvalidTsconfig` names the path; fan-outs report `failed` and continue; an owner-broken request throws; a non-root sibling broken at build is skipped, listed in `failed` (also by `workspace_load`) and rebuilt in once it parses | `worker/context.ts`, `compiler/project.ts` |
+| Worker errors | Named classes only, mapped to codes in `core/error-codes.ts` | `test/structural/read-surface.test.ts` |
+
 ## Known Gaps
 
-`goto_definition` and rename's renameability check (`canRename`) are answered by the ONE project that owns the file — `find_references` and rename's location search now cross every project that sees the file (`projectsSeeing`, Program membership). Reads are not confined to `rootDir`; an external file is still answered, flagged via `queriedFileExternal`/`external` rather than refused. No file operations (move/create/delete). See `ai_docs/backlog.md` for tracked follow-ons.
+Owner-only by design: `goto_definition`, `goto_type_definition`, `symbol_info`, `enclosing_symbol`, `get_syntax_tree`, callees and type supertypes, and rename's renameability check (`canRename`); usage-style tools cross every project that sees the file. Reads are not confined to `rootDir`; an external file is still answered, flagged via `queriedFileExternal`/`external` rather than refused. `type_hierarchy` skips heritage expressions that do not resolve to a named class/interface (mixins). Regex literals are not recognised by the token resolver (their letters read as code). `symbol_info` at an imported use site reports `kind: alias` (the compiler's quick-info kind) while `type`/`declaredAt` are the imported symbol's. No file operations (move/create/delete). Roadmap for the rest of the catalog: `ai_docs/design/2026-09-23-s1-read-surface-design.md` §Roadmap; tracked follow-ons: `ai_docs/backlog.md`.

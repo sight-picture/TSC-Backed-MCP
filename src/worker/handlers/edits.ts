@@ -1,0 +1,62 @@
+import { buildRenamePreview } from '../../compiler/edits.js';
+import { projectsSeeing, type ProjectHost } from '../../compiler/project.js';
+import { normalizePath } from '../../core/paths.js';
+import {
+  assertOwnerHealthy,
+  diagnosticsByOwner,
+  healthy,
+  locate,
+  refreshProjects,
+  resolveIn,
+  type Handler,
+} from '../context.js';
+
+// Combines every project that can SEE `file` into one findRenameLocations result, while gating
+// renameability (getRenameInfo/canRename) by the OWNER only — renameability is a property of the
+// identifier, not of which project asked. Presented as a single language-service-shaped object so
+// buildRenamePreview's existing merge logic (compiler/edits.ts) needs no change.
+function mergedRenameLs(owner: ProjectHost, seeing: ProjectHost[]) {
+  const ownerLs = owner.getLanguageService();
+  return {
+    getRenameInfo: (file: string, position: number, options: unknown) => ownerLs.getRenameInfo(file, position, options),
+    findRenameLocations: (
+      file: string,
+      position: number,
+      findInStrings: boolean,
+      findInComments: boolean,
+      options: unknown,
+    ) => {
+      const merged: unknown[] = [];
+      for (const p of seeing) {
+        const locs = p.getLanguageService().findRenameLocations(file, position, findInStrings, findInComments, options);
+        if (locs) merged.push(...locs);
+      }
+      return merged;
+    },
+  };
+}
+
+export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
+  [
+    'renamePreview',
+    async (state, req) => {
+      const file = normalizePath(String(req.file));
+      const ts = state.ts as { sys: { readFile(f: string): string | undefined } };
+      const { projects: all } = refreshProjects(state);
+      const owner = resolveIn(all, file); // owner first: locate takes its text from it
+      assertOwnerHealthy(state, owner);
+      const loc = locate(owner, file, req);
+      const seeing = projectsSeeing(healthy(state, all), file);
+      return await buildRenamePreview(
+        mergedRenameLs(owner, seeing),
+        state.ts,
+        state.workspaceId,
+        file,
+        loc.position,
+        req.newName as string,
+        (p) => ts.sys.readFile(p) ?? '',
+        async (files) => (await diagnosticsByOwner(state, files)).diagnostics,
+      );
+    },
+  ],
+]);

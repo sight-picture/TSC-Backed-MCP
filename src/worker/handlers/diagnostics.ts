@@ -1,0 +1,239 @@
+import { capList } from '../../core/caps.js';
+import {
+  filterSeverity,
+  mergeDiagnostics,
+  summarize,
+  topFiles,
+  SEVERITIES,
+  type DiagnosticReport,
+  type Severity,
+} from '../../core/diagnostics-summary.js';
+import { normalizePath, pathKey } from '../../core/paths.js';
+import { InvalidArgumentError, InvalidTsconfigError, LineOutOfRangeError, NoDiagnosticError } from '../../core/request-errors.js';
+import { USAGE_DEFAULT_CAP } from '../../core/results.js';
+import { NoOwnerError, ownerMap } from '../../core/ownership.js';
+import type { ProjectHost } from '../../compiler/project.js';
+import { reportFile, severityOfCategory } from '../../compiler/diagnostic-report.js';
+import { rawDiagnostics } from '../../compiler/diagnostics.js';
+import { LineIndex } from '../../core/position.js';
+import {
+  assertOwnerHealthy,
+  failedOf,
+  healthy,
+  ownerOf,
+  refreshProjects,
+  sourceOf,
+  type Handler,
+  type WorkerRequest,
+  type WorkerState,
+} from '../context.js';
+
+// related-information entries diagnostic_details returns; the rest are counted in `relatedOmitted`
+const RELATED_CAP = 5;
+
+type Target = { p: ProjectHost; files: string[] };
+
+// Yields to the event loop after each file: a whole-project pass is long-running and must not
+// starve other requests queued to this workspace's worker (same rule as diagnosticsByOwner).
+// A listed file the program has no source for (unreadable/absent) cannot be checked: it is
+// returned in `skipped`, never counted as clean.
+async function reportsFor(
+  state: WorkerState,
+  targets: Target[],
+): Promise<{ reports: DiagnosticReport[]; checked: Set<string>; skipped: string[] }> {
+  const indexes = new Map<string, LineIndex>();
+  const lists: DiagnosticReport[][] = [];
+  const checked = new Set<string>();
+  const skipped = new Map<string, string>();
+  for (const { p, files } of targets) {
+    const ls = p.getLanguageService();
+    const program = p.getProgram();
+    for (const f of files) {
+      if (!program.getSourceFile(f)) {
+        skipped.set(pathKey(f), f);
+        continue;
+      }
+      checked.add(pathKey(f));
+      lists.push(reportFile(ls, state.ts, f, indexes));
+      await new Promise<void>((r) => setImmediate(r));
+    }
+  }
+  // a file another project did check is not skipped overall
+  return { reports: mergeDiagnostics(...lists), checked, skipped: [...skipped].filter(([k]) => !checked.has(k)).map(([, f]) => f) };
+}
+
+// project_diagnostics answers each file ONCE, under its OWNER's compiler options (design row 100;
+// D1: fanning a per-file question out over projects gives contradictory answers). The owner is the
+// one rule every tool uses (core/ownership.ts: a shared file belongs to the first project in graph
+// order that lists it), so a diagnostic reported here is found again by diagnostic_details.
+function ownerTable(all: ProjectHost[]): Map<string, ProjectHost> {
+  return ownerMap(all, (p) => p.node.fileNames);
+}
+
+function ownedFiles(owners: Map<string, ProjectHost>, p: ProjectHost): string[] {
+  return p.node.fileNames.filter((f) => owners.get(pathKey(f)) === p);
+}
+
+function severityOf(req: WorkerRequest): Severity | undefined {
+  if (req.severity === undefined) return undefined;
+  if (!SEVERITIES.includes(req.severity as Severity)) {
+    throw new InvalidArgumentError(`severity must be one of ${SEVERITIES.join(', ')}; got ${JSON.stringify(req.severity)}`);
+  }
+  return req.severity as Severity;
+}
+
+export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
+  [
+    'diagnosticDetails',
+    (state, req) => {
+      const ts = state.ts as { flattenDiagnosticMessageText(m: unknown, nl: string): string };
+      const file = normalizePath(String(req.file));
+      const code = Number(req.code);
+      const line = Number(req.line);
+      if (!Number.isInteger(code) || !Number.isInteger(line)) {
+        throw new InvalidArgumentError('`line` and `code` must be integers (copy them from a project_diagnostics hit)');
+      }
+      const owner = ownerOf(state, file);
+      const text = sourceOf(owner, file);
+      const index = new LineIndex(text);
+      if (line < 1 || line > index.lineCount) throw new LineOutOfRangeError(line, index.lineCount);
+      const ls = owner.getLanguageService();
+      type D = {
+        file?: { fileName: string; text: string };
+        start?: number;
+        length?: number;
+        code: number;
+        category: number;
+        messageText: unknown;
+        relatedInformation?: D[];
+      };
+      // only diagnostics that START on the line, in source order, so "the first" is deterministic
+      // (the file compared by pathKey, never the raw string: the agent's spelling may differ in case)
+      const fileKey = pathKey(file);
+      const here = (rawDiagnostics(ls, file) as D[])
+        .filter((d) => d.start !== undefined && d.file !== undefined && pathKey(d.file.fileName) === fileKey && index.positionAt(d.start).line === line)
+        .sort((a, b) => a.start! - b.start!);
+      let matches = here.filter((d) => d.code === code);
+      if (matches.length === 0) throw new NoDiagnosticError(file, line, code, [...new Set(here.map((d) => d.code))]);
+      // `text` narrows to the span with exactly that text (no such span is an error, never a guess);
+      // without it, several with that code on the line answer the leftmost and report `matches`
+      const total = matches.length;
+      if (typeof req.text === 'string') {
+        matches = matches.filter((d) => text.slice(d.start!, d.start! + (d.length ?? 0)) === req.text);
+        if (matches.length === 0) throw new NoDiagnosticError(file, line, code, [], req.text);
+      }
+      const chosen = matches[0]!;
+      const start = chosen.start!;
+      const fixes = (ls.getCodeFixesAtPosition(file, start, start + (chosen.length ?? 0), [code], {}, {}) ?? []) as {
+        fixName: string;
+        fixId?: unknown;
+        description: string;
+      }[];
+      const pos = index.positionAt(start);
+      const relatedAll = chosen.relatedInformation ?? [];
+      const related = relatedAll.slice(0, RELATED_CAP).map((r) => ({
+        ...(r.file ? { file: normalizePath(r.file.fileName) } : {}),
+        ...(r.file && typeof r.start === 'number' ? { line: new LineIndex(r.file.text).positionAt(r.start).line } : {}),
+        message: ts.flattenDiagnosticMessageText(r.messageText, '\n'),
+      }));
+      return {
+        diagnostic: {
+          line: pos.line,
+          character: pos.character,
+          code,
+          severity: severityOfCategory(state.ts, chosen.category),
+          message: ts.flattenDiagnosticMessageText(chosen.messageText, '\n'),
+        },
+        fixes: fixes.map((f) => ({
+          fixName: f.fixName,
+          ...(typeof f.fixId === 'string' ? { fixId: f.fixId } : {}),
+          description: f.description,
+        })),
+        ...(related.length > 0 ? { related } : {}),
+        ...(relatedAll.length > related.length ? { relatedOmitted: relatedAll.length - related.length } : {}),
+        ...(total > 1 ? { matches: total } : {}),
+        file,
+      };
+    },
+  ],
+  [
+    'projectDiagnostics',
+    async (state, req) => {
+      const severity = severityOf(req);
+      const { projects: all } = refreshProjects(state);
+      const unchecked: string[] = [];
+      const owners = ownerTable(all);
+      let targets: Target[];
+      if (Array.isArray(req.files) && req.files.length > 0) {
+        // each file is answered by its OWNER; a file no project owns, or whose owner's tsconfig is
+        // broken (that project is reported in `failed`), is listed as unchecked, never called clean
+        const byOwner = new Map<ProjectHost, string[]>();
+        const seen = new Set<string>();
+        for (const raw of req.files) {
+          const f = normalizePath(String(raw));
+          if (seen.has(pathKey(f))) continue;
+          seen.add(pathKey(f));
+          const owner = owners.get(pathKey(f));
+          try {
+            if (!owner) throw new NoOwnerError(f, all.map((x) => x.node.path));
+            assertOwnerHealthy(state, owner);
+            byOwner.set(owner, [...(byOwner.get(owner) ?? []), f]);
+          } catch (e) {
+            if (!(e instanceof NoOwnerError) && !(e instanceof InvalidTsconfigError)) throw e;
+            unchecked.push(f);
+          }
+        }
+        targets = [...byOwner].map(([p, files]) => ({ p, files }));
+      } else if (typeof req.project === 'string') {
+        const want = pathKey(normalizePath(req.project));
+        const p = all.find((x) => pathKey(x.node.path) === want);
+        if (!p) {
+          throw new InvalidArgumentError(
+            `unknown project ${req.project}; loaded projects: ${all.map((x) => x.node.path).join(', ')}`,
+          );
+        }
+        assertOwnerHealthy(state, p);
+        targets = [{ p, files: ownedFiles(owners, p) }];
+      } else {
+        targets = healthy(state, all).map((p) => ({ p, files: ownedFiles(owners, p) }));
+        // a broken project's files (by its last good config) are owned by it and so checked by no
+        // healthy sibling: list them, never let them vanish as if clean
+        for (const p of all) if (state.broken?.has(p.node.path)) unchecked.push(...ownedFiles(owners, p));
+      }
+      const run = await reportsFor(state, targets);
+      unchecked.push(...run.skipped);
+      const reports = filterSeverity(run.reports, severity);
+      const capped = capList(reports, (req.cap as number | undefined) ?? USAGE_DEFAULT_CAP);
+      const failed = failedOf(state);
+      return {
+        items: capped.items,
+        total: capped.total,
+        omitted: capped.omitted,
+        truncated: capped.truncated,
+        summary: summarize(reports),
+        ...(unchecked.length > 0 ? { unchecked } : {}),
+        ...(failed.length > 0 ? { failed } : {}),
+      };
+    },
+  ],
+  [
+    'workspaceDiagnostics',
+    async (state, req) => {
+      const severity = severityOf(req);
+      const { projects: all } = refreshProjects(state);
+      const targets = healthy(state, all).map((p) => ({ p, files: p.node.fileNames }));
+      const run = await reportsFor(state, targets);
+      const reports = filterSeverity(run.reports, severity);
+      const failed = failedOf(state);
+      return {
+        summary: summarize(reports),
+        topFiles: topFiles(reports),
+        filesChecked: run.checked.size,
+        filesWithDiagnostics: new Set(reports.map((r) => pathKey(r.file))).size,
+        projects: targets.length,
+        ...(run.skipped.length > 0 ? { unchecked: run.skipped.length } : {}),
+        ...(failed.length > 0 ? { failed } : {}),
+      };
+    },
+  ],
+]);

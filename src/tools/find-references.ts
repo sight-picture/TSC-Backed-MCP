@@ -1,18 +1,30 @@
 import { z } from 'zod';
+import { capField, positionFields, workspaceIdField } from './schema.js';
+import { usageResult, type RawUsage } from './shape.js';
 import type { ToolDescriptor } from './types.js';
 
 export const findReferencesTool = {
   name: 'find_references',
   readOnly: true,
   description:
-    'References to the symbol at a position, searched across every project that can see the file (its owner plus any sibling whose program imports it), reported as "projects". Results are capped; "total" is the true count, "cap" is the effective limit applied, and "omitted" is how many references were dropped (0 when nothing was). ' +
-    '"queriedFileExternal" is true when `file` lies outside the workspace root; each item carries "external" when its own file does, too (e.g. a sibling-include path) — such items are still answered, not refused.',
+    'References to the symbol at file:line (identifier `text`), across every project that can see the file. Grouped by file as {line, text, src}. w:true marks TypeScript write accesses: assignments, ++/+=, and also declarations, initializers, import/export specifiers. `only` filters to those or to type usages; `total` counts after filtering. `projects` lists those consulted.',
   workerKind: 'findReferences',
   inputSchema: {
-    workspaceId: z.string().optional().describe('Omit only when exactly one workspace is loaded.'),
-    file: z.string().describe('Absolute path of a source file owned by a loaded project.'),
-    position: z.number().int().min(0).describe('Character offset into the file (0-based, BOM excluded).'),
-    cap: z.number().int().min(1).optional().describe('Maximum items to return (default 500).'),
+    workspaceId: workspaceIdField,
+    ...positionFields,
+    only: z
+      .enum(['writes', 'type-positions'])
+      .optional()
+      .describe(
+        '"writes": only w:true hits, i.e. TypeScript write accesses, which include declarations, initializers and import/export specifiers, not just assignments. "type-positions": only type usages (annotation, extends/implements, type argument, new, as/satisfies). total/omitted/truncated are computed after the filter.',
+      ),
+    cap: capField,
   },
-  run: (rt, args: { workspaceId?: string; file: string; position: number; cap?: number }) => rt.read('findReferences', args),
+  run: async (
+    rt,
+    args: { workspaceId?: string; file: string; line: number; text: string; occurrence?: number; only?: 'writes' | 'type-positions'; cap?: number },
+  ) => {
+    const { result, rootDir, file } = await rt.query<RawUsage>('findReferences', args);
+    return usageResult(result, rootDir, file);
+  },
 } satisfies ToolDescriptor & { workerKind: string };

@@ -2,32 +2,15 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { listTools } from '../src/host/server.js';
 import { SPINE_TOOLS } from '../src/tools/catalog.js';
+import { EXPECTED_TOOLS, WRITERS } from './helpers/tool-names.js';
 
 afterEach(() => {
   delete process.env.TS_MCP_READONLY;
 });
 
-const WRITERS = ['apply_with_verify', 'rename_apply', 'revert_apply_by_sequence', 'revert_last_apply'];
-
 describe('tool registration', () => {
   it('registers exactly the spine surface', () => {
-    expect(listTools().map((t) => t.name).sort()).toEqual(
-      [
-        'apply_with_verify',
-        'document_symbols',
-        'find_references',
-        'goto_definition',
-        'rename_apply',
-        'rename_preview',
-        'revert_apply_by_sequence',
-        'revert_last_apply',
-        'server_info',
-        'workspace_close',
-        'workspace_list',
-        'workspace_load',
-        'workspace_status',
-      ].sort(),
-    );
+    expect(listTools().map((t) => t.name).sort()).toEqual(EXPECTED_TOOLS);
   });
 
   it('tool names are unique', () => {

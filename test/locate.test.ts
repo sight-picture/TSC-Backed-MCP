@@ -1,0 +1,82 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { resolve } from 'node:path';
+import { Supervisor, WorkerRemoteError } from '../src/host/supervisor.js';
+import { at, offsetOf } from './helpers/at.js';
+
+const flat = resolve('test/fixtures/flat/tsconfig.json');
+const idx = resolve('test/fixtures/flat/src/index.ts');
+
+let sup: Supervisor;
+afterEach(() => sup?.killAll());
+
+type Hit = { file: string; start: number; length: number; line: number; character: number; text: string; src: string; occ?: number };
+type Refs = { items: Hit[]; total: number; at: { line: number; character: number }; occurrences?: number };
+
+describe('worker position by line+text', () => {
+  it('find_references by line+text answers exactly what the offset form answers, and echoes where it landed', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    const byText = (await sup.request('ws_1', { kind: 'findReferences', ...at(idx, 'greet') })) as Refs;
+    const byOffset = (await sup.request('ws_1', { kind: 'findReferences', file: idx, position: offsetOf(idx, 'greet') })) as Refs;
+    expect(byText.items.map((i) => i.start)).toEqual(byOffset.items.map((i) => i.start));
+    expect(byText.at).toEqual({ line: 1, character: 17 });
+    expect(byOffset.at).toEqual({ line: 1, character: 17 });
+  });
+
+  it('every reference is re-addressable: line, character, text and the trimmed source line', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    const r = (await sup.request('ws_1', { kind: 'findReferences', ...at(idx, 'greet') })) as Refs;
+    const call = r.items.find((i) => i.line === 4)!;
+    expect(call).toMatchObject({ text: 'greet', src: "export const greeting = greet('world');", length: 5 });
+    expect(call.character).toBe("export const greeting = greet('world');".indexOf("greet('world')") + 1);
+    expect(call.occ).toBeUndefined(); // `greeting` is a different token, so this is the first `greet` on its line
+  });
+
+  it('a name that is not on the line is SymbolNotOnLine, listing the tokens that are', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    const err = (await sup
+      .request('ws_1', { kind: 'findReferences', file: idx, line: 4, text: 'nope' })
+      .catch((e: unknown) => e)) as WorkerRemoteError;
+    expect(err.code).toBe('SymbolNotOnLine');
+    expect(err.message).toMatch(/tokens on that line: export, const, greeting, greet/);
+  });
+
+  it('a line beyond the file is LineOutOfRange', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    const err = (await sup
+      .request('ws_1', { kind: 'findReferences', file: idx, line: 99, text: 'greet' })
+      .catch((e: unknown) => e)) as WorkerRemoteError;
+    expect(err.code).toBe('LineOutOfRange');
+  });
+
+  it('`line` without `text` is an InvalidArgument', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    const err = (await sup.request('ws_1', { kind: 'findReferences', file: idx, line: 1 }).catch((e: unknown) => e)) as WorkerRemoteError;
+    expect(err.code).toBe('InvalidArgument');
+  });
+
+  it('goto_definition and rename_preview take line+text too', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    const def = (await sup.request('ws_1', { kind: 'gotoDefinition', ...at(idx, "greet('world')") })) as { items: Hit[] };
+    expect(def.items.map((i) => i.line)).toEqual([1]);
+    const preview = (await sup.request('ws_1', { kind: 'renamePreview', ...at(idx, 'greet'), newName: 'salute' })) as {
+      affectedFiles: string[];
+    };
+    expect(preview.affectedFiles).toHaveLength(1);
+  });
+
+  it('document_symbols items are re-addressable by line and text', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    const r = (await sup.request('ws_1', { kind: 'documentSymbols', file: idx })) as {
+      symbols: { name: string; line: number; text: string }[];
+    };
+    expect(r.symbols.find((s) => s.name === 'greet')).toMatchObject({ line: 1, text: 'greet' });
+    expect(r.symbols.find((s) => s.name === 'greeting')).toMatchObject({ line: 4, text: 'greeting' });
+  });
+});

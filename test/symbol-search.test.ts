@@ -1,0 +1,140 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+import { Supervisor, WorkerRemoteError } from '../src/host/supervisor.js';
+
+const oop = resolve('test/fixtures/oop/tsconfig.json');
+
+let sup: Supervisor;
+const scratch: string[] = [];
+afterEach(() => {
+  sup?.killAll();
+  for (const d of scratch.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+type Item = { name: string; kind: string; container?: string; file: string; line: number };
+type Found = { items: Item[]; total: number; omitted: number; truncated: boolean; fetchLimited?: true; failed?: unknown[] };
+async function search(tsconfig: string, extra: Record<string, unknown>): Promise<Found> {
+  sup = new Supervisor();
+  await sup.spawn('ws_1', tsconfig);
+  return (await sup.request('ws_1', { kind: 'symbolSearch', ...extra })) as Found;
+}
+
+const OPTS = '{ "strict": true, "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "noEmit": true }';
+function singleProject(files: Record<string, string>): string {
+  const root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-search-'));
+  scratch.push(root);
+  mkdirSync(join(root, 'src'), { recursive: true });
+  writeFileSync(join(root, 'tsconfig.json'), `{ "compilerOptions": ${OPTS}, "include": ["src"] }`);
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(root, 'src', name), text);
+  return join(root, 'tsconfig.json');
+}
+
+describe('symbolSearch', () => {
+  it('finds workspace symbols by name with kind and container, and never returns library declarations', async () => {
+    const r = await search(oop, { query: 'greet' });
+    expect(r.items.map((i) => `${i.container}.${i.name}:${i.kind}`).sort()).toEqual(['Base.greet:method', 'Derived.greet:method']);
+    expect(r.items.every((i) => !i.file.includes('node_modules'))).toBe(true);
+  });
+
+  it('a prefix does not drag in lib.dom symbols', async () => {
+    const r = await search(oop, { query: 'Bas' });
+    expect(r.items.map((i) => i.name)).toEqual(['Base']);
+  });
+
+  it('kinds keeps only the listed compiler kinds; the same query without it returns the others too', async () => {
+    const ts = singleProject({
+      'kinds.ts': 'export class Widget {}\nexport interface WidgetOpts {}\nexport function makeWidget(): void {}\nexport const widgetCount = 1;\nexport type WidgetId = number;\n',
+    });
+    const every = await search(ts, { query: 'Widget' });
+    expect(every.items.map((i) => `${i.name}:${i.kind}`).sort()).toEqual([
+      'Widget:class',
+      'WidgetId:type',
+      'WidgetOpts:interface',
+      'makeWidget:function',
+      'widgetCount:const',
+    ]);
+    const only = await search(ts, { query: 'Widget', kinds: ['class', 'function'] });
+    expect(only.items.map((i) => `${i.name}:${i.kind}`).sort()).toEqual(['Widget:class', 'makeWidget:function']);
+    expect(only.total).toBe(2);
+    const guessed = await search(ts, { query: 'Widget', kinds: ['variable'] }); // not a compiler kind: matches nothing
+    expect(guessed.items).toEqual([]);
+  });
+
+  it('an empty kinds list means no filter, not "match nothing"', async () => {
+    const r = await search(oop, { query: 'greet', kinds: [] });
+    expect(r.items).toHaveLength(2);
+  });
+
+  it('reports the true total and truncates to cap', async () => {
+    const r = await search(oop, { query: 'a', cap: 2 });
+    expect(r.items).toHaveLength(2);
+    expect(r.truncated).toBe(true);
+    expect(r.total).toBeGreaterThan(2);
+    expect(r.omitted).toBe(r.total - 2);
+  });
+
+  it('an empty query is an InvalidArgument, not a dump of the workspace', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', oop);
+    const err = (await sup.request('ws_1', { kind: 'symbolSearch', query: '  ' }).catch((e: unknown) => e)) as WorkerRemoteError;
+    expect(err.code).toBe('InvalidArgument');
+  });
+
+  it('an anonymous default export does not break the search', async () => {
+    const ts = singleProject({ 'anon.ts': 'export default class {\n  run(): void {}\n}\nexport const keep = 1;\n' });
+    const r = await search(ts, { query: 'keep' });
+    expect(r.items.map((i) => i.name)).toEqual(['keep']);
+    // The compiler indexes no name for an anonymous default export: it is simply not findable by name.
+    const anon = await search(ts, { query: 'default' });
+    expect(anon.items).toEqual([]);
+    expect(anon.total).toBe(0);
+  });
+
+  it('two distinct symbols sharing a name in one file are both kept', async () => {
+    const ts = singleProject({ 'dup.ts': 'export class Box {\n  size = 1;\n}\nexport interface Other {\n  size: number;\n}\n' });
+    const r = await search(ts, { query: 'size' });
+    expect(r.items.map((i) => `${i.container}.${i.name}:${i.kind}`).sort()).toEqual(['Box.size:property', 'Other.size:property']);
+    expect(r.total).toBe(2);
+  });
+
+  it('a project that fills the compiler fetch limit says so instead of silently truncating', async () => {
+    const body = Array.from({ length: 1100 }, (_, i) => `export const item${i} = ${i};`).join('\n');
+    const ts = singleProject({ 'many.ts': body });
+    const r = await search(ts, { query: 'item', cap: 5 });
+    expect(r.fetchLimited).toBe(true);
+    expect(r.truncated).toBe(true);
+    expect(r.items).toHaveLength(5);
+  });
+
+  it('ranks across projects: an exact match in a later project beats a substring match in an earlier one under cap', async () => {
+    const root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-search-'));
+    scratch.push(root);
+    for (const d of ['a', 'b']) mkdirSync(join(root, 'src', d), { recursive: true });
+    writeFileSync(join(root, 'tsconfig.json'), '{ "files": [], "references": [{ "path": "./tsconfig.a.json" }, { "path": "./tsconfig.b.json" }] }');
+    for (const d of ['a', 'b']) writeFileSync(join(root, `tsconfig.${d}.json`), `{ "compilerOptions": ${OPTS}, "include": ["src/${d}"] }`);
+    writeFileSync(join(root, 'src/a/first.ts'), 'export const reShared = 1;\n');
+    writeFileSync(join(root, 'src/b/second.ts'), 'export const shared = 2;\n');
+    const all = await search(join(root, 'tsconfig.json'), { query: 'shared' });
+    expect(all.items.map((i) => i.name)).toEqual(['shared', 'reShared']);
+    expect(all.items[0]).not.toHaveProperty('matchKind');
+    const one = await search(join(root, 'tsconfig.json'), { query: 'shared', cap: 1 });
+    expect(one.items.map((i) => i.name)).toEqual(['shared']);
+    expect(one.total).toBe(2);
+    expect(one.truncated).toBe(true);
+  });
+
+  it('a symbol seen by two projects (one imports the file of the other) is reported once', async () => {
+    const root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-search-'));
+    scratch.push(root);
+    for (const d of ['a', 'b', 'c']) mkdirSync(join(root, 'src', d), { recursive: true });
+    writeFileSync(join(root, 'tsconfig.json'), '{ "files": [], "references": [{ "path": "./tsconfig.a.json" }, { "path": "./tsconfig.b.json" }, { "path": "./tsconfig.c.json" }] }');
+    for (const d of ['a', 'b', 'c']) writeFileSync(join(root, `tsconfig.${d}.json`), `{ "compilerOptions": ${OPTS}, "include": ["src/${d}"] }`);
+    writeFileSync(join(root, 'src/a/lib.ts'), 'export function shared(): string {\n  return "a";\n}\n');
+    writeFileSync(join(root, 'src/b/consumer.ts'), "import { shared } from '../a/lib';\nexport const label = shared();\n");
+    writeFileSync(join(root, 'src/c/other.ts'), 'export function shared(): string {\n  return "c";\n}\n');
+    const r = await search(join(root, 'tsconfig.json'), { query: 'shared' });
+    expect(r.items.map((i) => basename(i.file)).sort()).toEqual(['lib.ts', 'other.ts']); // lib.ts once, though A and B both see it
+    expect(r.total).toBe(2);
+  });
+});

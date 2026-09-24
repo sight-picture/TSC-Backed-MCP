@@ -138,7 +138,7 @@ Ownership deliberately does **not** count files pulled in transitively as import
 | Case | Behavior |
 |---|---|
 | Exactly one owner | Route to it; materialize on demand |
-| Two or more owners | **Error** naming every candidate; caller must pass an explicit `project` |
+| Two or more owners | The **first in workspace graph order** owns it (`core/ownership.ts` `ownerMap`, one rule for every tool). *Amended 2026-09-23 (S1 fix wave):* the original "error; pass an explicit `project`" was a dead end, since no tool takes `project`; a documented deterministic order is not a guess. |
 | No owner | **Error** naming the workspace's registered projects |
 
 Silent guessing is the designed-out failure mode: a wrong-project answer is indistinguishable from a right one at the call site, and with mutations in scope it emits edits type-checked against the wrong `lib`.
@@ -160,6 +160,8 @@ Memory bounds: one worker per workspace (decision 6), lazy materialization, LRU 
 ## Tool catalog (72 = 41 read/lifecycle + 31 mutating)
 
 Naming follows Roslyn-Backed-MCP wherever a genuine equivalent exists.
+
+> **Amendment (S1, 2026-09-23)** — `ai_docs/design/2026-09-23-s1-read-surface-design.md` governs the read surface. Changes to this catalog: (1) removed as separate tools, capability preserved: `get_source_text` (agent Read), `compile_check` (`project_diagnostics` `files`), `workspace_health` (`workspace_status`), `type_info` + `signature_help` (`symbol_info`), `find_overrides` (`find_implementations`), `find_property_writes` + `find_type_usages` (`find_references` `only`); the catalog is 64 tools, not 72. (2) `semantic_grep` is deferred to slice S2. (3) Position tools take `file` + `line` + `text` (+ `occurrence`), not an offset. (4) Results are grouped by workspace-relative file as `{line, text, src}` with a default cap of 100. Everything below that this note does not contradict stands.
 
 ### Read + lifecycle surface (41)
 

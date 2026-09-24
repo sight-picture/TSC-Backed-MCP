@@ -215,3 +215,13 @@ export function discoverTools(file: string, code: string): ToolDecl[] {
   }
   return out;
 }
+
+// --- rule: a worker handler never throws a bare Error ---------------------------------------------
+
+/**
+ * `throw new Error(...)` in comment-stripped code. A bare Error crosses the worker IPC with code
+ * 'Unknown'; handlers must throw a named class from core/request-errors.ts instead.
+ */
+export function throwsBareError(code: string): boolean {
+  return /\bthrow\s+new\s+Error\s*\(/.test(code);
+}

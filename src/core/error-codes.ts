@@ -9,10 +9,18 @@ export type WorkerErrorCode =
   | 'NotRenameable'
   | 'InvalidIdentifier'
   | 'NoOwner'
-  | 'AmbiguousOwner'
   | 'OverlappingChange'
   | 'TsResolution'
   | 'TsconfigCycle'
+  | 'InvalidArgument'
+  | 'UnknownRequest'
+  | 'SourceUnreadable'
+  | 'InvalidTsconfig'
+  | 'SymbolNotOnLine'
+  | 'LineOutOfRange'
+  | 'NoSymbol'
+  | 'NotCallable'
+  | 'NoDiagnostic'
   | 'TsInternal'
   | 'Unknown';
 
@@ -21,10 +29,18 @@ const CODE_BY_ERROR_NAME: Readonly<Record<string, WorkerErrorCode>> = {
   NotRenameableError: 'NotRenameable', // compiler/edits.ts
   InvalidIdentifierError: 'InvalidIdentifier', // compiler/edits.ts
   NoOwnerError: 'NoOwner', // core/ownership.ts
-  AmbiguousOwnerError: 'AmbiguousOwner', // core/ownership.ts
   OverlappingChangeError: 'OverlappingChange', // core/splice.ts
   TsResolutionError: 'TsResolution', // compiler/resolve-typescript.ts
   TsconfigCycleError: 'TsconfigCycle', // core/tsconfig-graph.ts
+  InvalidArgumentError: 'InvalidArgument', // core/request-errors.ts
+  UnknownRequestKindError: 'UnknownRequest', // core/request-errors.ts
+  SourceUnreadableError: 'SourceUnreadable', // core/request-errors.ts
+  InvalidTsconfigError: 'InvalidTsconfig', // core/request-errors.ts
+  SymbolNotOnLineError: 'SymbolNotOnLine', // core/request-errors.ts
+  LineOutOfRangeError: 'LineOutOfRange', // core/request-errors.ts
+  NoSymbolError: 'NoSymbol', // core/request-errors.ts
+  NotCallableError: 'NotCallable', // core/request-errors.ts
+  NoDiagnosticError: 'NoDiagnostic', // core/request-errors.ts
 };
 
 // TypeScript exports no class for its own internal assertions — `Debug.fail` throws a plain

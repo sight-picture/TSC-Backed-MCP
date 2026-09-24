@@ -1,8 +1,9 @@
 import { existsSync, statSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
-import { PathEscapeError, assertWithinRoot } from '../core/paths.js';
+import { isAbsolute, resolve } from 'node:path';
+import { PathEscapeError, assertWithinRoot, normalizePath } from '../core/paths.js';
 import { WorkspaceRegistry, type WorkspaceEntry } from '../core/workspace-registry.js';
 import type { EditPreview } from '../core/types.js';
+import type { FailedProject } from '../core/results.js';
 import {
   commitEdit,
   commitEditWithVerify,
@@ -53,7 +54,7 @@ export class Runtime {
     this.supervisor = supervisor;
   }
 
-  async load(path: string): Promise<WorkspaceSummary & { version: string; projects: ProjectInfo[] }> {
+  async load(path: string): Promise<WorkspaceSummary & { version: string; projects: ProjectInfo[]; failed?: FailedProject[] }> {
     if (typeof path !== 'string' || !isAbsolute(path)) {
       throw new WorkspaceLoadError(`workspace_load needs an ABSOLUTE path to a tsconfig.json; got ${JSON.stringify(path)}`);
     }
@@ -88,9 +89,11 @@ export class Runtime {
       this.#stores.set(id, new EditStore(id, restored?.records, restored?.seq));
     }
     if (!this.#ios.has(id)) this.#ios.set(id, this.ioFactory(entry.rootDir));
-    let projects: ProjectInfo[];
+    // `failed`: a sibling project whose tsconfig cannot be read is skipped, not fatal; the caller
+    // learns about it here rather than from the first fan-out.
+    let listed: { projects: ProjectInfo[]; failed?: FailedProject[] };
     try {
-      projects = (await this.supervisor.request<{ projects: ProjectInfo[] }>(id, { kind: 'projects' })).projects;
+      listed = await this.supervisor.request<{ projects: ProjectInfo[]; failed?: FailedProject[] }>(id, { kind: 'projects' });
     } catch (e) {
       // Unlike the spawn/reload failure above (no worker to kill), the worker DID spawn here: a
       // brand-new workspace whose first project listing throws (e.g. a broken tsconfig reference)
@@ -104,20 +107,37 @@ export class Runtime {
       }
       throw e;
     }
-    return { ...this.#summary(entry), version, projects };
+    return { ...this.#summary(entry), version, projects: listed.projects, ...(listed.failed ? { failed: listed.failed } : {}) };
   }
 
   list(): WorkspaceSummary[] {
     return this.registry.list().map((e) => this.#summary(e));
   }
 
-  async status(workspaceId?: string): Promise<WorkspaceSummary & { version?: string; resolvedFrom?: string; projects?: ProjectInfo[] }> {
+  async status(
+    workspaceId?: string,
+  ): Promise<
+    WorkspaceSummary & {
+      pendingRequests?: number;
+      version?: string;
+      resolvedFrom?: string;
+      projects?: ProjectInfo[];
+      failed?: FailedProject[];
+    }
+  > {
     const entry = this.registry.resolve(workspaceId, { mutating: false });
     const base = this.#summary(entry);
     if (!base.running) return base;
     const info = await this.supervisor.request<{ version: string; resolvedFrom: string }>(entry.id, { kind: 'info' });
-    const projects = (await this.supervisor.request<{ projects: ProjectInfo[] }>(entry.id, { kind: 'projects' })).projects;
-    return { ...base, version: info.version, resolvedFrom: info.resolvedFrom, projects };
+    const listed = await this.supervisor.request<{ projects: ProjectInfo[]; failed?: FailedProject[] }>(entry.id, { kind: 'projects' });
+    return {
+      ...base,
+      pendingRequests: this.supervisor.pendingCount(entry.id),
+      version: info.version,
+      resolvedFrom: info.resolvedFrom,
+      projects: listed.projects,
+      ...(listed.failed ? { failed: listed.failed } : {}),
+    };
   }
 
   close(workspaceId: string): { closed: string } {
@@ -134,17 +154,45 @@ export class Runtime {
     const { workspaceId, ...rest } = args;
     const entry = this.registry.resolve(workspaceId, { mutating: false });
     this.#requireRunning(entry);
-    const result = await this.supervisor.request<Record<string, unknown>>(entry.id, { kind, ...rest });
+    // `kind` LAST: no argument (e.g. one named `kind`) can replace the request kind
+    const result = await this.supervisor.request<Record<string, unknown>>(entry.id, { ...rest, kind });
     return this.#flagExternal(result, rest.file, entry.rootDir) as T;
+  }
+
+  /**
+   * A read-only compiler question by AGENT-facing arguments: `file` may be workspace-relative
+   * (resolved against the workspace root). Returns the worker's raw answer plus what the tool layer
+   * needs to shape it. `read` (raw pass-through) stays for internal callers and tests.
+   */
+  async query<T>(
+    kind: string,
+    args: { workspaceId?: string; file?: string } & Record<string, unknown>,
+  ): Promise<{ result: T; rootDir: string; file?: string }> {
+    const { workspaceId, ...rest } = args;
+    const entry = this.registry.resolve(workspaceId, { mutating: false });
+    this.#requireRunning(entry);
+    const abs = (p: string): string => normalizePath(isAbsolute(p) ? p : resolve(entry.rootDir, p));
+    const file = typeof rest.file === 'string' ? abs(rest.file) : undefined;
+    const files = Array.isArray(rest.files) ? (rest.files as unknown[]).map((f) => abs(String(f))) : undefined;
+    const project = typeof rest.project === 'string' ? abs(rest.project) : undefined;
+    const result = await this.supervisor.request<T>(entry.id, {
+      ...rest,
+      ...(file !== undefined ? { file } : {}),
+      ...(files !== undefined ? { files } : {}),
+      ...(project !== undefined ? { project } : {}),
+      kind, // LAST: no argument (e.g. one named `kind`) can replace the request kind
+    });
+    return { result, rootDir: entry.rootDir, ...(file !== undefined ? { file } : {}) };
   }
 
   // Reads, unlike writes, are ANSWERED for files outside the workspace root (a legitimate
   // monorepo-leaf sibling-include shape, e.g. a leaf tsconfig `include: ["src", "../shared"]`) but
   // flagged, so a caller can tell the difference: `queriedFileExternal` for the file the caller
-  // asked about (document_symbols/find_references/goto_definition all take `file`), and
-  // per-item `external` for any `items[].file` the worker returned (find_references/goto_definition
-  // hits, which may resolve into a sibling project outside root). Same containment rule as writes
-  // (assertWithinRoot/PathEscapeError); only the miss action differs (flag here, refuse for writes).
+  // asked about, and per-item `external` for any `items[].file` the worker returned (hits that may
+  // resolve into a sibling project outside root). Only the raw `read` path (tests) uses this now:
+  // every agent-facing read tool goes through `query` and flags externals in tools/shape.ts.
+  // Same containment rule as writes (assertWithinRoot/PathEscapeError); only the miss action
+  // differs (flag here, refuse for writes).
   #flagExternal(result: Record<string, unknown>, queriedFile: unknown, rootDir: string): Record<string, unknown> {
     const isExternal = (f: string): boolean => {
       try {
@@ -165,11 +213,21 @@ export class Runtime {
     return out;
   }
 
-  async renamePreview(args: { workspaceId?: string; file: string; position: number; newName: string }): Promise<EditPreview> {
+  async renamePreview(args: {
+    workspaceId?: string;
+    file: string;
+    newName: string;
+    position?: number;
+    line?: number;
+    text?: string;
+    occurrence?: number;
+  }): Promise<EditPreview> {
     const { workspaceId, ...rest } = args;
     const entry = this.registry.resolve(workspaceId, { mutating: false });
     this.#requireRunning(entry);
-    const preview = await this.supervisor.request<EditPreview>(entry.id, { kind: 'renamePreview', ...rest });
+    // `file` may be workspace-relative (agent input); the worker only ever sees absolute paths.
+    const file = normalizePath(isAbsolute(rest.file) ? rest.file : resolve(entry.rootDir, rest.file));
+    const preview = await this.supervisor.request<EditPreview>(entry.id, { ...rest, file, kind: 'renamePreview' });
     // An editId that apply can never honour is worse than an error now: check BEFORE staging anything.
     const outside = preview.affectedFiles.filter((f) => {
       try {

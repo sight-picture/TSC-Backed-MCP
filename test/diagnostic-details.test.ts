@@ -1,0 +1,146 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { Supervisor, WorkerRemoteError } from '../src/host/supervisor.js';
+import { Runtime } from '../src/host/runtime.js';
+import { createApplyIo } from '../src/tools/apply-io.js';
+import { diagnosticDetailsTool } from '../src/tools/diagnostic-details.js';
+
+let sup: Supervisor;
+let rt: Runtime | undefined;
+const scratch: string[] = [];
+afterEach(() => {
+  sup?.killAll();
+  rt?.dispose();
+  for (const d of scratch.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
+// A scratch copy of the oop fixture plus a file with a spelling mistake (which HAS a code fix),
+// a line with two same-code diagnostics, and a missing property (which carries related information).
+function workspace(): string {
+  const dir = mkdtempSync(join(resolve('test/fixtures'), '.tmp-details-'));
+  scratch.push(dir);
+  cpSync(resolve('test/fixtures/oop'), dir, { recursive: true, filter: (s) => !s.includes('node_modules') });
+  writeFileSync(join(dir, 'src/typo.ts'), 'export const greeting = 1;\nexport const y = greetin;\nexport const w = [nope1, nope2];\n');
+  writeFileSync(join(dir, 'src/missing.ts'), 'type P = { x: number };\nexport const p: P = {};\n');
+  return dir;
+}
+
+type Details = {
+  diagnostic: { line: number; character: number; code: number; severity: string; message: string };
+  fixes: { fixName: string; fixId?: string; description: string }[];
+  related?: { file?: string; line?: number; message: string }[];
+  relatedOmitted?: number;
+  matches?: number;
+};
+
+async function fail(p: Promise<unknown>): Promise<WorkerRemoteError> {
+  return (await p.catch((e: unknown) => e)) as WorkerRemoteError;
+}
+
+// Paths are compared by pathKey, never by raw string (core/paths.ts): on a case-insensitive file
+// system a case-variant spelling of the file must find the diagnostic project_diagnostics reported.
+describe.skipIf(process.platform !== 'win32')('diagnosticDetails with a case-variant path (win32)', () => {
+  it('finds the diagnostic, not a NoDiagnostic denial', async () => {
+    const dir = workspace();
+    sup = new Supervisor();
+    await sup.spawn('ws_1', join(dir, 'tsconfig.json'));
+    const variant = join(dir, 'src/typo.ts').toUpperCase().replace(/\.TS$/, '.ts');
+    const r = (await sup.request('ws_1', { kind: 'diagnosticDetails', file: variant, line: 2, code: 2552 })) as Details;
+    expect(r.diagnostic).toMatchObject({ line: 2, code: 2552 });
+  });
+});
+
+describe('diagnosticDetails', () => {
+  it('lists the available code fixes for a diagnostic found by file, line and code', async () => {
+    const dir = workspace();
+    sup = new Supervisor();
+    await sup.spawn('ws_1', join(dir, 'tsconfig.json'));
+    const r = (await sup.request('ws_1', { kind: 'diagnosticDetails', file: join(dir, 'src/typo.ts'), line: 2, code: 2552 })) as Details;
+    expect(r.diagnostic).toMatchObject({ line: 2, code: 2552, severity: 'error' });
+    expect(r.diagnostic.message).toMatch(/greetin/);
+    expect(r.fixes.map((f) => f.fixName)).toEqual(['spelling']);
+    expect(r.fixes[0]!.description).toBe("Change spelling to 'greeting'");
+    expect(r.matches).toBeUndefined();
+  });
+
+  it('a diagnostic with no available fix answers an empty list, not an error', async () => {
+    const dir = workspace();
+    sup = new Supervisor();
+    await sup.spawn('ws_1', join(dir, 'tsconfig.json'));
+    const r = (await sup.request('ws_1', { kind: 'diagnosticDetails', file: join(dir, 'src/bad.ts'), line: 1, code: 2322 })) as Details;
+    expect(r.diagnostic.code).toBe(2322);
+    expect(r.fixes).toEqual([]);
+  });
+
+  it('no such diagnostic on that line is NoDiagnostic, listing the codes that ARE on the line', async () => {
+    const dir = workspace();
+    sup = new Supervisor();
+    await sup.spawn('ws_1', join(dir, 'tsconfig.json'));
+    const err = await fail(sup.request('ws_1', { kind: 'diagnosticDetails', file: join(dir, 'src/bad.ts'), line: 1, code: 9999 }));
+    expect(err.code).toBe('NoDiagnostic');
+    expect(err.message).toMatch(/2322/);
+  });
+
+  it('a line outside the file is LineOutOfRange, not NoDiagnostic', async () => {
+    const dir = workspace();
+    sup = new Supervisor();
+    await sup.spawn('ws_1', join(dir, 'tsconfig.json'));
+    const err = await fail(sup.request('ws_1', { kind: 'diagnosticDetails', file: join(dir, 'src/typo.ts'), line: 99, code: 2552 }));
+    expect(err.code).toBe('LineOutOfRange');
+  });
+
+  it('non-integer line or code is InvalidArgument', async () => {
+    const dir = workspace();
+    sup = new Supervisor();
+    await sup.spawn('ws_1', join(dir, 'tsconfig.json'));
+    const err = await fail(sup.request('ws_1', { kind: 'diagnosticDetails', file: join(dir, 'src/typo.ts'), line: 2, code: 'x' }));
+    expect(err.code).toBe('InvalidArgument');
+  });
+
+  it('several same-code diagnostics on a line: leftmost by default with a count, `text` picks one, an unmatched `text` is an error', async () => {
+    const dir = workspace();
+    sup = new Supervisor();
+    await sup.spawn('ws_1', join(dir, 'tsconfig.json'));
+    const file = join(dir, 'src/typo.ts');
+    const first = (await sup.request('ws_1', { kind: 'diagnosticDetails', file, line: 3, code: 2304 })) as Details;
+    expect(first.matches).toBe(2);
+    expect(first.diagnostic.message).toMatch(/nope1/);
+    const second = (await sup.request('ws_1', { kind: 'diagnosticDetails', file, line: 3, code: 2304, text: 'nope2' })) as Details;
+    expect(second.matches).toBe(2);
+    expect(second.diagnostic.message).toMatch(/nope2/);
+    const err = await fail(sup.request('ws_1', { kind: 'diagnosticDetails', file, line: 3, code: 2304, text: 'nope3' }));
+    expect(err.code).toBe('NoDiagnostic');
+    expect(err.message).toMatch(/nope3/);
+  });
+
+  it('reports related information with its file and line', async () => {
+    const dir = workspace();
+    sup = new Supervisor();
+    await sup.spawn('ws_1', join(dir, 'tsconfig.json'));
+    const r = (await sup.request('ws_1', { kind: 'diagnosticDetails', file: join(dir, 'src/missing.ts'), line: 2, code: 2741 })) as Details;
+    expect(r.related?.length).toBeGreaterThan(0);
+    expect(r.related![0]).toMatchObject({ line: 1 });
+    expect(r.related![0]!.file).toMatch(/missing\.ts$/);
+    expect(r.relatedOmitted).toBeUndefined();
+  });
+});
+
+describe('diagnostic_details (agent-facing)', () => {
+  it('takes fields straight from a project_diagnostics hit and answers with a workspace-relative path', async () => {
+    const dir = workspace();
+    rt = new Runtime(createApplyIo);
+    await rt.load(join(dir, 'tsconfig.json'));
+    const r = (await diagnosticDetailsTool.run(rt, { file: 'src/typo.ts', line: 2, code: 2552 })) as Details & { file: string };
+    expect(r.file).toBe('src/typo.ts');
+    expect(r.fixes[0]).toMatchObject({ fixName: 'spelling' });
+  });
+
+  it('relativizes related-information files', async () => {
+    const dir = workspace();
+    rt = new Runtime(createApplyIo);
+    await rt.load(join(dir, 'tsconfig.json'));
+    const r = (await diagnosticDetailsTool.run(rt, { file: 'src/missing.ts', line: 2, code: 2741 })) as Details;
+    expect(r.related![0]!.file).toBe('src/missing.ts');
+  });
+});

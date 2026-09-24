@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AmbiguousOwnerError, NoOwnerError, resolveOwner } from '../src/core/ownership.js';
+import { NoOwnerError, ownerMap, resolveOwner } from '../src/core/ownership.js';
+import { pathKey } from '../src/core/paths.js';
 import type { ConfigNode } from '../src/core/tsconfig-graph.js';
 
 const app: ConfigNode = { path: '/r/app.json', references: [], fileNames: ['/r/src/a.ts', '/r/src/shared.ts'] };
@@ -11,15 +12,20 @@ describe('resolveOwner', () => {
     expect(resolveOwner('/r/vite.config.ts', [app, node]).path).toBe('/r/node.json');
   });
 
-  it('errors naming every candidate when two projects own the file', () => {
+  // ONE rule for every tool: a file listed by several projects is owned by the first in the given
+  // (workspace graph) order. No tool has a `project` argument to break a tie, so an error would be a dead end.
+  it('a file listed by several projects is owned by the FIRST in the given (graph) order', () => {
     const also: ConfigNode = { path: '/r/node.json', references: [], fileNames: ['/r/src/shared.ts'] };
-    try {
-      resolveOwner('/r/src/shared.ts', [app, also]);
-      throw new Error('should have thrown');
-    } catch (e) {
-      expect(e).toBeInstanceOf(AmbiguousOwnerError);
-      expect((e as AmbiguousOwnerError).candidates.sort()).toEqual(['/r/app.json', '/r/node.json']);
-    }
+    expect(resolveOwner('/r/src/shared.ts', [app, also]).path).toBe('/r/app.json');
+    expect(resolveOwner('/r/src/shared.ts', [also, app]).path).toBe('/r/node.json');
+  });
+
+  it('ownerMap applies the same rule to every file at once', () => {
+    const also: ConfigNode = { path: '/r/node.json', references: [], fileNames: ['/r/src/shared.ts', '/r/vite.config.ts'] };
+    const owners = ownerMap([also, app], (p) => p.fileNames);
+    expect(owners.get(pathKey('/r/src/shared.ts'))?.path).toBe('/r/node.json');
+    expect(owners.get(pathKey('/r/src/a.ts'))?.path).toBe('/r/app.json');
+    expect(owners.get(pathKey('/r/src/orphan.ts'))).toBeUndefined();
   });
 
   it('errors naming registered projects when nothing owns the file', () => {

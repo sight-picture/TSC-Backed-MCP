@@ -1,11 +1,22 @@
 import { isReadOnlyEnv } from '../core/read-only.js';
+import { callersCalleesTool } from './callers-callees.js';
+import { diagnosticDetailsTool } from './diagnostic-details.js';
 import { documentSymbolsTool } from './document-symbols.js';
+import { enclosingSymbolTool } from './enclosing-symbol.js';
 import { findReferencesTool } from './find-references.js';
+import { getSyntaxTreeTool } from './get-syntax-tree.js';
 import { gotoDefinitionTool } from './goto-definition.js';
+import { findImplementationsTool } from './find-implementations.js';
+import { gotoTypeDefinitionTool } from './goto-type-definition.js';
+import { projectDiagnosticsTool } from './project-diagnostics.js';
+import { symbolInfoTool } from './symbol-info.js';
+import { symbolSearchTool } from './symbol-search.js';
+import { typeHierarchyTool } from './type-hierarchy.js';
 import { applyWithVerifyTool, renameApplyTool, renamePreviewTool } from './rename.js';
 import { revertApplyBySequenceTool, revertLastApplyTool } from './revert.js';
 import { serverInfoTool } from './server-info.js';
 import type { ToolDescriptor } from './types.js';
+import { workspaceDiagnosticsTool } from './workspace-diagnostics.js';
 import { workspaceCloseTool, workspaceListTool, workspaceLoadTool, workspaceStatusTool } from './workspace.js';
 
 export const SPINE_TOOLS: readonly ToolDescriptor[] = [
@@ -14,9 +25,20 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   workspaceListTool,
   workspaceStatusTool,
   workspaceCloseTool,
+  diagnosticDetailsTool,
   documentSymbolsTool,
   findReferencesTool,
+  getSyntaxTreeTool,
   gotoDefinitionTool,
+  findImplementationsTool,
+  gotoTypeDefinitionTool,
+  symbolInfoTool,
+  symbolSearchTool,
+  typeHierarchyTool,
+  callersCalleesTool,
+  enclosingSymbolTool,
+  projectDiagnosticsTool,
+  workspaceDiagnosticsTool,
   renamePreviewTool,
   renameApplyTool,
   applyWithVerifyTool,

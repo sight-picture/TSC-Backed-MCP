@@ -24,7 +24,8 @@
 ### Changed
 
 - **BREAKING:** `find_references`/`rename_preview` now search every sibling project whose program can see the queried file, not just its owner; `find_references` reports `projects` (was `project`).
-- **BREAKING:** **BREAKING:** `document_symbols` results are now capped (optional `cap`, default 500) and report the true total; import and re-export bindings (navigation-tree `alias` items) are omitted from `symbols` and counted in `importsOmitted`.
+- **BREAKING:** **BREAKING:** `document_symbols` results are now capped (optional `cap`, default 100) and report the true total; import and re-export bindings (navigation-tree `alias` items) are omitted from `symbols` and counted in `importsOmitted`.
+- **BREAKING:** position tools (`find_references`, `goto_definition`, `rename_preview` and every new one) take `file` + `line` + `text` (+ `occurrence`) instead of a character offset, accept workspace-relative files, and return hits grouped by relative file as `{line, text, src}` (default cap 100). `document_symbols` items are `{name, kind, line, text}` (was `start`). `rename_preview` lists affected files workspace-relative (its diff headers stay absolute).
 
 ### Maintenance
 
@@ -37,3 +38,6 @@
 
 - Added: `apply_with_verify` — applies a rename and automatically reverts it (reporting a no-op) if the change introduces a new diagnostic, instead of leaving a broken tree applied.
 - Worker-side errors now cross the IPC boundary with their class name and a structured `WorkerErrorCode`, and are re-thrown host-side as typed `WorkerRemoteError`s, so clients can tell `NotRenameable` from `InvalidIdentifier`, `NoOwner` and a TypeScript-internal failure.
+- 11 read tools (24 in total): `find_implementations`, `goto_type_definition`, `type_hierarchy`, `callers_callees`, `symbol_search`, `symbol_info`, `enclosing_symbol`, `project_diagnostics`, `workspace_diagnostics`, `diagnostic_details`, `get_syntax_tree`; `find_references` gains `only: writes | type-positions`; `workspace_status` reports worker health (liveness, queued requests, TypeScript version).
+- Broken tsconfigs are attributed (`InvalidTsconfig`, names the path): fan-out results list the failing project in `failed` and still answer from the healthy ones; a request owned by the broken project throws.
+- Structural guards for the read surface: tool descriptions at most 400 characters, a `tools/list` size ceiling, registry parity between tool `workerKind`s and worker handlers, and no bare `throw new Error` under `src/worker/handlers/`; a contract table runs every read tool on TypeScript 5.6.3, 5.9.3 and 6.0.3.

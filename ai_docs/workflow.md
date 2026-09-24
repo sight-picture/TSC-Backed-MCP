@@ -6,8 +6,7 @@
 Mirrors `../AGENTS.md` §Session Start (Required) — read these before doing work:
 
 1. `ai_docs/design/2026-09-21-tsc-mcp-design.md` (binding design authority)
-2. The **Amendments** table at the top of `ai_docs/plans/2026-09-21-tsc-mcp-spine.md` (overrides the plan's own task snippets)
-3. `ai_docs/backlog.md`
+2. `ai_docs/backlog.md`
 
 ## Git workflow
 

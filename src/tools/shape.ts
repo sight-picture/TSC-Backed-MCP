@@ -1,0 +1,281 @@
+import type { DiagnosticReport, Summary } from '../core/diagnostics-summary.js';
+import { PathEscapeError, assertWithinRoot, normalizePath } from '../core/paths.js';
+import {
+  groupUsage,
+  type Capped,
+  type FailedProject,
+  type RawHit,
+  type Relativizer,
+  type UsageEnvelope,
+} from '../core/results.js';
+import type { SuperRef } from '../worker/handlers/hierarchy.js';
+import type { SymbolItem } from '../worker/handlers/symbols.js';
+
+// Host-side shaping: turns the worker's raw answers into the agent-facing envelope. The worker
+// holds the source text and returns absolute paths; only here is the workspace root known.
+
+export function relativizer(rootDir: string): Relativizer {
+  const root = normalizePath(rootDir);
+  return (file) => {
+    const f = normalizePath(file);
+    try {
+      assertWithinRoot(f, root);
+    } catch (e) {
+      // Reads are ANSWERED for files outside the root (a sibling-include is legitimate) but flagged.
+      if (e instanceof PathEscapeError) return { path: f, external: true };
+      throw e;
+    }
+    return { path: f.slice(root.length).replace(/^\/+/, ''), external: false };
+  };
+}
+
+export type At = { line: number; character: number };
+
+export type RawUsage = Capped<RawHit> & {
+  at?: At;
+  occurrences?: number;
+  projects?: string[];
+  project?: string;
+  failed?: FailedProject[];
+};
+
+export type UsageResult = UsageEnvelope & { at?: At; occurrences?: number; queriedFileExternal?: true };
+
+export function usageResult(raw: RawUsage, rootDir: string, queriedFile?: string): UsageResult {
+  const rel = relativizer(rootDir);
+  const projects = (raw.projects ?? (raw.project ? [raw.project] : undefined))?.map((p) => rel(p).path);
+  const failed = raw.failed?.map((f) => ({ ...f, project: rel(f.project).path }));
+  return {
+    ...groupUsage(raw, { rel, projects, failed }),
+    ...(raw.at ? { at: raw.at } : {}),
+    ...(raw.occurrences ? { occurrences: raw.occurrences } : {}),
+    ...(queriedFile !== undefined && rel(queriedFile).external ? { queriedFileExternal: true as const } : {}),
+  };
+}
+
+export type RawSymbol = { name: string; kind: string; start: number; line: number; text: string; occ?: number };
+export type RawSymbols = { symbols: RawSymbol[]; importsOmitted: number; total: number; omitted: number; truncated: boolean };
+
+export function symbolsResult(raw: RawSymbols, rootDir: string, queriedFile?: string) {
+  return {
+    symbols: raw.symbols.map((s) => ({
+      name: s.name,
+      kind: s.kind,
+      line: s.line,
+      text: s.text,
+      ...(s.occ !== undefined && s.occ > 1 ? { occ: s.occ } : {}),
+    })),
+    importsOmitted: raw.importsOmitted,
+    total: raw.total,
+    omitted: raw.omitted,
+    truncated: raw.truncated,
+    ...(queriedFile !== undefined && relativizer(rootDir)(queriedFile).external ? { queriedFileExternal: true as const } : {}),
+  };
+}
+
+export type RawSymbolInfo = {
+  at: At;
+  occurrences?: number;
+  name: string;
+  kind: string;
+  type: string;
+  signatures: string[];
+  doc: string;
+  declaredAt?: RawHit;
+  project: string;
+};
+
+export function symbolInfoResult(raw: RawSymbolInfo, rootDir: string, queriedFile?: string) {
+  const rel = relativizer(rootDir);
+  const declared = raw.declaredAt
+    ? (() => {
+        const r = rel(raw.declaredAt.file);
+        return {
+          file: r.path,
+          line: raw.declaredAt.line,
+          text: raw.declaredAt.text,
+          ...(raw.declaredAt.occ !== undefined && raw.declaredAt.occ > 1 ? { occ: raw.declaredAt.occ } : {}),
+          ...(r.external ? { external: true as const } : {}),
+        };
+      })()
+    : undefined;
+  return {
+    name: raw.name,
+    kind: raw.kind,
+    type: raw.type,
+    ...(raw.signatures.length > 0 ? { signatures: raw.signatures } : {}),
+    ...(raw.doc ? { doc: raw.doc } : {}),
+    ...(declared ? { declaredAt: declared } : {}),
+    at: raw.at,
+    ...(raw.occurrences ? { occurrences: raw.occurrences } : {}),
+    ...(queriedFile !== undefined && rel(queriedFile).external ? { queriedFileExternal: true as const } : {}),
+  };
+}
+
+export type RawCalls = {
+  at: At;
+  occurrences?: number;
+  callers?: Capped<RawHit>;
+  callees?: Capped<RawHit>;
+  projects: string[];
+  failed?: FailedProject[];
+};
+
+export function callsResult(raw: RawCalls, rootDir: string, queriedFile?: string) {
+  const rel = relativizer(rootDir);
+  const side = (s: Capped<RawHit>) => groupUsage(s, { rel });
+  return {
+    ...(raw.callers ? { callers: side(raw.callers) } : {}),
+    ...(raw.callees ? { callees: side(raw.callees) } : {}),
+    at: raw.at,
+    ...(raw.occurrences ? { occurrences: raw.occurrences } : {}),
+    projects: raw.projects.map((p) => rel(p).path),
+    ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
+    ...(queriedFile !== undefined && rel(queriedFile).external ? { queriedFileExternal: true as const } : {}),
+  };
+}
+
+export type RawHierarchy = {
+  at: At;
+  occurrences?: number;
+  supers: SuperRef[];
+  subs: Capped<RawHit>;
+  projects: string[];
+  failed?: FailedProject[];
+};
+
+export function typeHierarchyResult(raw: RawHierarchy, rootDir: string, queriedFile?: string) {
+  const rel = relativizer(rootDir);
+  const ref = (h: RawHit) => {
+    const r = rel(h.file);
+    return {
+      name: h.text,
+      kind: h.kind ?? '',
+      file: r.path,
+      line: h.line,
+      ...(h.occ !== undefined && h.occ > 1 ? { occ: h.occ } : {}),
+      ...(r.external ? { external: true as const } : {}),
+    };
+  };
+  return {
+    supers: raw.supers.map((s) => ({ ...ref(s), rel: s.rel, depth: s.depth })),
+    subs: raw.subs.items.map(ref),
+    ...(raw.subs.truncated ? { subsTotal: raw.subs.total, subsOmitted: raw.subs.omitted, truncated: true as const } : {}),
+    at: raw.at,
+    ...(raw.occurrences ? { occurrences: raw.occurrences } : {}),
+    projects: raw.projects.map((p) => rel(p).path),
+    ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
+    ...(queriedFile !== undefined && rel(queriedFile).external ? { queriedFileExternal: true as const } : {}),
+  };
+}
+
+export type RawSymbolSearch = {
+  items: SymbolItem[];
+  total: number;
+  omitted: number;
+  truncated: boolean;
+  fetchLimited?: true;
+  failed?: FailedProject[];
+};
+
+export function symbolSearchResult(raw: RawSymbolSearch, rootDir: string) {
+  const rel = relativizer(rootDir);
+  return {
+    results: raw.items.map((i) => {
+      const r = rel(i.file);
+      return {
+        name: i.name,
+        kind: i.kind,
+        ...(i.container ? { container: i.container } : {}),
+        file: r.path,
+        line: i.line,
+        ...(i.occ !== undefined && i.occ > 1 ? { occ: i.occ } : {}),
+        ...(r.external ? { external: true as const } : {}),
+      };
+    }),
+    total: raw.total,
+    omitted: raw.omitted,
+    truncated: raw.truncated,
+    // A project filled the compiler fetch limit: `total` is a lower bound, narrow the query.
+    ...(raw.fetchLimited ? { fetchLimited: true as const } : {}),
+    ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
+  };
+}
+
+export type RawDiagnostics = {
+  items: DiagnosticReport[];
+  total: number;
+  omitted: number;
+  truncated: boolean;
+  summary: Summary;
+  unchecked?: string[];
+  failed?: FailedProject[];
+};
+
+export function diagnosticsResult(raw: RawDiagnostics, rootDir: string) {
+  const rel = relativizer(rootDir);
+  const results = Object.create(null) as Record<
+    string,
+    { line: number; character: number; code: number; severity: string; message: string }[]
+  >;
+  const external: string[] = [];
+  for (const d of raw.items) {
+    const r = rel(d.file);
+    (results[r.path] ??= []).push({ line: d.line, character: d.character, code: d.code, severity: d.severity, message: d.message });
+    if (r.external && !external.includes(r.path)) external.push(r.path);
+  }
+  return {
+    results,
+    total: raw.total,
+    omitted: raw.omitted,
+    truncated: raw.truncated,
+    summary: raw.summary,
+    ...(raw.unchecked && raw.unchecked.length > 0 ? { unchecked: raw.unchecked.map((f) => rel(f).path) } : {}),
+    ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
+    ...(external.length > 0 ? { external } : {}),
+  };
+}
+
+export type RawWorkspaceDiagnostics = {
+  summary: Summary;
+  topFiles: { file: string; count: number }[];
+  filesChecked: number;
+  filesWithDiagnostics: number;
+  projects: number;
+  unchecked?: number;
+  failed?: FailedProject[];
+};
+
+export function workspaceDiagnosticsResult(raw: RawWorkspaceDiagnostics, rootDir: string) {
+  const rel = relativizer(rootDir);
+  return {
+    summary: raw.summary,
+    topFiles: raw.topFiles.map((f) => ({ file: rel(f.file).path, count: f.count })),
+    filesChecked: raw.filesChecked,
+    filesWithDiagnostics: raw.filesWithDiagnostics,
+    projects: raw.projects,
+    ...(raw.unchecked ? { unchecked: raw.unchecked } : {}),
+    ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
+  };
+}
+
+export type RawDiagnosticDetails = {
+  file: string;
+  diagnostic: { line: number; character: number; code: number; severity: string; message: string };
+  fixes: { fixName: string; fixId?: string; description: string }[];
+  related?: { file?: string; line?: number; message: string }[];
+  relatedOmitted?: number;
+  matches?: number;
+};
+
+export function diagnosticDetailsResult(raw: RawDiagnosticDetails, rootDir: string) {
+  const rel = relativizer(rootDir);
+  return {
+    file: rel(raw.file).path,
+    diagnostic: raw.diagnostic,
+    fixes: raw.fixes,
+    ...(raw.related ? { related: raw.related.map((r) => ({ ...r, ...(r.file ? { file: rel(r.file).path } : {}) })) } : {}),
+    ...(raw.relatedOmitted ? { relatedOmitted: raw.relatedOmitted } : {}),
+    ...(raw.matches ? { matches: raw.matches } : {}),
+  };
+}

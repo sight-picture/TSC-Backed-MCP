@@ -1,0 +1,177 @@
+import { projectsSeeing, type ProjectHost } from '../../compiler/project.js';
+import { nodeAt, symbolAt } from '../../compiler/reference-roles.js';
+import { normalizePath, pathKey } from '../../core/paths.js';
+import { isIdentifierText } from '../../core/position.js';
+import { InvalidArgumentError, NotCallableError } from '../../core/request-errors.js';
+import { capHits, pickDirections, type RawHit } from '../../core/results.js';
+import {
+  assertOwnerHealthy,
+  failedOf,
+  healthy,
+  hitFactory,
+  locate,
+  refreshProjects,
+  resolveIn,
+  type Handler,
+} from '../context.js';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Ts = any;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Node = any;
+
+export type SuperRef = RawHit & { kind: 'class' | 'interface'; rel: 'extends' | 'implements'; depth: number };
+
+const isTypeDecl = (ts: Ts, d: Node): boolean => ts.isClassDeclaration(d) || ts.isInterfaceDeclaration(d);
+
+// Breadth-first over heritage clauses, so results are nearest first and each declaration carries
+// its SHORTEST depth. Every class/interface declaration appears ONCE: `seen` is marked on enqueue
+// (and seeded with the roots), which also breaks reference cycles. Expressions that do not resolve
+// to a class/interface (mixins) are skipped. A nameless declaration (`export default class {}`)
+// cannot be reported, but the walk still passes through it so its named ancestors keep true depths.
+function walkSupers(ts: Ts, checker: Node, roots: Node[], seen: Set<Node>, out: { decl: Node; rel: 'extends' | 'implements'; depth: number }[]): void {
+  let level: Node[] = roots;
+  for (let depth = 1; level.length > 0; depth++) {
+    const next: Node[] = [];
+    for (const decl of level) {
+      for (const clause of decl.heritageClauses ?? []) {
+        const rel = clause.token === ts.SyntaxKind.ImplementsKeyword ? 'implements' : 'extends';
+        for (const typeNode of clause.types) {
+          const type = checker.getTypeAtLocation(typeNode);
+          for (const d of (type.symbol?.declarations ?? []).filter((x: Node) => isTypeDecl(ts, x))) {
+            if (seen.has(d)) continue;
+            seen.add(d);
+            if (d.name) out.push({ decl: d, rel, depth });
+            next.push(d);
+          }
+        }
+      }
+    }
+    level = next;
+  }
+}
+
+export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
+  [
+    'typeHierarchy',
+    (state, req) => {
+      const ts = state.ts as Ts;
+      const file = normalizePath(String(req.file));
+      const { projects: all } = refreshProjects(state);
+      const owner = resolveIn(all, file);
+      assertOwnerHealthy(state, owner);
+      const loc = locate(owner, file, req);
+      const program = owner.getProgram();
+      const checker = program.getTypeChecker();
+      const sf = program.getSourceFile(file);
+      const node = sf ? nodeAt(ts, sf, loc.position) : undefined;
+      // through imports: at a use site the identifier's own symbol is the import alias, whose only
+      // declaration is the import specifier (no roots: empty supers, and the type among its own subs)
+      const sym = node ? symbolAt(ts, checker, node) : undefined;
+      const roots = ((sym?.declarations ?? []) as Node[]).filter((d) => isTypeDecl(ts, d));
+      const mk = hitFactory();
+
+      // supers: transitive heritage walk, owner-scoped (the answer does not depend on who asks)
+      const seen = new Set<Node>(roots);
+      const found: { decl: Node; rel: 'extends' | 'implements'; depth: number }[] = [];
+      walkSupers(ts, checker, roots, seen, found);
+      const supers: SuperRef[] = found.map(({ decl, rel, depth }) => {
+        const name = decl.name;
+        const start = name.getStart(decl.getSourceFile());
+        return {
+          ...mk(owner, decl.getSourceFile().fileName, start, name.end - start),
+          kind: ts.isClassDeclaration(decl) ? ('class' as const) : ('interface' as const),
+          rel,
+          depth,
+        };
+      });
+
+      // subs: everything that derives from / implements it, across every project that sees the file
+      const seeing = projectsSeeing(healthy(state, all), file);
+      const subHits: RawHit[] = [];
+      // The queried type's own name spans: asked from a USAGE site (`extends Multi`) the compiler
+      // still lists the type itself among its implementations, and the position-inside-span check
+      // below only catches a query made at the declaration.
+      // (files compared by pathKey, never the raw string: the agent's spelling may differ in case)
+      const fileKey = pathKey(file);
+      const rootNames = roots
+        .filter((d) => d.name)
+        .map((d) => ({ key: pathKey(d.getSourceFile().fileName), start: d.name.getStart(d.getSourceFile()) }));
+      for (const p of seeing) {
+        const impls = (p.getLanguageService().getImplementationAtPosition(file, loc.position) ?? []) as {
+          fileName: string;
+          textSpan: { start: number; length: number };
+          kind?: string;
+        }[];
+        for (const i of impls) {
+          const key = pathKey(i.fileName);
+          const self = key === fileKey && loc.position >= i.textSpan.start && loc.position <= i.textSpan.start + i.textSpan.length;
+          if (self) continue;
+          if (rootNames.some((r) => r.key === key && r.start === i.textSpan.start)) continue;
+          const hit = { ...mk(p, i.fileName, i.textSpan.start, i.textSpan.length), ...(i.kind ? { kind: i.kind } : {}) };
+          if (isIdentifierText(hit.text)) subHits.push(hit);
+        }
+      }
+      const failed = failedOf(state);
+      return {
+        at: loc.at,
+        ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
+        supers,
+        subs: capHits(subHits, req.cap as number | undefined),
+        project: owner.node.path,
+        projects: seeing.map((p) => p.node.path),
+        ...(failed.length > 0 ? { failed } : {}),
+      };
+    },
+  ],
+  [
+    'callersCallees',
+    (state, req) => {
+      const direction = req.direction ?? 'both';
+      if (direction !== 'callers' && direction !== 'callees' && direction !== 'both') {
+        throw new InvalidArgumentError(`direction must be "callers", "callees" or "both"; got ${JSON.stringify(direction)}`);
+      }
+      const file = normalizePath(String(req.file));
+      const { projects: all } = refreshProjects(state);
+      const owner = resolveIn(all, file);
+      assertOwnerHealthy(state, owner);
+      const loc = locate(owner, file, req);
+      const prepared = owner.getLanguageService().prepareCallHierarchy(file, loc.position);
+      if (!(Array.isArray(prepared) ? prepared[0] : prepared)) {
+        throw new NotCallableError(file, loc.at.line, String(req.text ?? ''));
+      }
+      type CallItem = { file: string; kind?: string; selectionSpan: { start: number; length: number } };
+      const mk = hitFactory();
+      // Every item becomes a hit, including ones with no name to chain from (a module-level caller
+      // has an empty span; an anonymous function's span is not an identifier): the compiler's `kind`
+      // says what it is, so the agent can tell them apart instead of losing them.
+      const asHit = (p: ProjectHost, c: CallItem): RawHit => ({
+        ...mk(p, c.file, c.selectionSpan.start, c.selectionSpan.length),
+        ...(c.kind ? { kind: c.kind } : {}),
+      });
+      const seeing = projectsSeeing(healthy(state, all), file);
+      const callerHits: RawHit[] = [];
+      if (direction !== 'callees') {
+        for (const p of seeing) {
+          const incoming = (p.getLanguageService().provideCallHierarchyIncomingCalls(file, loc.position) ?? []) as { from: CallItem }[];
+          for (const c of incoming) callerHits.push(asHit(p, c.from));
+        }
+      }
+      const calleeHits: RawHit[] = [];
+      if (direction !== 'callers') {
+        const outgoing = (owner.getLanguageService().provideCallHierarchyOutgoingCalls(file, loc.position) ?? []) as { to: CallItem }[];
+        for (const c of outgoing) calleeHits.push(asHit(owner, c.to));
+      }
+      const cap = req.cap as number | undefined;
+      const sides = pickDirections(direction, capHits(callerHits, cap), capHits(calleeHits, cap));
+      const failed = failedOf(state);
+      return {
+        at: loc.at,
+        ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
+        ...sides,
+        projects: seeing.map((p) => p.node.path),
+        ...(failed.length > 0 ? { failed } : {}),
+      };
+    },
+  ],
+]);
