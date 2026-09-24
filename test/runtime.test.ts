@@ -60,10 +60,50 @@ describe('Runtime workspace lifecycle', () => {
     expect(rt.list()).toEqual([]);
   });
 
-  it('rejects a missing file and a directory', async () => {
+  it('rejects a missing file', async () => {
     await expect(rt.load(join(root, 'nope.json'))).rejects.toThrowError(/No tsconfig file/);
-    await expect(rt.load(root)).rejects.toThrowError(/No tsconfig file/);
     expect(rt.list()).toEqual([]);
+  });
+
+  it('a directory resolves to its own tsconfig.json (same workspace as the file path)', async () => {
+    const a = await rt.load(root);
+    expect(a.configPath.replace(/\\/g, '/')).toBe(tsconfig.replace(/\\/g, '/'));
+    const b = await rt.load(tsconfig);
+    expect(b.workspaceId).toBe(a.workspaceId);
+    expect(rt.list()).toHaveLength(1);
+  });
+
+  it('a directory without a tsconfig.json fails naming the candidate path', async () => {
+    const dir = join(root, 'src');
+    const err = await rt.load(dir).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WorkspaceLoadError);
+    expect((err as Error).message).toContain(join(dir, 'tsconfig.json'));
+    expect(rt.list()).toEqual([]);
+  });
+
+  it('refuses a file that is not a TS/JS project config (e.g. package.json)', async () => {
+    const pkg = join(root, 'package.json');
+    writeFileSync(pkg, JSON.stringify({ name: 'x', version: '1.0.0' }));
+    const err = await rt.load(pkg).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WorkspaceLoadError);
+    expect((err as Error).message).toContain(pkg);
+    expect((err as Error).message).toMatch(/not a TypeScript\/JavaScript project config.*compilerOptions/);
+    const txt = join(root, 'notes.txt');
+    writeFileSync(txt, 'not json at all');
+    await expect(rt.load(txt)).rejects.toThrowError(/not a TypeScript\/JavaScript project config/);
+    expect(rt.list()).toEqual([]);
+  });
+
+  it('accepts a differently-named config by name (tsconfig.*.json) and by content (JSONC with config keys)', async () => {
+    const named = join(root, 'tsconfig.app.json');
+    cpSync(tsconfig, named);
+    const byName = await rt.load(named);
+    expect(byName.projects.length).toBeGreaterThan(0);
+    const custom = join(root, 'build-config.json');
+    writeFileSync(custom, `// comment\n{\n  /* block */ "extends": "./tsconfig.json",\n  "include": ["src/**/*.ts",],\n}\n`);
+    const byContent = await rt.load(custom);
+    expect(byContent.projects.length).toBeGreaterThan(0);
+    expect(rt.list()).toHaveLength(2);
   });
 
   it('a workspace whose TypeScript is refused (7.x) is NOT left registered', async () => {
