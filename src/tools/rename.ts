@@ -3,7 +3,7 @@ import { capList } from '../core/caps.js';
 import type { Relativizer } from '../core/results.js';
 import type { EditPreview } from '../core/types.js';
 import { editIdField, positionFields, workspaceIdField, writerWorkspaceIdField } from './schema.js';
-import { relativizer } from './shape.js';
+import { relativizer, writerResult } from './shape.js';
 import type { ToolDescriptor } from './types.js';
 
 export type RenameArgs = { file: string; line: number; text: string; occurrence?: number; newName: string };
@@ -128,22 +128,29 @@ export const renameApplyTool = {
   name: 'rename_apply',
   readOnly: false,
   description:
-    'Apply a previewed rename by editId: exactly the previewed edits, or a clean refusal if any guarded file changed since the preview. A failed write restores every file and reports failure.',
+    'Apply a previewed rename by editId: exactly the previewed edits, or a clean refusal if a guarded file changed since the preview; a failed write restores every file. diagnosticsDelta {added, removed} entries chain into diagnostic_details.',
   inputSchema: {
     workspaceId: writerWorkspaceIdField,
     editId: editIdField,
   },
-  run: (rt, args: { workspaceId?: string; editId: string }) => rt.renameApply(args),
+  run: async (rt, args: { workspaceId?: string; editId: string }) => {
+    const r = await rt.renameApply(args);
+    // Resolve AFTER the call: a missing/unknown workspaceId must still fail with the mutating error.
+    return writerResult(r, rt.registry.resolve(args.workspaceId, { mutating: false }).rootDir);
+  },
 } satisfies ToolDescriptor;
 
 export const applyWithVerifyTool = {
   name: 'apply_with_verify',
   readOnly: false,
   description:
-    'Apply a previewed rename by editId, then verify: if the edit adds a new diagnostic (vs the preview) it is automatically reverted and reported as reverted:true with addedDiagnostics; a clean rename stays applied (reverted:false). If after-diagnostics cannot be computed, verification is skipped (reverted:false + warning).',
+    'rename_apply, then verify: an edit adding a new diagnostic is reverted (reverted:true + addedDiagnostics, which chain into diagnostic_details); a clean one stays (reverted:false). If after-diagnostics are unavailable, verification is skipped (reverted:false + warning).',
   inputSchema: {
     workspaceId: writerWorkspaceIdField,
     editId: editIdField,
   },
-  run: (rt, args: { workspaceId?: string; editId: string }) => rt.renameApplyWithVerify(args),
+  run: async (rt, args: { workspaceId?: string; editId: string }) => {
+    const r = await rt.renameApplyWithVerify(args);
+    return writerResult(r, rt.registry.resolve(args.workspaceId, { mutating: false }).rootDir);
+  },
 } satisfies ToolDescriptor;

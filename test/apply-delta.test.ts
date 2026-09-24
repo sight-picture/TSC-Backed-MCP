@@ -64,6 +64,19 @@ describe('C2: diagnosticsDelta on apply', () => {
     expect(r.diagnosticsDelta?.removed.some((d) => /missingName/.test(d.message))).toBe(true);
   });
 
+  it('added entries carry the 1-based line/character of the redeclared name', async () => {
+    const p = await rename('greet', 'greeting');
+    const r = await rt.renameApply({ workspaceId: ws, editId: p.editId });
+    const lines = readFileSync(idx(), 'utf8').split('\n');
+    const added = r.diagnosticsDelta?.added ?? [];
+    expect(added.length).toBeGreaterThan(0);
+    for (const d of added) {
+      expect(d.line, JSON.stringify(d)).toBeGreaterThanOrEqual(1);
+      expect(d.character, JSON.stringify(d)).toBeGreaterThanOrEqual(1);
+      expect(lines[d.line! - 1]!.slice(d.character! - 1), JSON.stringify(d)).toMatch(/^greeting\b/);
+    }
+  });
+
   it('the delta is part of what the tool layer serialises', async () => {
     const p = await rename('greet', 'greeting');
     const r = await rt.renameApply({ workspaceId: ws, editId: p.editId });

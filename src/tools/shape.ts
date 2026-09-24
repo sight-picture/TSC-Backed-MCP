@@ -236,6 +236,51 @@ export function diagnosticsResult(raw: RawDiagnostics, rootDir: string) {
   };
 }
 
+// The raw result of every writer tool (host/apply.ts ApplyResult / VerifyResult), declared
+// structurally so the tool layer's shaping does not import the host.
+type RawWriterDiagnostic = { file: string; code: number; message: string; line?: number; character?: number };
+export type RawWriterResult = {
+  sequence: number;
+  files: string[];
+  warnings: string[];
+  diagnosticsDelta?: { added: RawWriterDiagnostic[]; removed: RawWriterDiagnostic[] } | null;
+  reverted?: boolean;
+  addedDiagnostics?: RawWriterDiagnostic[];
+};
+
+/**
+ * Writer results in the read-tool shape: `files` workspace-relative with out-of-root files listed
+ * in `external` (as diagnosticsResult does), and every delta diagnostic as the agent-facing
+ * `{file, line, character, code, message}` that chains into diagnostic_details. The raw `start`
+ * offset is dropped. A null delta (could not be computed) and an absent one (reverts) pass through.
+ */
+export function writerResult(raw: RawWriterResult, rootDir: string) {
+  const rel = relativizer(rootDir);
+  const external: string[] = [];
+  const path = (file: string): string => {
+    const r = rel(file);
+    if (r.external && !external.includes(r.path)) external.push(r.path);
+    return r.path;
+  };
+  const diag = (d: RawWriterDiagnostic) => ({
+    file: path(d.file),
+    line: d.line,
+    character: d.character,
+    code: d.code,
+    message: d.message,
+  });
+  const delta = raw.diagnosticsDelta;
+  return {
+    sequence: raw.sequence,
+    files: raw.files.map(path),
+    warnings: raw.warnings,
+    ...(raw.reverted !== undefined ? { reverted: raw.reverted } : {}),
+    ...(delta === undefined ? {} : { diagnosticsDelta: delta === null ? null : { added: delta.added.map(diag), removed: delta.removed.map(diag) } }),
+    ...(raw.addedDiagnostics ? { addedDiagnostics: raw.addedDiagnostics.map(diag) } : {}),
+    ...(external.length > 0 ? { external } : {}),
+  };
+}
+
 export type RawWorkspaceDiagnostics = {
   summary: Summary;
   topFiles: { file: string; count: number }[];

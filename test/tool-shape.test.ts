@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { normalizePath } from '../src/core/paths.js';
-import { relativizer, symbolsResult, usageResult } from '../src/tools/shape.js';
+import { relativizer, symbolsResult, usageResult, writerResult } from '../src/tools/shape.js';
 import type { RawHit } from '../src/core/results.js';
 
 const root = resolve('test/fixtures/flat');
@@ -73,5 +73,44 @@ describe('symbolsResult', () => {
       { name: 'a', kind: 'const', line: 2, text: 'a', occ: 2 },
     ]);
     expect(r).toMatchObject({ importsOmitted: 1, total: 2, queriedFileExternal: true });
+  });
+});
+
+describe('writerResult', () => {
+  const diag = (file: string, line: number) => ({ file, code: 2451, message: "Cannot redeclare block-scoped variable 'x'.", start: 35, line, character: 14 });
+
+  it('relativizes files, lists out-of-root ones in external, and reshapes delta entries without start', () => {
+    const r = writerResult(
+      { sequence: 3, files: [inside, outside], warnings: ['w'], diagnosticsDelta: { added: [diag(inside, 4)], removed: [diag(outside, 2)] } },
+      root,
+    );
+    expect(r).toEqual({
+      sequence: 3,
+      files: ['src/index.ts', outside],
+      warnings: ['w'],
+      diagnosticsDelta: {
+        added: [{ file: 'src/index.ts', line: 4, character: 14, code: 2451, message: "Cannot redeclare block-scoped variable 'x'." }],
+        removed: [{ file: outside, line: 2, character: 14, code: 2451, message: "Cannot redeclare block-scoped variable 'x'." }],
+      },
+      external: [outside],
+    });
+  });
+
+  it('reshapes apply_with_verify addedDiagnostics and keeps reverted', () => {
+    const r = writerResult({ sequence: 2, files: [inside], warnings: [], reverted: true, addedDiagnostics: [diag(inside, 4)] }, root);
+    expect(r).toEqual({
+      sequence: 2,
+      files: ['src/index.ts'],
+      warnings: [],
+      reverted: true,
+      addedDiagnostics: [{ file: 'src/index.ts', line: 4, character: 14, code: 2451, message: "Cannot redeclare block-scoped variable 'x'." }],
+    });
+    expect(r.addedDiagnostics![0]).not.toHaveProperty('start');
+  });
+
+  it('passes a null delta through and omits an absent one (reverts)', () => {
+    expect(writerResult({ sequence: 1, files: [inside], warnings: [], diagnosticsDelta: null }, root).diagnosticsDelta).toBeNull();
+    const revert = writerResult({ sequence: 1, files: [inside], warnings: [] }, root);
+    expect(revert).toEqual({ sequence: 1, files: ['src/index.ts'], warnings: [] });
   });
 });
