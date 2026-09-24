@@ -43,6 +43,11 @@ const CODE_BY_ERROR_NAME: Readonly<Record<string, WorkerErrorCode>> = {
   NoDiagnosticError: 'NoDiagnostic', // core/request-errors.ts
 };
 
+/** Every error `name` with a mapped code — lets a test pin that each one is covered. */
+export function workerErrorNames(): string[] {
+  return Object.keys(CODE_BY_ERROR_NAME);
+}
+
 // TypeScript exports no class for its own internal assertions — `Debug.fail` throws a plain
 // Error whose message carries this prefix. Matching on it is the only available signal that a
 // failure came from inside the compiler rather than from our code; a heuristic, but a narrow one.
@@ -51,8 +56,9 @@ const TS_ASSERTION_PREFIX = 'Debug Failure.';
 /** Classify a thrown value for transport across the worker IPC boundary. */
 export function errorCodeOf(e: unknown): WorkerErrorCode {
   if (!(e instanceof Error)) return 'Unknown';
-  const mapped = CODE_BY_ERROR_NAME[e.name];
-  if (mapped !== undefined) return mapped;
+  // Own-key check: a name like 'toString' or 'constructor' must not resolve to an inherited
+  // Object.prototype member and escape as a function where a code is expected.
+  if (Object.hasOwn(CODE_BY_ERROR_NAME, e.name)) return CODE_BY_ERROR_NAME[e.name]!;
   if (e.message.startsWith(TS_ASSERTION_PREFIX)) return 'TsInternal';
   return 'Unknown';
 }
