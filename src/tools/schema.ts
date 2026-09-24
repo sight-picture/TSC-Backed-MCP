@@ -9,6 +9,12 @@ export const workspaceIdField = z.string().optional().describe('Omit only when e
 // enforces that every mutating tool's workspaceId is required.
 export const writerWorkspaceIdField = z.string().describe('Required: mutating tools never guess the workspace.');
 
+// Shared by rename_apply and apply_with_verify.
+export const editIdField = z.string().describe('From rename_preview.');
+
+// The `sequence` every apply/revert result reports; revert_apply_by_sequence takes it back.
+export const sequenceField = z.number().int().min(1).describe('An apply result\'s `sequence`.');
+
 // Read tools take any file a loaded program contains (a lib .d.ts, an import-only file); rename and
 // diagnostic_details need one a tsconfig lists (the owner rule, core/ownership.ts). Shared by every
 // position tool, so each character here is paid ~12 times in tools/list (TOOLS_LIST_BYTES_CEILING).

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { workspaceIdField } from './schema.js';
+import { workspaceIdField, writerWorkspaceIdField } from './schema.js';
 import type { ToolDescriptor } from './types.js';
 
 export const workspaceLoadTool = {
@@ -35,6 +35,7 @@ export const workspaceCloseTool = {
   readOnly: true,
   description:
     'Unload a workspace and stop its worker. Staged, un-applied previews (editIds) are discarded. The undo history of already-applied edits is NOT: it persists in the undo scratchpad keyed by the tsconfig path, so loading that same tsconfig again restores it (under a newly issued workspaceId, since ids are never reused).',
-  inputSchema: { workspaceId: z.string() },
+  // Not a writer, but it discards staged previews, so it never guesses the workspace either.
+  inputSchema: { workspaceId: writerWorkspaceIdField },
   run: (rt, args: { workspaceId: string }) => rt.close(args.workspaceId),
 } satisfies ToolDescriptor;

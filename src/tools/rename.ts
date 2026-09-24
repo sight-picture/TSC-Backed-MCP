@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { capList } from '../core/caps.js';
 import type { Relativizer } from '../core/results.js';
 import type { EditPreview } from '../core/types.js';
-import { positionFields, workspaceIdField, writerWorkspaceIdField } from './schema.js';
+import { editIdField, positionFields, workspaceIdField, writerWorkspaceIdField } from './schema.js';
 import { relativizer } from './shape.js';
 import type { ToolDescriptor } from './types.js';
 
@@ -131,7 +131,7 @@ export const renameApplyTool = {
     'Apply a previewed rename by editId: exactly the previewed edits, or a clean refusal if any guarded file changed since the preview. A failed write restores every file and reports failure.',
   inputSchema: {
     workspaceId: writerWorkspaceIdField,
-    editId: z.string(),
+    editId: editIdField,
   },
   run: (rt, args: { workspaceId?: string; editId: string }) => rt.renameApply(args),
 } satisfies ToolDescriptor;
@@ -143,7 +143,7 @@ export const applyWithVerifyTool = {
     'Apply a previewed rename by editId, then verify: if the edit adds a new diagnostic (vs the preview) it is automatically reverted and reported as reverted:true with addedDiagnostics; a clean rename stays applied (reverted:false). If after-diagnostics cannot be computed, verification is skipped (reverted:false + warning).',
   inputSchema: {
     workspaceId: writerWorkspaceIdField,
-    editId: z.string(),
+    editId: editIdField,
   },
   run: (rt, args: { workspaceId?: string; editId: string }) => rt.renameApplyWithVerify(args),
 } satisfies ToolDescriptor;
