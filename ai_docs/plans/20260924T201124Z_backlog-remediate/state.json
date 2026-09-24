@@ -656,7 +656,7 @@
     {
       "id": "symbol-info-alias-kind",
       "order": 15,
-      "status": "in-progress",
+      "status": "in-review",
       "backlogRowsClosed": [
         "symbol-info-alias-kind"
       ],
@@ -684,7 +684,7 @@
       "dependsOn": [],
       "branch": "remediation/symbol-info-alias-kind",
       "worktreePath": ".worktrees/symbol-info-alias-kind",
-      "prUrl": null,
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/118",
       "mergedAt": null,
       "notes": null,
       "fileSetHash": "f95cab415b26d1d53a3e9bec864df95e5166826048a77702117ec4e642574751",
@@ -743,7 +743,7 @@
     {
       "id": "rebuild-drops-lastgood-node",
       "order": 17,
-      "status": "pending",
+      "status": "in-progress",
       "backlogRowsClosed": [
         "rebuild-drops-lastgood-node"
       ],
@@ -770,8 +770,8 @@
         "ruleOneBundleResolved": "split"
       },
       "dependsOn": [],
-      "branch": null,
-      "worktreePath": null,
+      "branch": "remediation/rebuild-drops-lastgood-node",
+      "worktreePath": ".worktrees/rebuild-drops-lastgood-node",
       "prUrl": null,
       "mergedAt": null,
       "notes": null,
