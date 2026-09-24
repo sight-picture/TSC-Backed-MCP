@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -292,6 +292,24 @@ describe('Runtime apply lifecycle', () => {
 
     rt.close(workspaceId);
     await expect(rt.renameApply({ workspaceId, editId: p2.editId })).rejects.toThrowError(/Unknown workspaceId/);
+  });
+
+  it('keeps the worker pins in step with the staged editIds: preview pins, apply (even a refused one) unpins', async () => {
+    const { workspaceId } = await rt.load(tsconfig);
+    const request = vi.spyOn(rt.supervisor, 'request');
+    const retained = () =>
+      request.mock.calls.filter(([, req]) => req.kind === 'retainEdits').map(([, req]) => req.editIds as string[]);
+
+    const p1 = await rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'salute' });
+    const p2 = await rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'hello' });
+    expect(retained()).toEqual([[p1.editId], [p1.editId, p2.editId]]);
+
+    await rt.renameApply({ workspaceId, editId: p1.editId });
+    expect(retained().at(-1)).toEqual([p2.editId]);
+    await expect(rt.renameApplyWithVerify({ workspaceId, editId: p2.editId })).rejects.toThrowError(PreconditionDriftError);
+    expect(retained().at(-1)).toEqual([]);
+    // the worker's answer mirrors it
+    expect(await rt.supervisor.request(workspaceId, { kind: 'retainEdits', editIds: [] })).toEqual({ pinned: 0 });
   });
 
   it('read-only mode refuses apply and revert but still previews', async () => {

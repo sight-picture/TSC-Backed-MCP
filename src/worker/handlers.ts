@@ -1,9 +1,11 @@
-import { beginRequest, endRequest } from '../compiler/project.js';
+import { beginRequest, endRequest, requestsInFlight } from '../compiler/project.js';
 import { normalizePath } from '../core/paths.js';
 import { InvalidArgumentError, UnknownRequestKindError } from '../core/request-errors.js';
 import {
   diagnosticsByOwner,
+  enforceCap,
   initState,
+  retainEdits,
   ownerOf,
   projectsOf,
   refreshProjects,
@@ -37,12 +39,16 @@ export function registeredKinds(): string[] {
 // Every request is one sync scope (compiler/project.ts beginRequest): programs sync at most once
 // per project per request instead of once per LanguageService call. The scope opens synchronously,
 // before any mutation a request makes (invalidate's bumps), so those land in a fresh epoch.
+// LRU eviction runs at request boundaries only, and only once NO request is open: `handle` yields
+// (context.ts diagnosticsByOwner), and a request paused there may resume using a LanguageService
+// it already fetched; evicting under it would dispose it mid-use.
 export async function handle(state: WorkerState, req: WorkerRequest): Promise<unknown> {
   beginRequest();
   try {
     return await dispatch(state, req);
   } finally {
     endRequest();
+    if (requestsInFlight() === 0) enforceCap(state);
   }
 }
 
@@ -65,9 +71,17 @@ async function dispatch(state: WorkerState, req: WorkerRequest): Promise<unknown
     }
     case 'reload':
       // Graph-shape change (e.g. a newly referenced project): discard everything; rebuilt lazily.
+      // `pins` is kept: staged previews live host-side and survive a reload (keyed by config path).
       state.projects = undefined;
       state.broken = undefined;
       return { reloaded: true };
+    case 'retainEdits': {
+      // The host's live staged editIds (host/runtime.ts #syncPins): unpin every other preview.
+      const ids = req.editIds;
+      if (!Array.isArray(ids)) throw new InvalidArgumentError('retainEdits requires editIds: string[]');
+      retainEdits(state, ids.map(String));
+      return { pinned: state.pins.size };
+    }
     case 'projects': {
       // What the workspace resolved to: one entry per file-bearing project (solution roots contribute none).
       // Refreshes first so fileCount is current and a project whose config stopped parsing is reported.

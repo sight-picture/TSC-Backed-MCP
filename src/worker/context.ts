@@ -18,14 +18,82 @@ export type WorkerState = {
   ts: unknown;
   projects?: ProjectHost[];
   broken?: Map<string, string>; // config path -> the compiler's detail; see refreshProjects
+  /** Most LanguageServices kept materialized between requests (TS_MCP_MAX_MATERIALIZED_PROJECTS). */
+  maxMaterialized: number;
+  /**
+   * editId -> pathKeys of the tsconfigs its preview was computed against (owner + every project
+   * seeing the file). Pinned projects are never evicted. Keyed by config path, not ProjectHost, so
+   * a pin survives `reload` rebuilding the project table. The host owns editId liveness and prunes
+   * this with `retainEdits`.
+   */
+  pins: Map<string, Set<string>>;
 };
 
 export type WorkerRequest = { kind: string; [k: string]: unknown };
 export type Handler = (state: WorkerState, req: WorkerRequest) => unknown | Promise<unknown>;
 
+export const MAX_MATERIALIZED_ENV = 'TS_MCP_MAX_MATERIALIZED_PROJECTS';
+
+/**
+ * Generous on purpose: a cap below the project count makes every fan-out (projectsSeeing
+ * materializes all projects) re-materialize the evicted ones on each request.
+ */
+export const DEFAULT_MAX_MATERIALIZED = 32;
+
+/** Unset/empty => the default; anything but a positive decimal integer is refused (the worker fails `init`). */
+export function parseMaxMaterialized(raw: string | undefined): number {
+  if (raw === undefined || raw === '') return DEFAULT_MAX_MATERIALIZED;
+  if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+    throw new Error(`${MAX_MATERIALIZED_ENV} must be a positive integer (the most projects kept materialized); got ${JSON.stringify(raw)}`);
+  }
+  return Number(raw);
+}
+
 export function initState(tsconfigPath: string, workspaceId: string): WorkerState {
+  const maxMaterialized = parseMaxMaterialized(process.env[MAX_MATERIALIZED_ENV]);
   const r = resolveTypeScript(dirname(tsconfigPath));
-  return { workspaceId, tsconfigPath, version: r.version, resolvedFrom: r.resolvedFrom, ts: r.ts };
+  return {
+    workspaceId,
+    tsconfigPath,
+    version: r.version,
+    resolvedFrom: r.resolvedFrom,
+    ts: r.ts,
+    maxMaterialized,
+    pins: new Map(),
+  };
+}
+
+/** Pin the projects an issued preview was computed against until the host drops its editId. */
+export function pinEdit(state: WorkerState, editId: string, projects: ProjectHost[]): void {
+  state.pins.set(editId, new Set(projects.map((p) => pathKey(p.node.path))));
+}
+
+/** Keep only the pins of `editIds` (the host's live staged previews); idempotent. */
+export function retainEdits(state: WorkerState, editIds: readonly string[]): void {
+  const live = new Set(editIds);
+  for (const id of [...state.pins.keys()]) if (!live.has(id)) state.pins.delete(id);
+}
+
+/**
+ * LRU eviction: while more than `maxMaterialized` LanguageServices are held, release the least
+ * recently used one that no outstanding editId pins. Pinned projects are never evicted, so the
+ * count may stay above the cap. Call only between requests (handlers.ts `handle`): a request paused
+ * at an await may still hold a LanguageService. Returns the evicted projects.
+ */
+export function enforceCap(state: WorkerState): ProjectHost[] {
+  const live = (state.projects ?? []).filter((p) => p.materialized);
+  let excess = live.length - state.maxMaterialized;
+  if (excess <= 0) return [];
+  const pinned = new Set<string>();
+  for (const keys of state.pins.values()) for (const k of keys) pinned.add(k);
+  const evicted: ProjectHost[] = [];
+  for (const p of live.filter((q) => !pinned.has(pathKey(q.node.path))).sort((a, b) => a.lastUsed - b.lastUsed)) {
+    if (excess <= 0) break;
+    p.evict();
+    evicted.push(p);
+    excess--;
+  }
+  return evicted;
 }
 
 // Config is read lazily on first use; each project's LanguageService is materialized
