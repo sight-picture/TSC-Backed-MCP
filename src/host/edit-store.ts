@@ -169,6 +169,11 @@ export class EditStore {
     return this.#seq;
   }
 
+  /** EditIds staged and not yet consumed or evicted: what the worker keeps its projects pinned for. */
+  liveEditIds(): string[] {
+    return [...this.#staged.keys()];
+  }
+
   /** Deep copy of the undo stack; plain JSON data (before/after are file text). */
   snapshotUndo(): UndoRecord[] {
     return structuredClone(this.#undo);

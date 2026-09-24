@@ -269,19 +269,35 @@ export class Runtime {
     this.#requireRunning(entry);
     // `file` may be workspace-relative (agent input); the worker only ever sees absolute paths.
     const file = normalizePath(isAbsolute(rest.file) ? rest.file : resolve(entry.rootDir, rest.file));
-    const preview = await this.supervisor.request<EditPreview>(entry.id, { ...rest, file, kind: 'renamePreview' });
-    // An editId that apply can never honour is worse than an error now: check BEFORE staging anything.
-    const outside = preview.affectedFiles.filter((f) => this.#isOutsideRoot(f, entry.rootDir));
-    if (outside.length > 0) throw new RenameOutsideRootError(outside, entry.rootDir);
-    return stagePreview(this.#deps(entry), preview);
+    try {
+      const preview = await this.supervisor.request<EditPreview>(entry.id, { ...rest, file, kind: 'renamePreview' });
+      // An editId that apply can never honour is worse than an error now: check BEFORE staging anything.
+      const outside = preview.affectedFiles.filter((f) => this.#isOutsideRoot(f, entry.rootDir));
+      if (outside.length > 0) throw new RenameOutsideRootError(outside, entry.rootDir);
+      return stagePreview(this.#deps(entry), preview);
+    } finally {
+      // Staging may evict the oldest staged preview, and a refused preview is never staged: either
+      // way the worker's pins must drop to what the store still holds.
+      await this.#syncPins(entry.id);
+    }
   }
 
   async renameApply(args: { workspaceId?: string; editId: string }): Promise<ApplyResult> {
-    return commitEdit(this.#mutating(args.workspaceId), args.editId);
+    const deps = this.#mutating(args.workspaceId);
+    try {
+      return await commitEdit(deps, args.editId);
+    } finally {
+      await this.#syncPins(deps.workspaceId); // every commit outcome consumes the editId
+    }
   }
 
   async renameApplyWithVerify(args: { workspaceId?: string; editId: string }): Promise<VerifyResult> {
-    return commitEditWithVerify(this.#mutating(args.workspaceId), args.editId);
+    const deps = this.#mutating(args.workspaceId);
+    try {
+      return await commitEditWithVerify(deps, args.editId);
+    } finally {
+      await this.#syncPins(deps.workspaceId);
+    }
   }
 
   async revertLast(args: { workspaceId?: string }): Promise<ApplyResult> {
@@ -312,6 +328,23 @@ export class Runtime {
       io: this.#ios.get(entry.id)!,
       configPath: entry.configPath,
     };
+  }
+
+  /**
+   * Tell the worker which editIds are still staged, so it unpins the projects of every other
+   * preview (LRU eviction, worker/context.ts enforceCap). The host's EditStore is the only
+   * authority on editId liveness. A failed send is deliberately not surfaced (the same stance as
+   * apply.ts `invalidate`): the stale pins only keep projects materialized longer (over-pinning,
+   * never under-pinning), the next sync corrects them, and a dead worker has no pins to drop.
+   */
+  async #syncPins(id: string): Promise<void> {
+    const store = this.#stores.get(id);
+    if (store === undefined || !this.supervisor.has(id)) return;
+    try {
+      await this.supervisor.request(id, { kind: 'retainEdits', editIds: store.liveEditIds() });
+    } catch {
+      /* over-pinning only; see above */
+    }
   }
 
   /** Kill the worker and drop every host-side trace of workspace `id` (registry, EditStore, write-io). */

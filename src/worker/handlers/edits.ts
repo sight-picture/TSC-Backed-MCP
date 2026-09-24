@@ -6,6 +6,7 @@ import {
   diagnosticsByOwner,
   healthy,
   locate,
+  pinEdit,
   refreshProjects,
   resolveIn,
   type Handler,
@@ -46,7 +47,7 @@ export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Hand
       assertOwnerHealthy(state, owner);
       const loc = locate(owner, file, req);
       const seeing = projectsSeeing(healthy(state, all), file);
-      return await buildRenamePreview(
+      const preview = await buildRenamePreview(
         mergedRenameLs(owner, seeing),
         state.ts,
         state.workspaceId,
@@ -65,6 +66,10 @@ export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Hand
         },
         async (files) => (await diagnosticsByOwner(state, files)).diagnostics,
       );
+      // Pin before replying, so no request boundary can evict these projects while the caller
+      // holds the editId. The host unpins it (retainEdits) once it is applied, refused or dropped.
+      pinEdit(state, preview.editId, [owner, ...seeing]);
+      return preview;
     },
   ],
 ]);

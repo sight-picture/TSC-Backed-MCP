@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -104,5 +104,41 @@ describe('buildProjects / readConfigWith', () => {
   it('a syntax/config error in the tsconfig is an attributable error, not a silent empty project', () => {
     const dir = resolve(fixtures, 'imports');
     expect(() => buildProjects(tsFor(dir), resolve(dir, 'does-not-exist.json'))).toThrowError(/does-not-exist|Cannot read file/i);
+  });
+});
+
+describe('ProjectHost eviction', () => {
+  it('evict() disposes the LanguageService, keeps script versions, and the next use re-materializes', () => {
+    const dir = resolve(fixtures, 'imports');
+    const [p] = buildProjects(tsFor(dir), resolve(dir, 'tsconfig.json'));
+    const main = resolve(dir, 'src/main.ts');
+    expect(p!.materialized).toBe(false);
+    expect(p!.lastUsed).toBe(0);
+    expect(p!.evict()).toBe(false); // nothing held
+
+    const ls = p!.getLanguageService();
+    const dispose = vi.spyOn(ls, 'dispose');
+    p!.versions.bump(main);
+    const bumped = p!.versions.version(main);
+    expect(p!.materialized).toBe(true);
+
+    expect(p!.evict()).toBe(true);
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(p!.materialized).toBe(false);
+    expect(p!.versions.version(main)).toBe(bumped); // an invalidate bump survives eviction
+
+    const fresh = p!.getLanguageService();
+    expect(fresh).not.toBe(ls);
+    expect(fresh.getProgram().getSourceFile(main)).toBeDefined();
+  });
+
+  it('lastUsed is a monotonic stamp across projects, advanced by getProgram/getLanguageService', () => {
+    const dir = resolve(fixtures, 'solution');
+    const [a, b] = buildProjects(tsFor(dir), resolve(dir, 'tsconfig.json'));
+    a!.getProgram();
+    b!.getProgram();
+    expect(b!.lastUsed).toBeGreaterThan(a!.lastUsed);
+    a!.getLanguageService();
+    expect(a!.lastUsed).toBeGreaterThan(b!.lastUsed);
   });
 });

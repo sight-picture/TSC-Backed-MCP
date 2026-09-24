@@ -92,6 +92,7 @@ Measured cost and wiring of every validation gate. Read a gate's row before runn
 | Rule | Where enforced |
 |---|---|
 | `TS_MCP_READONLY=1` hides every writer from `tools/list` and makes apply/revert refuse before touching anything | `tools/catalog.ts`, `host/apply.ts`, `host/file-writer.ts` |
+| `TS_MCP_MAX_MATERIALIZED_PROJECTS` caps materialized LanguageServices per worker (default 32; invalid value fails worker `init`); LRU eviction runs only when no request is in flight; a project backing a staged editId is pinned, and the host resyncs pins (`retainEdits`) after every preview/apply | `worker/context.ts` (`enforceCap`, `pinEdit`), `worker/handlers.ts`, `host/runtime.ts` (`#syncPins`) |
 | `TS_MCP_STATE_DIR` overrides where undo state persists (default `os.tmpdir()/tsc-mcp-undo`); keyed by workspace `configPath`, restored on the next `workspace_load` of the same path; capped at 50 records / 20 MB of before+after text, oldest evicted first | `host/undo-store.ts`, `host/runtime.ts`, `host/edit-store.ts` (`MAX_UNDO_RECORDS`, `MAX_UNDO_BYTES`) |
 | Mutating tools require an explicit `workspaceId`; reads may omit it only when exactly one workspace is loaded | `core/workspace-registry.ts`, tool `inputSchema` |
 | Apply = exactly the previewed edit or a clean refusal (sha256 precondition per file); a failed write restores every file and reports failure; undo refuses if a file changed since | `host/edit-store.ts` |

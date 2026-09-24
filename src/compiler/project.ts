@@ -32,8 +32,22 @@ export function endRequest(): void {
   inFlight--;
 }
 
+/**
+ * Requests currently open (begun, not yet ended), including ones paused at an `await`. Eviction
+ * runs only when this is 0: a paused request may hold a LanguageService it will resume using.
+ */
+export function requestsInFlight(): number {
+  return inFlight;
+}
+
+// Monotonic use stamp shared by every ProjectHost in the process: comparing two projects' stamps
+// orders them by last use (LRU eviction, worker/context.ts enforceCap). A counter, not a clock, so
+// two uses in the same millisecond still order.
+let useClock = 0;
+
 export class ProjectHost {
-  #ls: unknown;
+  #ls: { dispose(): void } | undefined;
+  #lastUsed = 0;
   #node: ConfigNode;
   #inputs: ConfigInputs | undefined;
   // Bumped whenever `node` is swapped, so a refresh mid-request (e.g. ownerOf's retry for a newly
@@ -99,7 +113,32 @@ export class ProjectHost {
 
   getLanguageService(): any {
     this.materialize();
+    this.#lastUsed = ++useClock;
     return this.#ls;
+  }
+
+  /** True while a LanguageService is held (materialized and not since evicted). */
+  get materialized(): boolean {
+    return this.#ls !== undefined;
+  }
+
+  /** The use stamp of the last getLanguageService/getProgram call; 0 = never used. Larger = more recent. */
+  get lastUsed(): number {
+    return this.#lastUsed;
+  }
+
+  /**
+   * Release the LanguageService (and the Program it holds); the next getLanguageService
+   * re-materializes from disk. `versions` is KEPT: an `invalidate` bump recorded before eviction
+   * must still distinguish a same-size, same-tick write after re-materialization. Returns whether
+   * anything was released.
+   */
+  evict(): boolean {
+    if (this.#ls === undefined) return false;
+    const ls = this.#ls;
+    this.#ls = undefined;
+    ls.dispose();
+    return true;
   }
 
   getProgram(): any {
