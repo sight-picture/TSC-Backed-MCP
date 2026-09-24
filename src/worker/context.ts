@@ -6,6 +6,7 @@ import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { collectDiagnostics } from '../compiler/diagnostics.js';
 import { NoOwnerError, resolveOwner } from '../core/ownership.js';
 import { normalizePath, pathKey } from '../core/paths.js';
+import { TsconfigCycleError } from '../core/tsconfig-graph.js';
 import { LineIndex, codeIdentifiers, describeSpan, resolveToken, type Token } from '../core/position.js';
 import type { FailedProject, RawHit } from '../core/results.js';
 import { FileNotFoundError, InvalidArgumentError, InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
@@ -158,8 +159,10 @@ export function refreshProjects(state: WorkerState): { projects: ProjectHost[]; 
     }
     // repaired: rebuild the graph. A project broken right now keeps its last-good node through the
     // rebuild (buildProjects' `lastGood`), exactly as the loop above keeps it. Should the rebuild
-    // itself fail (the root broke meanwhile), keep answering from the current table rather than
-    // leave the worker with none.
+    // itself fail (the root broke meanwhile, or the repair introduced a reference cycle), keep
+    // answering from the current table rather than leave the worker with none. A cycle stays
+    // attributed to the repaired config: it remains broken and unhosted, so every later refresh
+    // re-reads it, re-attempts the rebuild and reports the cycle again until it is broken.
     const current = state.projects;
     const currentBroken = broken;
     const snapshot = new Map(current.map((p) => [pathKey(p.node.path), { node: p.node, inputs: p.inputs }]));
@@ -177,7 +180,11 @@ export function refreshProjects(state: WorkerState): { projects: ProjectHost[]; 
     } catch (e) {
       state.projects = current;
       state.broken = currentBroken;
-      if (!(e instanceof InvalidTsconfigError)) throw e; // e.g. the repair introduced a reference cycle: say so
+      if (e instanceof TsconfigCycleError) {
+        broken.set(path, `${e.message} (it is not loaded until the cycle is broken)`);
+      } else if (!(e instanceof InvalidTsconfigError)) {
+        throw e;
+      }
       break;
     }
   }
