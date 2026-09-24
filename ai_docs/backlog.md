@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-24T19:09:55Z
+**updated_at:** 2026-09-24T19:18:08Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -62,6 +62,7 @@
 | `publish-plugin-packaging` | Medium | — | **Package as an npm module and Claude Code plugin** — un-private package.json, bin/files, LICENSE, and .claude-plugin manifests launching a pinned npm version, mirroring Roslyn-Backed-MCP. [type: chore] [source: publish-readiness-20260924] | M | items/publish-plugin-packaging.md |
 | `worker-debug-kinds` | Medium | — | **Gate the boom/crash debug kinds** — the production worker serves test-only kinds that throw or process.exit; serve them only under a test gate. [type: security] [source: s1-final-review-20260923] | S | items/worker-debug-kinds.md |
 | `worker-max-old-space-size` | Medium | — | **Apply the designed per-worker heap cap** — the design promises a documented --max-old-space-size per worker but fork passes no execArgv; add a configurable flag and a test. [type: defect] [source: backlog-remediate-20260924T150322Z] | S | items/worker-max-old-space-size.md |
+| `ts7-lsp-backend-spike` | Medium | — | **Spike a TS 7 backend over tsc --lsp** — drive the workspace’s own TS 7 language server through references/rename/implementation/call hierarchy/symbols/diagnostics, compare with the 6.x backend, write up go/no-go. [type: spike] [source: publish-ts7-strategy] | S | items/ts7-lsp-backend-spike.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
