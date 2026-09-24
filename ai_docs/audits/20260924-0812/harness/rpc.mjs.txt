@@ -1,0 +1,65 @@
+// Raw JSON-RPC stdio harness for the TSC-Backed-MCP surface audit. Newline-delimited JSON.
+import { spawn } from 'node:child_process';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const S = dirname(dirname(fileURLToPath(import.meta.url)));
+export const SERVER = join(S, 'build', 'host', 'cli.js');
+
+export function startServer({ env = {}, tag = 'main' } = {}) {
+  const child = spawn(process.execPath, [SERVER], {
+    env: { ...process.env, TS_MCP_STATE_DIR: join(S, 'state'), ...env },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  let buf = '';
+  let stderr = '';
+  const pending = new Map();
+  const notes = [];
+  child.stdout.on('data', (d) => {
+    buf += d.toString('utf8');
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i);
+      buf = buf.slice(i + 1);
+      if (!line.trim()) continue;
+      let msg;
+      try { msg = JSON.parse(line); } catch { notes.push({ nonJson: line }); continue; }
+      if (msg.id !== undefined && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
+      else notes.push(msg);
+    }
+  });
+  child.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
+  let id = 0;
+  const log = [];
+  const request = (method, params, timeoutMs = 120000) => new Promise((resolve) => {
+    const myId = ++id;
+    const t0 = performance.now();
+    const timer = setTimeout(() => { pending.delete(myId); resolve({ timeout: true, ms: timeoutMs }); }, timeoutMs);
+    pending.set(myId, (msg) => { clearTimeout(timer); resolve({ ...msg, ms: Math.round(performance.now() - t0) }); });
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: myId, method, params }) + '\n');
+  });
+  const notify = (method, params) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method, params }) + '\n');
+  async function init() {
+    const r = await request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'surface-audit', version: '1' } });
+    notify('notifications/initialized', {});
+    return r;
+  }
+  async function call(label, name, args, timeoutMs) {
+    const r = await request('tools/call', { name, arguments: args }, timeoutMs);
+    const text = r.result?.content?.map((c) => c.text).join('\n');
+    let parsed;
+    try { parsed = text ? JSON.parse(text) : undefined; } catch { parsed = undefined; }
+    const rec = { label, tool: name, args, ms: r.ms, bytes: text?.length ?? 0, isError: r.result?.isError === true, rpcError: r.error, timeout: r.timeout, text: parsed === undefined ? text : undefined, json: parsed, structuredContent: r.result?.structuredContent };
+    log.push(rec);
+    return rec;
+  }
+  function save(file) {
+    mkdirSync(join(S, 'raw'), { recursive: true });
+    writeFileSync(join(S, 'raw', file), JSON.stringify({ tag, calls: log, stderr, notes }, null, 1));
+  }
+  const stop = () => { try { child.stdin.end(); } catch {} setTimeout(() => child.kill(), 500); };
+  return { child, request, notify, init, call, save, stop, log, get stderr() { return stderr; }, notes };
+}
+
+export const short = (r) => `${r.label.padEnd(44)} ${String(r.ms).padStart(6)}ms ${String(r.bytes).padStart(7)}B ${r.isError ? 'ERR ' : ''}${r.rpcError ? 'RPCERR ' + JSON.stringify(r.rpcError).slice(0, 300) : ''}${r.timeout ? 'TIMEOUT' : ''} ${(r.isError ? r.text : JSON.stringify(r.json))?.slice(0, 400)}`;

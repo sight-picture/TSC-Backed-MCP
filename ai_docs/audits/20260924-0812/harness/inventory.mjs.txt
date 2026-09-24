@@ -1,0 +1,34 @@
+import { startServer, S } from './rpc.mjs';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const out = {};
+for (const [profile, env] of [['full', {}], ['readonly', { TS_MCP_READONLY: '1' }]]) {
+  const s = startServer({ env, tag: profile });
+  const init = await s.init();
+  const tools = await s.request('tools/list', {});
+  const res = await s.request('resources/list', {});
+  const tmpl = await s.request('resources/templates/list', {});
+  const prompts = await s.request('prompts/list', {});
+  const ping = await s.request('ping', {});
+  const bogus = await s.request('tools/call', { name: 'no_such_tool', arguments: {} });
+  out[profile] = { init, tools, res, tmpl, prompts, ping, bogus, toolsListBytes: JSON.stringify(tools.result).length, stderr: s.stderr };
+  s.stop();
+}
+writeFileSync(join(S, 'raw', 'inventory.json'), JSON.stringify(out, null, 1));
+for (const p of Object.keys(out)) {
+  const o = out[p];
+  console.log(`## ${p}`, JSON.stringify(o.init.result?.capabilities), o.init.result?.serverInfo, 'proto', o.init.result?.protocolVersion);
+  console.log('instructions:', o.init.result?.instructions);
+  console.log('tools', o.tools.result.tools.length, 'bytes', o.toolsListBytes);
+  console.log('resources/list', JSON.stringify(o.res).slice(0, 200));
+  console.log('templates', JSON.stringify(o.tmpl).slice(0, 200));
+  console.log('prompts/list', JSON.stringify(o.prompts).slice(0, 200));
+  console.log('ping', JSON.stringify(o.ping).slice(0, 100));
+  console.log('bogus tool', JSON.stringify(o.bogus).slice(0, 300));
+}
+for (const t of out.full.tools.result.tools) {
+  const props = t.inputSchema?.properties ?? {};
+  const undesc = Object.entries(props).filter(([, v]) => !v.description).map(([k]) => k);
+  console.log(`${t.name} | ro=${t.annotations?.readOnlyHint} destr=${t.annotations?.destructiveHint} idem=${t.annotations?.idempotentHint} open=${t.annotations?.openWorldHint} | req=${(t.inputSchema.required ?? []).join(',')} | props=${Object.keys(props).join(',')} | undescribed=${undesc.join(',')} | addlProps=${JSON.stringify(t.inputSchema.additionalProperties)} | outSchema=${!!t.outputSchema} | title=${t.title ?? t.annotations?.title ?? ''} | desc=${t.description.length}`);
+}

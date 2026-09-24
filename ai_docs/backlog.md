@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-24T05:15:12Z
+**updated_at:** 2026-09-24T13:15:08Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -58,6 +58,10 @@
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
 | `plan-wider-tool-catalog` | Medium | — | **Write plans for catalog slices S2-S5** — S1 (read surface) is built. Remaining: S2 analysis/ module (+semantic_grep), S3 LanguageService edit tools, S4 file operations, S5 LRU eviction + layer-5 worktree tests; roadmap in the S1 design doc. [type: docs] [source: plan-closeout-2026-09-23] | — | — |
+| `position-keyword-retarget` | Medium | — | **Stop keyword `text` re-targeting position tools** — `text:"export"` makes rename_preview stage a rename of the adjacent function; refuse reserved words with the identifiers on the line. [type: bug] [source: mcp-surface-audit-20260924] | M | items/position-keyword-retarget.md |
+| `tool-input-unknown-keys` | Medium | — | **Reject unknown tool arguments** — misspelled optional params (`filter`, `limit`) are silently stripped and the call succeeds unfiltered; refuse unknown keys with the valid names. [type: bug] [source: mcp-surface-audit-20260924] | S | items/tool-input-unknown-keys.md |
+| `missing-file-reported-as-noowner` | Medium | — | **Report missing files as FileNotFound** — a typo path answers NoOwner (reads) or silent `unchecked` (project_diagnostics files); check existence first and return a coded not-found error. [type: bug] [source: mcp-surface-audit-20260924] | M | items/missing-file-reported-as-noowner.md |
+| `symbol-search-library-declarations` | Medium | — | **Make includeDeclarations reach node_modules** — symbol_search passes excludeLibFiles=true always, so includeDeclarations never finds package declarations (useState: 0 hits). [type: bug] [source: field-test-20260924] | S | items/symbol-search-library-declarations.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
@@ -97,12 +101,15 @@
 | `broken-intermediate-descendants-unnamed` | Low | — | **Name projects hidden below a broken intermediate tsconfig** — descendants of a config broken at build are dropped with no entry in failed. [type: bug] [source: s1-fix-wave-review-20260923] | S | items/broken-intermediate-descendants-unnamed.md |
 | `repair-cycle-fails-fanouts` | Low | — | **Report a repair-introduced reference cycle in failed instead of failing every fan-out** — TsconfigCycle after a rebuild is rethrown on every refresh. [type: bug] [source: s1-fix-wave-review-20260923] | S | items/repair-cycle-fails-fanouts.md |
 | `document-symbols-source-order` | Low | — | **Return document_symbols in source order** — the description promises source order but the list is the navigation tree's alphabetical order, so a capped list is not the file's first N declarations. Sort by start before capping. [type: bug] [source: field-test-20260924] | S | items/document-symbols-source-order.md |
-| `symbol-search-library-declarations` | Low | — | **Make includeDeclarations reach node_modules** — symbol_search passes excludeLibFiles=true always, so includeDeclarations never finds package declarations (useState: 0 hits). [type: bug] [source: field-test-20260924] | S | items/symbol-search-library-declarations.md |
 | `position-text-echo-unbounded` | Low | — | **Truncate echoed input in SymbolNotOnLine** — a 100000-char text is echoed whole, making a 100 KB error; cap the echo. [type: dx] [source: field-test-20260924] | S | items/position-text-echo-unbounded.md |
 | `writer-results-agent-shape` | Low | — | **Give writer results the read-tool shape** — apply/revert list absolute files and diagnostics deltas carry raw start offsets, so they cannot chain into diagnostic_details. Relativize files; report line/character. [type: dx] [source: field-test-20260924] | M | items/writer-results-agent-shape.md |
 | `ci-posix-leg` | Low | — | **Make the suite POSIX-portable and add an ubuntu CI leg** — CI runs windows-latest only because 4 tests assume win32 semantics. [type: chore] [source: backlog-remediate-20260924T034007Z] | S | items/ci-posix-leg.md |
 | `engines-check-coverage` | Low | — | **Test the Node engines check and sync the lockfile** — assertSupportedNode refusal branches never run; package-lock root lacks the engines field. [type: defect] [source: backlog-remediate-20260924T034007Z] | S | items/engines-check-coverage.md |
 | `workspace-load-config-sniff` | Low | — | **Harden workspace_load config sniffing** — read failures read as not-a-config, trailing-comma strip rewrites strings, a non-file tsconfig.json is reported missing. [type: defect] [source: backlog-remediate-20260924T034007Z] | S | items/workspace-load-config-sniff.md |
+| `rename-same-name-noop` | Low | — | **Refuse a same-name rename** — rename_preview with newName equal to the current name stages an editId with an empty diff; answer a coded no-op instead. [type: bug] [source: mcp-surface-audit-20260924] | S | items/rename-same-name-noop.md |
+| `surface-copy-gaps` | Low | — | **Close MCP surface copy gaps** — add initialize `instructions` (bootstrap + ast-grep route the design promises) and describe the 5 bare params; drop the stale revert.ts undo comment. [type: dx] [source: mcp-surface-audit-20260924] | M | items/surface-copy-gaps.md |
+| `symbol-search-substring-claim` | Low | — | **Correct the symbol_search "substring" claim** — TypeScript matches substrings only at word starts (`rived` finds no `Derived`); say so in the description and S1 design. [type: docs] [source: mcp-surface-audit-20260924] | S | items/symbol-search-substring-claim.md |
+| `host-error-codes` | Low | — | **Code the host-thrown errors** — "Nothing to revert", "No applied edit with sequence N" and "worker … not running" are bare Errors with no [code]; give them named classes and codes. [type: defect] [source: mcp-surface-audit-20260924] | M | items/host-error-codes.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer

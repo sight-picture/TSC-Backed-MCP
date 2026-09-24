@@ -1,0 +1,288 @@
+{
+  "audit_run": {
+    "id": "20260924-0812",
+    "scope": "mcp",
+    "since": "full",
+    "repo": "TSC-Backed-MCP",
+    "commit": "ea585a88f13050d628722f8eba4700182e34f012",
+    "started_at": "2026-09-24T13:06:34.868Z",
+    "finished_at": "2026-09-24T13:15:44.359Z",
+    "tiers_run": [
+      0,
+      1,
+      2
+    ],
+    "parallel_subagents": 0,
+    "depth": "deep",
+    "backlog": "apply"
+  },
+  "findings": [
+    {
+      "fingerprint": "5f06739b18cb144eaeaa92b03e6ad0b77ad85432",
+      "status": "open",
+      "confidence": "high",
+      "tier": 2,
+      "first_seen_run": "20260924-0812",
+      "title": "Stop keyword text from re-targeting position tools",
+      "severity": "Medium",
+      "category": "Functional",
+      "check": "C1/C3",
+      "sizing": "M",
+      "backlog_id": "position-keyword-retarget",
+      "anchors": [
+        "src/core/position.ts:163",
+        "src/worker/handlers/symbols.ts:72",
+        "src/tools/schema.ts:18",
+        "mcp-tool:rename_preview",
+        "mcp-tool:symbol_info"
+      ],
+      "evidence": [
+        "raw/battery2.txt",
+        "raw/battery2.json"
+      ],
+      "description": "Reserved keywords are addressable `text` tokens. The compiler resolves the keyword offset to an adjacent or enclosing declaration, so the tool answers for a symbol the agent never named. rename_preview {text:\"export\"} staged a rename of `use`; symbol_info {text:\"function\"} reported name \"function\".",
+      "acceptance": [
+        "Reserved-word text is refused with a coded error listing identifier tokens",
+        "rename_preview never stages an edit for a keyword",
+        "symbol_info name never echoes a keyword for a differently-named symbol"
+      ],
+      "suggested_approach": "Classify tokens in resolveToken; refuse reserved words (keep contextual keywords); take symbol_info name from the resolved symbol."
+    },
+    {
+      "fingerprint": "ca19f0297c3f05ad9d69e1b3cfb6d53ec1b309ce",
+      "status": "open",
+      "confidence": "high",
+      "tier": 2,
+      "first_seen_run": "20260924-0812",
+      "title": "Reject unknown tool arguments instead of stripping them",
+      "severity": "Medium",
+      "category": "Functional",
+      "check": "C4",
+      "sizing": "S",
+      "backlog_id": "tool-input-unknown-keys",
+      "anchors": [
+        "src/host/server.ts:27",
+        "mcp-tool:find_references"
+      ],
+      "evidence": [
+        "raw/battery.txt",
+        "raw/inventory.json"
+      ],
+      "description": "Zod raw shapes are wrapped in a stripping object, so misspelled optional parameters vanish and the call succeeds without the intended filter or cap. That is a misleading success.",
+      "acceptance": [
+        "Unknown keys → isError naming them and valid params",
+        "no tools/list growth without operator sign-off"
+      ],
+      "suggested_approach": "Check raw request arguments against the descriptor shape keys in the createServer wrapper."
+    },
+    {
+      "fingerprint": "c3335ef1fba7ff373f15da63a7dd26315ff3a30c",
+      "status": "open",
+      "confidence": "high",
+      "tier": 2,
+      "first_seen_run": "20260924-0812",
+      "title": "Report a nonexistent file as FileNotFound",
+      "severity": "Medium",
+      "category": "Functional",
+      "check": "C1",
+      "sizing": "M",
+      "backlog_id": "missing-file-reported-as-noowner",
+      "anchors": [
+        "src/worker/context.ts:148",
+        "src/worker/handlers/diagnostics.ts:178"
+      ],
+      "evidence": [
+        "raw/battery.txt"
+      ],
+      "description": "A typo path yields NoOwner (\"No registered project owns …\"), which points at project config rather than the missing file. project_diagnostics files:[missing] returns success with the path in `unchecked`.",
+      "acceptance": [
+        "Missing path → coded FileNotFound",
+        "project_diagnostics distinguishes missing from unowned",
+        "directory paths refused as not-a-file"
+      ],
+      "suggested_approach": "Stat the normalized path before owner resolution; new error code."
+    },
+    {
+      "fingerprint": "a11c3aadab027515121bf3abeb9b35bfef1372c8",
+      "status": "open",
+      "confidence": "high",
+      "tier": 2,
+      "first_seen_run": "20260924-0812",
+      "title": "Refuse a rename to the same name",
+      "severity": "Low",
+      "category": "Functional",
+      "check": "C1",
+      "sizing": "S",
+      "backlog_id": "rename-same-name-noop",
+      "anchors": [
+        "src/compiler/edits.ts:71",
+        "mcp-tool:rename_preview"
+      ],
+      "evidence": [
+        "raw/battery.txt"
+      ],
+      "description": "newName equal to the current name stages an editId whose diff has headers only.",
+      "acceptance": [
+        "Same-name rename returns a coded no-op and stages nothing"
+      ],
+      "suggested_approach": "Compare newName with getRenameInfo displayName before findRenameLocations."
+    },
+    {
+      "fingerprint": "e6040ef4dfbdc6973e3927a1b96e05e48fe82e07",
+      "status": "open",
+      "confidence": "high",
+      "tier": 2,
+      "first_seen_run": "20260924-0812",
+      "title": "Close MCP surface copy gaps",
+      "severity": "Low",
+      "category": "Copy",
+      "check": "C3/C6",
+      "sizing": "M",
+      "backlog_id": "surface-copy-gaps",
+      "anchors": [
+        "src/host/server.ts:21",
+        "src/tools/workspace.ts:37",
+        "src/tools/rename.ts:134",
+        "src/tools/revert.ts:19",
+        "src/tools/revert.ts:4"
+      ],
+      "evidence": [
+        "raw/inventory.json",
+        "01_inventory_mcp.md"
+      ],
+      "description": "No initialize instructions, although the design doc promises them (ast-grep route). Five input params lack descriptions. revert.ts:4 carries a stale comment saying undo is memory-only.",
+      "acceptance": [
+        "instructions present",
+        "every input property described + structural guard",
+        "stale comment removed"
+      ],
+      "suggested_approach": "Add instructions string to McpServer options; describe fields via shared fragments."
+    },
+    {
+      "fingerprint": "527a74f12948513eacf640ff1d2a3a7f22825c10",
+      "status": "open",
+      "confidence": "high",
+      "tier": 2,
+      "first_seen_run": "20260924-0812",
+      "title": "Correct the symbol_search substring claim",
+      "severity": "Low",
+      "category": "Copy",
+      "check": "C3/C6",
+      "sizing": "S",
+      "backlog_id": "symbol-search-substring-claim",
+      "anchors": [
+        "src/tools/symbol-search.ts:10"
+      ],
+      "evidence": [
+        "raw/battery.txt",
+        "raw/battery2.txt"
+      ],
+      "description": "The description promises substring ranking, but TypeScript accepts substring matches only at word starts; \"rived\" finds no Derived.",
+      "acceptance": [
+        "Description and design state word-start substring matching"
+      ],
+      "suggested_approach": "Reword; no byte growth."
+    },
+    {
+      "fingerprint": "efa07c958576061e517ec12c2f66d85aa06247bf",
+      "status": "open",
+      "confidence": "high",
+      "tier": 2,
+      "first_seen_run": "20260924-0812",
+      "title": "Code the host-thrown writer and lifecycle errors",
+      "severity": "Low",
+      "category": "DX",
+      "check": "C1",
+      "sizing": "M",
+      "backlog_id": "host-error-codes",
+      "anchors": [
+        "src/host/edit-store.ts:330",
+        "src/host/edit-store.ts:337",
+        "src/host/runtime.ts:339"
+      ],
+      "evidence": [
+        "raw/battery.txt",
+        "raw/battery2.txt"
+      ],
+      "description": "Nothing-to-revert, unknown sequence and dead-worker errors are bare Errors without a [Code] suffix, unlike worker errors.",
+      "acceptance": [
+        "Named classes with stable codes rendered by errorText",
+        "tests pin codes"
+      ],
+      "suggested_approach": "Mirror the worker error-code pattern for host errors."
+    },
+    {
+      "fingerprint": "6a03ca63459918409b4fcefa8f4b0f51897915bb",
+      "status": "open",
+      "confidence": "high",
+      "tier": 2,
+      "first_seen_run": "field-test-20260924",
+      "title": "Make includeDeclarations reach node_modules",
+      "severity": "Medium",
+      "category": "Gap",
+      "check": "C3/C6",
+      "sizing": "S",
+      "backlog_id": "symbol-search-library-declarations",
+      "anchors": [
+        "src/worker/handlers/symbols.ts:124"
+      ],
+      "evidence": [
+        "raw/bigperf.txt",
+        "raw/battery2.txt"
+      ],
+      "description": "Reconfirmed. excludeLibFiles=true is hard-wired, so useState, Array and Promise return 0 with includeDeclarations. The existing row was raised Low→Medium (silent-empty).",
+      "acceptance": [
+        "see items/symbol-search-library-declarations.md"
+      ],
+      "suggested_approach": "Pass !includeDeclarations for excludeLibFiles."
+    },
+    {
+      "fingerprint": "49075ba87274b9ba9464ae626ff7568e5301f8c1",
+      "status": "open",
+      "confidence": "high",
+      "tier": 2,
+      "first_seen_run": "s1-read-surface-review-20260923",
+      "title": "Shrink the tools/list schema payload",
+      "severity": "Low",
+      "category": "Perf",
+      "check": "C4",
+      "sizing": "M",
+      "backlog_id": "tools-list-schema-dedup",
+      "anchors": [
+        "test/structural/read-surface.test.ts:14"
+      ],
+      "evidence": [
+        "raw/inventory.json"
+      ],
+      "description": "Wire tools/list is 23938 B, above the 23800 ceiling. The structural guard measures a proxy and passes.",
+      "acceptance": [
+        "see items/tools-list-schema-dedup.md"
+      ],
+      "suggested_approach": "Measure the SDK wire form in the guard."
+    },
+    {
+      "fingerprint": "76b4ce94ad799ca3e582fe78bddd4eb610cdd8bd",
+      "status": "open",
+      "confidence": "high",
+      "tier": 2,
+      "first_seen_run": "20260924-0812",
+      "title": "Registered server runs a dist build older than HEAD",
+      "severity": "Medium",
+      "category": "DX",
+      "check": "pin",
+      "sizing": "S",
+      "backlog_id": null,
+      "anchors": [
+        "dist/host/cli.js"
+      ],
+      "evidence": [
+        "_surfaces.md"
+      ],
+      "description": "dist/ differs from a fresh HEAD build (config-inputs.js missing; edits/project/snapshot-host/ownership/results differ). The user-scope `typescript` registration runs dist/, so sessions get pre-#57/#58 behaviour. Operator action, no row.",
+      "acceptance": [
+        "npm run build; restart the typescript MCP server"
+      ],
+      "suggested_approach": "Rebuild after each merge."
+    }
+  ]
+}

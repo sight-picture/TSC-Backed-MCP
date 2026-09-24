@@ -1,0 +1,84 @@
+{
+ "tag": "readonly",
+ "calls": [
+  {
+   "label": "ro load oop",
+   "tool": "workspace_load",
+   "args": {
+    "path": "<scratch>/ws/oop/tsconfig.json"
+   },
+   "ms": 227,
+   "bytes": 520,
+   "isError": false,
+   "json": {
+    "workspaceId": "ws_1",
+    "configPath": "<scratch>/ws/oop/tsconfig.json",
+    "rootDir": "<scratch>/ws/oop",
+    "running": true,
+    "version": "5.9.3",
+    "projects": [
+     {
+      "path": "<scratch>/ws/oop/tsconfig.json",
+      "fileCount": 5
+     }
+    ]
+   }
+  },
+  {
+   "label": "ro rename_preview",
+   "tool": "rename_preview",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/use.ts",
+    "line": 9,
+    "text": "outer",
+    "newName": "o2"
+   },
+   "ms": 560,
+   "bytes": 619,
+   "isError": false,
+   "json": {
+    "editId": "e60dd571-d395-4f33-881b-f25b924a97b1",
+    "workspaceId": "ws_1",
+    "totalFiles": 1,
+    "totalLocations": 1,
+    "files": [
+     {
+      "fileName": "src/use.ts",
+      "changes": 1
+     }
+    ],
+    "truncated": false,
+    "diff": "Index: src/use.ts\n===================================================================\n--- src/use.ts\n+++ src/use.ts\n@@ -5,9 +5,9 @@\n   const n: string = b.name;\r\n   return b.greet() + n;\r\n }\r\n \r\n-export function outer(): string {\r\n+export function o2(): string {\r\n   return use(new Derived());\r\n }\r\n \r\n export const shapes: Shape[] = [new Base()];\r\n",
+    "diffTruncated": false,
+    "diffChars": 349,
+    "diagnosticsBeforeCount": 0
+   }
+  },
+  {
+   "label": "ro rename_apply (hidden)",
+   "tool": "rename_apply",
+   "args": {
+    "workspaceId": "ws_1",
+    "editId": "e60dd571-d395-4f33-881b-f25b924a97b1"
+   },
+   "ms": 1,
+   "bytes": 45,
+   "isError": true,
+   "text": "MCP error -32602: Tool rename_apply not found"
+  },
+  {
+   "label": "ro revert_last (hidden)",
+   "tool": "revert_last_apply",
+   "args": {
+    "workspaceId": "ws_1"
+   },
+   "ms": 0,
+   "bytes": 50,
+   "isError": true,
+   "text": "MCP error -32602: Tool revert_last_apply not found"
+  }
+ ],
+ "stderr": "",
+ "notes": []
+}
