@@ -28,6 +28,11 @@
 - Usage results cap in-root hits before external ones, so external matches can no longer crowd workspace hits out of a capped result.
 - workspace_load refuses files that are not TypeScript/JavaScript project configs and resolves a directory to its own tsconfig.json.
 - Read tools answer library/import-only program files (flagged external) instead of NoOwner; writers and diagnostics stay owner-only.
+- Position tools now refuse a reserved word (`export`, `function`, `class`, ...) as `text` with `SymbolNotOnLine` and list the identifiers on that line, instead of silently acting on the adjacent declaration (`rename_preview` no longer stages a rename of the wrong symbol); `symbol_info` no longer reports the queried keyword as the symbol `name`.
+- Tool calls with an undeclared argument (e.g. a misspelled `filter`/`limit`) now return an error naming the unknown key(s) and the valid parameter names instead of silently succeeding with the argument dropped.
+- tsconfig reference-cycle detection now uses O(1) path membership, and self, mutual and 3+-hop cycles are pinned by tests asserting the exact ordered cycle path.
+- The worker error-code lookup is prototype-safe (an error named `toString`/`constructor` now maps to `Unknown`, not a function), and a table test pins the code of every mapped worker error class.
+- The injected-write-handle structural guard now also catches writes through a type alias of `FileHandle`/`WriteStream` and through a generic container annotation such as `Map<string, FileHandle>`.
 
 ### Changed
 
@@ -40,6 +45,10 @@
 - rename_preview reports diff size in the same unit as diffLimit and never truncates inside a surrogate pair.
 - Deduplicated the root-containment check and workspace teardown in Runtime (no behavior change).
 - Programs sync at most once per request: `project_diagnostics`, `workspace_diagnostics` and `find_references only:"type-positions"` no longer re-stat all program files per file or hit.
+- `normalizePath`'s relative and drive-relative branches are pinned by tests, and its rooted-ness check is computed once in `splitRoot`.
+- The rename-edit builder types its LanguageService argument structurally instead of `any`, so the strict typecheck covers its compiler calls.
+- The backlog-sweep addenda's hotspot sizes and CHANGELOG convention note now match the repository.
+- The UTF-8 BOM constant is written as a `\uFEFF` escape instead of a raw invisible character.
 
 ### Maintenance
 
@@ -58,3 +67,4 @@
 - Structural guards for the read surface: tool descriptions at most 400 characters, a `tools/list` size ceiling, registry parity between tool `workerKind`s and worker handlers, and no bare `throw new Error` under `src/worker/handlers/`; a contract table runs every read tool on TypeScript 5.6.3, 5.9.3 and 6.0.3.
 - GitHub Actions CI runs `npm run typecheck && npm test` on every pull request to main.
 - package.json declares the supported Node range and the test setup fails clearly outside it.
+- Workers now cap materialized LanguageServices (`TS_MCP_MAX_MATERIALIZED_PROJECTS`) and evict the least-recently-used project at request boundaries; projects backing an outstanding `rename_preview` editId stay pinned until it is applied or dropped.
