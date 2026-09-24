@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-24T18:06:51Z
+**updated_at:** 2026-09-24T18:41:51Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -97,8 +97,6 @@
 | `projects-seeing-materializes-all` | Low | — | **Stop fan-outs materializing every project** — projectsSeeing builds every program, so under the new LRU cap each fan-out re-materializes evicted projects; pre-filter before getProgram. [type: enhancement] [source: backlog-remediate-20260924T150322Z] | S | items/projects-seeing-materializes-all.md |
 | `server-issue-text-duplicates-sdk` | Low | — | **Use the SDK zod issue formatter** — server.ts issueText hand-copies the SDK getParseErrorMessage and already differs on empty paths; import it or pin exact parity. [type: cleanup] [source: backlog-remediate-20260924T150322Z] | S | items/server-issue-text-duplicates-sdk.md |
 | `gitignore-worktrees-dir` | Low | — | **Ignore the .worktrees/ directory** — plan and sweep worktrees show as untracked in the primary checkout and break clean checks; add .worktrees/ to .gitignore. [type: chore] [source: backlog-remediate-20260924T150322Z] | S | items/gitignore-worktrees-dir.md |
-| `surface-param-descriptions` | Low | — | **Describe the 5 bare tool params** — give workspace_close/rename_apply/apply_with_verify/revert_apply_by_sequence params shared-fragment descriptions, add an undescribed-param guard, fix the stale revert.ts undo comment. [type: dx] [source: surface-copy-gaps] | M | items/surface-param-descriptions.md |
-| `server-initialize-instructions` | Low | — | **Return server instructions on initialize** — add initialize instructions: absolute tsconfig for workspace_load, the workspaceId rule, preview-apply-revert, and ast-grep for structural search. [type: dx] [source: surface-copy-gaps] | S | items/server-initialize-instructions.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer

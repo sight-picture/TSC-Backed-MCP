@@ -20,3 +20,15 @@ Stanza: `plan/surface-param-descriptions.md`
 ### 2. server-initialize-instructions
 
 Stanza: `plan/server-initialize-instructions.md`
+
+## Retrospective
+
+Run: `/backlog-remediate rows=surface-param-descriptions,server-initialize-instructions count=2`, 2026-09-24, after the route split of `surface-copy-gaps` (plan 20260924T180607Z, PR #92). Both rows direct; no plan review (direct-only).
+
+| id | PR | review | gate |
+|---|---|---|---|
+| surface-param-descriptions | #94 | pass | typecheck + full suite exit 0 (1070 passed); tools/list 21292 -> 21548 B (+256, ceiling raised by exactly that, reason in comment) |
+| server-initialize-instructions | #95 | pass, then orchestrator fix + re-review pass | typecheck + full suite exit 0 (1072 passed) |
+
+- The first review of #95 missed a false claim in SERVER_INSTRUCTIONS ("undo ... session memory only"); undo persists via the host undo store. Orchestrator fixed it (38cd3ad) with an e2e test rejecting a memory-only claim; cold re-review verified every instruction sentence against source.
+- Split plan 20260924T180607Z initially failed verify-closeout (anchorVerification pending); fixed in plan PR #93.
