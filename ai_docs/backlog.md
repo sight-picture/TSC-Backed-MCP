@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-24T14:40:55Z
+**updated_at:** 2026-09-24T15:57:11Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -58,8 +58,6 @@
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
 | `plan-wider-tool-catalog` | Medium | — | **Write plans for catalog slices S2-S5** — S1 (read surface) is built. Remaining: S2 analysis/ module (+semantic_grep), S3 LanguageService edit tools, S4 file operations, S5 LRU eviction + layer-5 worktree tests; roadmap in the S1 design doc. [type: docs] [source: plan-closeout-2026-09-23] | — | — |
-| `position-keyword-retarget` | Medium | — | **Stop keyword `text` re-targeting position tools** — `text:"export"` makes rename_preview stage a rename of the adjacent function; refuse reserved words with the identifiers on the line. [type: bug] [source: mcp-surface-audit-20260924] | M | items/position-keyword-retarget.md |
-| `tool-input-unknown-keys` | Medium | — | **Reject unknown tool arguments** — misspelled optional params (`filter`, `limit`) are silently stripped and the call succeeds unfiltered; refuse unknown keys with the valid names. [type: bug] [source: mcp-surface-audit-20260924] | S | items/tool-input-unknown-keys.md |
 | `missing-file-reported-as-noowner` | Medium | — | **Report missing files as FileNotFound** — a typo path answers NoOwner (reads) or silent `unchecked` (project_diagnostics files); check existence first and return a coded not-found error. [type: bug] [source: mcp-surface-audit-20260924] | M | items/missing-file-reported-as-noowner.md |
 | `symbol-search-library-declarations` | Medium | — | **Make includeDeclarations reach node_modules** — symbol_search passes excludeLibFiles=true always, so includeDeclarations never finds package declarations (useState: 0 hits). [type: bug] [source: field-test-20260924] | S | items/symbol-search-library-declarations.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
@@ -68,18 +66,10 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `tsconfig-graph-cycle-coverage` | Low | — | **Cover tsconfig reference cycles and use a Set for onPath** — self, mutual and long cycles are untested and the onPath membership scan is O(n^2) in graph depth. [type: defect] [source: graph-and-ownership-hardening] | S | items/tsconfig-graph-cycle-coverage.md |
 | `registry-error-codes` | Low | — | **Give workspace-registry errors tool-layer codes** — WorkspaceIdRequiredError and AmbiguousWorkspaceError are plain Error subclasses with no code to branch on. [type: defect] [source: graph-and-ownership-hardening] | S | items/registry-error-codes.md |
-| `worker-error-code-map-hardening` | Low | — | **Harden the worker error-code map** — an object-literal lookup resolves prototype keys to functions, and four of seven classes have no test pinning their code. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/worker-error-code-map-hardening.md |
-| `structural-guard-handle-alias-evasion` | Low | — | **Close the injected-handle guard alias and generic evasions** — a type alias or a generic annotation never reaches handleBindings. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/structural-guard-handle-alias-evasion.md |
-| `normalize-path-relative-branch-tests` | Low | — | **Pin normalizePath relative and drive-relative branches** — the deliberate no-clamp branch and the empty-string fallback have no tests, and the rooted-ness predicate is spelled twice. [type: chore] [source: backlog-remediate-20260923T032216Z] | S | items/normalize-path-relative-branch-tests.md |
 | `tool-annotation-hints-incomplete` | Low | — | **Declare openWorldHint false** — only two of four MCP annotation hints are set, so every tool on this closed-world server advertises possible external reach. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/tool-annotation-hints-incomplete.md |
-| `compiler-edits-any-escape-hatch` | Low | — | **Replace `type Ls = any` in compiler/edits** — an unexplained any alias disables the strict tsc gate across every LanguageService call in the rename-edit builder. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/compiler-edits-any-escape-hatch.md |
-| `sweep-addenda-stale-facts` | Low | — | **Refresh stale facts in the sweep addenda** — cited file sizes drifted and the changelogConvention note claims CHANGELOG.md does not exist yet. [type: docs] [source: backlog-remediate-20260923T032216Z] | S | items/sweep-addenda-stale-facts.md |
 | `readme-over-private-warn-budget` | Low | — | **Decide README.md size policy** — root README stays over the private-repo 600-token warn budget (under the 1200 hard cap); no docs/ dir exists yet to offload its tool-table/safety-properties content to. [type: docs] [source: doc-audit-refresh-20260923] | S | items/readme-over-private-warn-budget.md |
-| `lru-eviction-materialized-projects` | Low | — | **Add LRU eviction of materialized LanguageServices** — cap per-worker materialized projects, evict oldest-first, pin any project with an outstanding editId. [type: enhancement] [source: plan-closeout-2026-09-21-tsc-mcp-spine] | M | items/lru-eviction-materialized-projects.md |
 | `layer5-worktree-apply-roundtrip` | Low | — | **Add layer-5 apply round-trip tests in junctioned worktrees** — junction-graft TradeWise's gitignored deps into a disposable worktree so rename_apply/revert can run against it without touching the primary checkout. [type: test] [source: plan-closeout-2026-09-21-tsc-mcp-spine] | S | items/layer5-worktree-apply-roundtrip.md |
-| `source-text-bom-raw-char` | Low | — | **Write the BOM constant as an escape** — src/core/source-text.ts holds a raw invisible U+FEFF in the BOM constant; write it as an escape so it is visible in review. [type: cleanup] [source: s1-read-surface-review-20260923] | S | items/source-text-bom-raw-char.md |
 | `request-path-bare-throws` | Low | — | **Name the remaining request-path bare throws** — Bare Errors in compiler/edits, splice, worker/entry and tools/rename cross IPC as Unknown. Name them, widen the structural guard, reject registry/lifecycle kind collisions. [type: defect] [source: s1-read-surface-review-20260923] | L | items/request-path-bare-throws.md |
 | `runtime-read-dead-code` | Low | — | **Delete Runtime.read and #flagExternal** — Runtime.read and #flagExternal have no production callers now that tools use Runtime.query. Move the three tests that use them onto rt.query and delete both. [type: cleanup] [source: s1-read-surface-review-20260923] | S | items/runtime-read-dead-code.md |
 | `position-lexer-hardening` | Low | — | **Harden the position token lexer** — core/position.ts mis-lexes regex literals (quote/backtick/`//` inside), `\r\n` string continuation, `#!` shebang and NBSP/U+FEFF identifiers. Fix and update the documented limit. [type: defect] [source: s1-read-surface-review-20260923] | S | items/position-lexer-hardening.md |
