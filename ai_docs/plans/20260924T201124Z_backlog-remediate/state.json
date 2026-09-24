@@ -1,12 +1,12 @@
 {
   "schemaVersion": 4,
   "generatedAt": "2026-09-24T20:14:06.916Z",
-  "backlogSnapshot": "2026-09-24T19:18:08Z",
+  "backlogSnapshot": "2026-09-24T23:57:19Z",
   "addendaLoaded": true,
   "phase": "complete",
   "cycleCount": 0,
   "maxCycles": 2,
-  "completed": false,
+  "completed": true,
   "reviewStatus": "passed-with-warnings",
   "readyForExecute": true,
   "initiatives": [
@@ -861,7 +861,7 @@
     {
       "id": "repair-cycle-fails-fanouts",
       "order": 19,
-      "status": "pending",
+      "status": "merged",
       "backlogRowsClosed": [
         "repair-cycle-fails-fanouts"
       ],
@@ -887,14 +887,24 @@
         "ruleOneBundleResolved": null
       },
       "dependsOn": [],
-      "branch": null,
-      "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
+      "branch": "remediation/repair-cycle-fails-fanouts",
+      "worktreePath": ".worktrees/repair-cycle-fails-fanouts",
+      "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/123",
+      "mergedAt": "2026-09-24T23:56:41Z",
       "notes": null,
       "fileSetHash": "60071d472d2ee7e67756658ecc0e936b782e613ffd54ac2407082ada62ea64f7",
       "stanzaHash": "eab6f2a8ada4f251ee24f22620012afb559e1c466eeabc9c26c43cad93be653f",
-      "reviewedStanzaHash": "eab6f2a8ada4f251ee24f22620012afb559e1c466eeabc9c26c43cad93be653f"
+      "reviewedStanzaHash": "eab6f2a8ada4f251ee24f22620012afb559e1c466eeabc9c26c43cad93be653f",
+      "integrationGate": {
+        "pr": 123,
+        "base": "main",
+        "mainOid": "ee2f558721ac8fba62088456a1658fdfef8020e2",
+        "headOid": "12ac024c4ac130ccac1efd57aa616db7101ca668",
+        "gatedTree": "b455df471ae678d4f95045a09fc7c651b0556bbe",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/bd51be32-a3a3-46e7-9309-5f4d4475645c/scratchpad/20260924T201124Z_backlog-remediate/gates/gate-repair-cycle-fails-fanouts-pr123-20260924T235540493Z-11752.log",
+        "gatedAt": "2026-09-24T23:56:33.564Z"
+      }
     },
     {
       "id": "document-symbols-source-order",
@@ -1410,5 +1420,6 @@
   "planHash": "d7041884ae5f34ebf3e6180eed06c18d0aac9ae685d79ec5f007925a2c1697ad",
   "backlogSnapshotHash": "0bd7acbefe8fcacb6f9456542a2b39993d872897a97d71092e30c90a7a93b0d5",
   "reviewedPlanHash": "d7041884ae5f34ebf3e6180eed06c18d0aac9ae685d79ec5f007925a2c1697ad",
-  "reviewedBacklogSnapshotHash": "0bd7acbefe8fcacb6f9456542a2b39993d872897a97d71092e30c90a7a93b0d5"
+  "reviewedBacklogSnapshotHash": "0bd7acbefe8fcacb6f9456542a2b39993d872897a97d71092e30c90a7a93b0d5",
+  "completedAt": "2026-09-24T23:57:25.072Z"
 }
