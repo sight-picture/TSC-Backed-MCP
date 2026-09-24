@@ -50,6 +50,24 @@ describe('normalizePath', () => {
     expect(normalizePath('//srv/share')).toBe('//srv/share/');
     expect(normalizePath('//srv/share/')).toBe('//srv/share/');
   });
+
+  it('collapses traversal in a plain relative path without rooting it', () => {
+    expect(normalizePath('a/./b/../c')).toBe('a/c');
+    expect(normalizePath('a\\b\\..\\c')).toBe('a/c');
+  });
+
+  it('normalizes the empty string to "."', () => {
+    expect(normalizePath('')).toBe('.');
+  });
+
+  it('does not clamp .. in a drive-relative path (relative to the drive cwd)', () => {
+    expect(normalizePath('C:foo/../../bar')).toBe('C:../bar');
+  });
+
+  it('keeps a bare drive-relative C: as-is and uppercases a drive-relative letter', () => {
+    expect(normalizePath('C:')).toBe('C:');
+    expect(normalizePath('c:foo')).toBe('C:foo');
+  });
 });
 
 describe('parentDir', () => {
@@ -73,6 +91,10 @@ describe('parentDir', () => {
     expect(parentDir('C:/')).toBe('C:/');
     expect(parentDir('//srv/share')).toBe('//srv/share/');
     expect(parentDir('/')).toBe('/');
+  });
+
+  it('uses posix.dirname for a drive-relative path (no root to preserve)', () => {
+    expect(parentDir('C:foo/bar.json')).toBe('C:foo');
   });
 });
 
