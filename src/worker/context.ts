@@ -101,6 +101,8 @@ export function enforceCap(state: WorkerState): ProjectHost[] {
 // lazily on top of that (ProjectHost.materialize). A build starts the broken set afresh: a sibling
 // whose tsconfig cannot be read is skipped (it has no host) and remembered in `state.broken`, so it
 // is reported in `failed` and retried by refreshProjects; only a root failure makes the build throw.
+// This is the FIRST build (and the one after `reload`): no last-good node exists yet. A rebuild of a
+// live table (refreshProjects' repair branch) keeps each broken project's last-good node instead.
 export function projectsOf(state: WorkerState): ProjectHost[] {
   if (!state.projects) {
     const broken = new Map<string, string>();
@@ -121,6 +123,8 @@ export function projectsOf(state: WorkerState): ProjectHost[] {
 // clears the next time the config reads cleanly.
 // A broken project with NO host (it was already broken when the graph was built) is re-read too;
 // once it parses, the graph is rebuilt from disk so the project (and whatever it references) joins.
+// A project broken AT that rebuild keeps its last-good node (and so its host, its InvalidTsconfig
+// attribution and its last-good references) rather than dropping to NoOwner.
 export type { FailedProject };
 
 export function refreshProjects(state: WorkerState): { projects: ProjectHost[]; failed: FailedProject[] } {
@@ -152,13 +156,24 @@ export function refreshProjects(state: WorkerState): { projects: ProjectHost[]; 
       broken.set(path, e.detail);
       continue;
     }
-    // repaired: rebuild the graph. Should the rebuild itself fail (the root broke meanwhile), keep
-    // answering from the current table rather than leave the worker with none.
+    // repaired: rebuild the graph. A project broken right now keeps its last-good node through the
+    // rebuild (buildProjects' `lastGood`), exactly as the loop above keeps it. Should the rebuild
+    // itself fail (the root broke meanwhile), keep answering from the current table rather than
+    // leave the worker with none.
     const current = state.projects;
     const currentBroken = broken;
+    const snapshot = new Map(current.map((p) => [pathKey(p.node.path), { node: p.node, inputs: p.inputs }]));
     state.projects = undefined;
     try {
-      return { projects: projectsOf(state), failed: failedOf(state) };
+      const fresh = new Map<string, string>();
+      state.projects = buildProjects(
+        state.ts,
+        state.tsconfigPath,
+        (p, detail) => fresh.set(p, detail),
+        (p) => snapshot.get(pathKey(p)),
+      );
+      state.broken = fresh;
+      return { projects: state.projects, failed: failedOf(state) };
     } catch (e) {
       state.projects = current;
       state.broken = currentBroken;

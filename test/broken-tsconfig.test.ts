@@ -206,6 +206,27 @@ describe('a sibling tsconfig that is broken when the workspace is first loaded',
     expect(r.symbols).toHaveLength(1);
   });
 
+  it('repairing it rebuilds the graph WITHOUT dropping a sibling broken since load: that one keeps its last-good node', async () => {
+    const good = readFileSync(join(root, 'tsconfig.c.json'), 'utf8');
+    writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
+    id = (await load()).workspaceId;
+    writeFileSync(join(root, 'tsconfig.b.json'), '{ this is not json'); // B breaks mid-session...
+    const before = await fresh.status(id);
+    expect(before.projects?.map((p) => p.path)).toContainEqual(expect.stringMatching(/tsconfig\.b\.json$/)); // ...and keeps its last-good host
+    writeFileSync(join(root, 'tsconfig.c.json'), good); // repairing C rebuilds the graph from disk
+    const s = await fresh.status(id);
+    expect(s.failed?.map((f) => f.project)).toEqual([expect.stringMatching(/tsconfig\.b\.json$/)]);
+    expect(s.projects).toHaveLength(3);
+    expect(s.projects!.map((p) => p.path)).toContainEqual(expect.stringMatching(/tsconfig\.b\.json$/));
+    const err = await fresh
+      .query('documentSymbols', { workspaceId: id, file: join(root, 'src/b/consumer.ts') })
+      .then(() => undefined, (e: unknown) => e as { code?: string; message: string });
+    expect(err?.code).toBe('InvalidTsconfig');
+    expect(err?.message).toMatch(/Invalid tsconfig .*tsconfig\.b\.json/);
+    const d = (await fresh.query<{ unchecked?: string[] }>('projectDiagnostics', { workspaceId: id })).result;
+    expect(d.unchecked).toContainEqual(expect.stringMatching(/src\/b\/consumer\.ts$/));
+  });
+
   it('a position request on a file of the broken-at-load project is NoOwner naming the broken tsconfig', async () => {
     writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
     id = (await load()).workspaceId;

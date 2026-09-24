@@ -159,8 +159,19 @@ export function readConfigWith(ts: Ts) {
  * referenced is unknown until it parses again. Without `onBroken` every failure throws. The ROOT
  * failing still throws, and so does a graph left with no file-bearing project because its projects
  * are broken (their error, not "zero projects").
+ *
+ * `lastGood` (a rebuild of a live table, see worker/context.ts refreshProjects) supplies the node a
+ * broken NON-root config had before it broke: the config is still reported through `onBroken`, but
+ * the project keeps that node, so it stays hosted (its files answer InvalidTsconfig, not NoOwner)
+ * and its last-good `references` are still walked. Without it (or with no last-good node for the
+ * path) a broken config gets a file-less stub and has no host.
  */
-export function buildProjects(ts: Ts, rootTsconfig: string, onBroken?: (configPath: string, detail: string) => void): ProjectHost[] {
+export function buildProjects(
+  ts: Ts,
+  rootTsconfig: string,
+  onBroken?: (configPath: string, detail: string) => void,
+  lastGood?: (configPath: string) => { node: ConfigNode; inputs?: ConfigInputs } | undefined,
+): ProjectHost[] {
   const root = normalizePath(rootTsconfig);
   const read = readConfigTracked(ts);
   const inputs = new Map<string, ConfigInputs>();
@@ -173,6 +184,11 @@ export function buildProjects(ts: Ts, rootTsconfig: string, onBroken?: (configPa
     } catch (e) {
       if (!onBroken || !(e instanceof InvalidTsconfigError) || pathKey(p) === pathKey(root)) throw e;
       broken.push(e);
+      const kept = lastGood?.(p);
+      if (kept) {
+        if (kept.inputs) inputs.set(pathKey(kept.node.path), kept.inputs);
+        return kept.node;
+      }
       return { path: normalizePath(p), references: [], fileNames: [] }; // no files: resolveGraph skips it
     }
   };
