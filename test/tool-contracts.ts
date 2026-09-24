@@ -247,14 +247,16 @@ export const CONTRACTS: Contract[] = [
   },
   {
     // An imported interface at a use site (`shapes: Shape[]`): the alias symbol has no type of its
-    // own, so answering from it reports "any" (a confident wrong answer). Resolve through the import.
-    name: 'symbol_info on an imported interface at a use site reports its declared type, never "any"',
+    // own, so answering from it reports "any" (a confident wrong answer) and kind "alias". Resolve
+    // through the import: the declaration's type AND kind.
+    name: 'symbol_info on an imported interface at a use site reports its declared type and kind, never "any" or "alias"',
     tool: symbolInfoTool,
     args: (d) => at(src(d, 'use.ts'), 'Shape[]'),
     check: (r, d) => {
-      const { name, type, declaredAt } = r;
-      expect({ name, type, declaredAt }).toEqual({
+      const { name, kind, type, declaredAt } = r;
+      expect({ name, kind, type, declaredAt }).toEqual({
         name: 'Shape',
+        kind: 'interface',
         type: 'Shape',
         declaredAt: { file: 'src/shapes.ts', line: lineOf(d, 'shapes.ts', 'Shape'), text: 'Shape' },
       });
@@ -266,6 +268,7 @@ export const CONTRACTS: Contract[] = [
     args: (d) => at(src(d, 'use.ts'), 'Base)'),
     check: (r) => {
       expect(r.name).toBe('Base');
+      expect(r.kind).toBe('class');
       expect(r.type).toBe('typeof Base');
       expect(r.signatures).toEqual(['new (): Base']);
     },
