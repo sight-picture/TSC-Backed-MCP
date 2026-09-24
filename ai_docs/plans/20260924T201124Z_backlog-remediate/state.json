@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "generatedAt": "2026-09-24T20:12:06.583Z",
+  "generatedAt": "2026-09-24T20:14:06.916Z",
   "backlogSnapshot": "2026-09-24T19:18:08Z",
   "addendaLoaded": true,
   "phase": "skeleton",
@@ -109,37 +109,6 @@
       "status": "pending",
       "backlogRowsClosed": [
         "ts7-lsp-backend-spike"
-      ],
-      "productionFilesTouched": null,
-      "productionFiles": null,
-      "testFilesAdded": null,
-      "testFiles": null,
-      "docFiles": null,
-      "rowsClosedCount": 1,
-      "estimatedContextTokens": null,
-      "toolPolicy": null,
-      "scheduleHint": null,
-      "fanoutEstimate": null,
-      "fanoutOversize": false,
-      "deepenerStatus": "pending",
-      "deepenerFlags": {
-        "judgmentHeavy": false,
-        "anchorStale": false,
-        "ruleOneBundleResolved": null
-      },
-      "dependsOn": [],
-      "branch": null,
-      "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
-      "notes": null
-    },
-    {
-      "id": "request-path-bare-throws",
-      "order": 5,
-      "status": "pending",
-      "backlogRowsClosed": [
-        "request-path-bare-throws"
       ],
       "productionFilesTouched": null,
       "productionFiles": null,
@@ -290,39 +259,8 @@
       "notes": null
     },
     {
-      "id": "type-hierarchy-followups",
-      "order": 10,
-      "status": "pending",
-      "backlogRowsClosed": [
-        "type-hierarchy-followups"
-      ],
-      "productionFilesTouched": null,
-      "productionFiles": null,
-      "testFilesAdded": null,
-      "testFiles": null,
-      "docFiles": null,
-      "rowsClosedCount": 1,
-      "estimatedContextTokens": null,
-      "toolPolicy": null,
-      "scheduleHint": null,
-      "fanoutEstimate": null,
-      "fanoutOversize": false,
-      "deepenerStatus": "pending",
-      "deepenerFlags": {
-        "judgmentHeavy": false,
-        "anchorStale": false,
-        "ruleOneBundleResolved": null
-      },
-      "dependsOn": [],
-      "branch": null,
-      "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
-      "notes": null
-    },
-    {
       "id": "callers-callees-followups",
-      "order": 11,
+      "order": 10,
       "status": "pending",
       "backlogRowsClosed": [
         "callers-callees-followups"
@@ -353,7 +291,7 @@
     },
     {
       "id": "get-syntax-tree-followups",
-      "order": 12,
+      "order": 11,
       "status": "pending",
       "backlogRowsClosed": [
         "get-syntax-tree-followups"
@@ -384,7 +322,7 @@
     },
     {
       "id": "enclosing-symbol-followups",
-      "order": 13,
+      "order": 12,
       "status": "pending",
       "backlogRowsClosed": [
         "enclosing-symbol-followups"
@@ -414,70 +352,8 @@
       "notes": null
     },
     {
-      "id": "locate-relativizer-followups",
-      "order": 14,
-      "status": "pending",
-      "backlogRowsClosed": [
-        "locate-relativizer-followups"
-      ],
-      "productionFilesTouched": null,
-      "productionFiles": null,
-      "testFilesAdded": null,
-      "testFiles": null,
-      "docFiles": null,
-      "rowsClosedCount": 1,
-      "estimatedContextTokens": null,
-      "toolPolicy": null,
-      "scheduleHint": null,
-      "fanoutEstimate": null,
-      "fanoutOversize": false,
-      "deepenerStatus": "pending",
-      "deepenerFlags": {
-        "judgmentHeavy": false,
-        "anchorStale": false,
-        "ruleOneBundleResolved": null
-      },
-      "dependsOn": [],
-      "branch": null,
-      "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
-      "notes": null
-    },
-    {
-      "id": "diagnostics-tool-followups",
-      "order": 15,
-      "status": "pending",
-      "backlogRowsClosed": [
-        "diagnostics-tool-followups"
-      ],
-      "productionFilesTouched": null,
-      "productionFiles": null,
-      "testFilesAdded": null,
-      "testFiles": null,
-      "docFiles": null,
-      "rowsClosedCount": 1,
-      "estimatedContextTokens": null,
-      "toolPolicy": null,
-      "scheduleHint": null,
-      "fanoutEstimate": null,
-      "fanoutOversize": false,
-      "deepenerStatus": "pending",
-      "deepenerFlags": {
-        "judgmentHeavy": false,
-        "anchorStale": false,
-        "ruleOneBundleResolved": null
-      },
-      "dependsOn": [],
-      "branch": null,
-      "worktreePath": null,
-      "prUrl": null,
-      "mergedAt": null,
-      "notes": null
-    },
-    {
       "id": "symbol-info-followups",
-      "order": 16,
+      "order": 13,
       "status": "pending",
       "backlogRowsClosed": [
         "symbol-info-followups"
@@ -508,7 +384,7 @@
     },
     {
       "id": "cap-upper-bound",
-      "order": 17,
+      "order": 14,
       "status": "pending",
       "backlogRowsClosed": [
         "cap-upper-bound"
@@ -539,7 +415,7 @@
     },
     {
       "id": "symbol-info-alias-kind",
-      "order": 18,
+      "order": 15,
       "status": "pending",
       "backlogRowsClosed": [
         "symbol-info-alias-kind"
@@ -570,7 +446,7 @@
     },
     {
       "id": "noowner-broken-at-build",
-      "order": 19,
+      "order": 16,
       "status": "pending",
       "backlogRowsClosed": [
         "noowner-broken-at-build"
@@ -601,7 +477,7 @@
     },
     {
       "id": "rebuild-drops-lastgood-node",
-      "order": 20,
+      "order": 17,
       "status": "pending",
       "backlogRowsClosed": [
         "rebuild-drops-lastgood-node"
@@ -632,7 +508,7 @@
     },
     {
       "id": "broken-intermediate-descendants-unnamed",
-      "order": 21,
+      "order": 18,
       "status": "pending",
       "backlogRowsClosed": [
         "broken-intermediate-descendants-unnamed"
@@ -663,7 +539,7 @@
     },
     {
       "id": "repair-cycle-fails-fanouts",
-      "order": 22,
+      "order": 19,
       "status": "pending",
       "backlogRowsClosed": [
         "repair-cycle-fails-fanouts"
@@ -694,7 +570,7 @@
     },
     {
       "id": "document-symbols-source-order",
-      "order": 23,
+      "order": 20,
       "status": "pending",
       "backlogRowsClosed": [
         "document-symbols-source-order"
@@ -725,7 +601,7 @@
     },
     {
       "id": "position-text-echo-unbounded",
-      "order": 24,
+      "order": 21,
       "status": "pending",
       "backlogRowsClosed": [
         "position-text-echo-unbounded"
@@ -756,7 +632,7 @@
     },
     {
       "id": "writer-results-agent-shape",
-      "order": 25,
+      "order": 22,
       "status": "pending",
       "backlogRowsClosed": [
         "writer-results-agent-shape"
@@ -794,7 +670,7 @@
   },
   "selection": {
     "requestedCount": "auto",
-    "selectedCount": 25,
+    "selectedCount": 22,
     "skipped": [
       {
         "id": "plan-wider-tool-catalog",
@@ -815,6 +691,30 @@
       {
         "id": "publish-contract-care-switch",
         "reason": "dep-blocked"
+      },
+      {
+        "id": "type-hierarchy-followups",
+        "reason": "split-budget-exhausted"
+      },
+      {
+        "id": "locate-relativizer-followups",
+        "reason": "split-budget-exhausted"
+      },
+      {
+        "id": "diagnostics-tool-followups",
+        "reason": "split-budget-exhausted"
+      }
+    ],
+    "splits": [
+      {
+        "parent": "request-path-bare-throws",
+        "children": [
+          "empty-graph-error-code",
+          "request-path-named-errors",
+          "rename-difflimit-coded-error",
+          "bare-throw-guard-scope",
+          "registry-kind-collision-guard"
+        ]
       }
     ]
   }
