@@ -26,6 +26,7 @@
 - `rename_preview` now reports a `SourceUnreadable` error for an affected file it cannot read, instead of emitting edits and a precondition hash computed against empty text; preview text now comes from the program snapshot the rename spans index rather than a fresh disk read.
 - Usage results cap in-root hits before external ones, so external matches can no longer crowd workspace hits out of a capped result.
 - workspace_load refuses files that are not TypeScript/JavaScript project configs and resolves a directory to its own tsconfig.json.
+- Read tools answer library/import-only program files (flagged external) instead of NoOwner; writers and diagnostics stay owner-only.
 
 ### Changed
 
@@ -37,6 +38,7 @@
 - An unknown editId error now says whether the preview was evicted, already consumed, or never issued.
 - rename_preview reports diff size in the same unit as diffLimit and never truncates inside a surrogate pair.
 - Deduplicated the root-containment check and workspace teardown in Runtime (no behavior change).
+- Programs sync at most once per request: `project_diagnostics`, `workspace_diagnostics` and `find_references only:"type-positions"` no longer re-stat all program files per file or hit.
 
 ### Maintenance
 
