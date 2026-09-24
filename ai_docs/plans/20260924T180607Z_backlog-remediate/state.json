@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 4,
+  "generatedAt": "2026-09-24T18:06:10.031Z",
+  "backlogSnapshot": "2026-09-24T18:06:51Z",
+  "addendaLoaded": true,
+  "phase": "skeleton",
+  "cycleCount": 0,
+  "maxCycles": 2,
+  "completed": true,
+  "reviewStatus": "pending",
+  "readyForExecute": false,
+  "initiatives": [],
+  "anchorVerification": "pending",
+  "conflictGraph": {
+    "edges": [],
+    "degrees": {},
+    "zeroDegreeInitiatives": []
+  },
+  "selection": {
+    "requestedCount": 1,
+    "selectedCount": 1,
+    "skipped": [],
+    "splits": [
+      {
+        "parent": "surface-copy-gaps",
+        "children": [
+          "surface-param-descriptions",
+          "server-initialize-instructions"
+        ]
+      }
+    ]
+  },
+  "completedAt": "2026-09-24T18:06:52.423Z"
+}
