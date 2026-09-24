@@ -174,6 +174,15 @@ describe('scanner sanity: the rules see real violations (a guard never seen to f
     'const h: import("node:fs/promises").FileHandle = io.handle;\nawait h.truncate(0);',
     'const h = io.grab() as FileHandle;\nawait h.writev(bufs);',
     'function f(fh?: FileHandle) { fh.write(buf); }',
+    // local alias, alias of an alias, multi-line union alias, interface extension
+    'type Sink = FileHandle; function f(s: Sink) { s.write(b); }',
+    'type A = WriteStream;\ntype B = A;\nfunction f(out: B) { out.write(x); }',
+    'type Sink =\n  | FileHandle\n  | Buffer;\nfunction f(s: Sink) { s.write(b); }',
+    'interface Sink extends WriteStream {}\nfunction f(s: Sink) { s.write(b); }',
+    // a generic argument binds the container; the write is reached through a lookup chain
+    'const m: Map<string, FileHandle> = new Map();\nawait m.get(k)!.write(b);',
+    'const hs: Array<FileHandle> = [];\nawait hs[0].truncate(0);',
+    'function f(a: string, m: Map<string, WriteStream>) { m.get(a)?.write(x); }',
   ])('flags a write through an injected handle, with no fs import in the module: %j', (src) => {
     expect(usesFsWriteApi(stripComments(src))).toBe(false); // the existing rule is blind to it
     expect(usesInjectedWriteHandle(stripComments(src))).toBe(true);
@@ -185,6 +194,12 @@ describe('scanner sanity: the rules see real violations (a guard never seen to f
     'const io: EditIo = deps.io;\nio.write(file, text);', // EditIo is the sanctioned seam, not a raw handle
     'function f(fh: FileHandle) { return fh.close(); }',
     'const name = "WriteStream";',
+    // an alias to a non-handle type, and a container of a read-only type or read-only use
+    'type Sink = EditIo; function f(s: Sink) { s.write(b); }',
+    'const m: Map<string, ReadStream> = new Map();\nm.get(k)!.write(b);',
+    'const m: Map<string, FileHandle> = new Map();\nawait m.get(k)!.read(buf);\nawait m.get(k)!.close();',
+    // a comma outside `<>` still ends the annotation: `m` is not bound by `fh`'s type
+    'function f(fh: FileHandle, m: Map<string, EditIo>) { m.get(k)!.write(b); }',
   ])('does not flag %j as an injected-handle write', (src) => {
     expect(usesInjectedWriteHandle(stripComments(src))).toBe(false);
   });

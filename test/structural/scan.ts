@@ -180,29 +180,99 @@ export function usesChildProcessApi(code: string): boolean {
 // host/edit-store.ts receive an EditIo). Bind by TYPE NAME instead of by module specifier — src
 // currently contains zero FileHandle and zero WriteStream tokens, so the rule is decidable.
 
-const HANDLE_TYPES = String.raw`(?:FileHandle|WriteStream)`;
+//
+// Coverage (what the rule does and does not see):
+//  - a local alias resolves to a handle type: `type Sink = FileHandle`, a union alias whose
+//    continuation lines start with `|`/`&`, `interface Sink extends WriteStream {}`, and an alias
+//    of an alias (the alias pass iterates to a fixpoint).
+//  - a generic annotation binds the container: `m: Map<string, FileHandle>` (commas inside `<>`
+//    no longer end the annotation; a top-level comma still does).
+//  - a write reached through a lookup chain on a bound name: `m.get(k)!.write(`, `m.at(0)?.write(`,
+//    `m[k].write(`.
+//  - NOT covered: iteration (`for (const h of m.values()) h.write(`), destructuring out of a
+//    container, an alias imported from another module, or a handle returned by an unannotated
+//    call. Each needs flow analysis a text scan cannot do; add a synthetic case here if one of
+//    those shapes ever shows up in src.
+
+const HANDLE_TYPE_NAMES = ['FileHandle', 'WriteStream'];
 const HANDLE_WRITE_MEMBERS = ['write', 'writeFile', 'writev', 'truncate', 'createWriteStream'];
 
-// Every identifier whose declaration or type annotation names a write-capable handle: a
-// parameter, a class property, an annotated variable, or an `as` assertion.
-function handleBindings(code: string): string[] {
+// `\b` does not bound a name that starts or ends with `$`, so use explicit identifier edges.
+function typeAlternation(names: string[]): string {
+  return String.raw`(?<![\w$])(?:${idAlternation(names)})(?![\w$])`;
+}
+
+// Every local type name that resolves to a write-capable handle: the built-in names plus any
+// `type X = …` / `interface X extends …` whose right-hand side names one, iterated to a fixpoint
+// so `type A = FileHandle; type B = A;` resolves B.
+function handleTypeNames(code: string): string[] {
+  const decls: { name: string; rhs: string }[] = [];
+  // RHS runs to `;` or end of line, continuing across lines that start a union/intersection arm.
+  for (const m of code.matchAll(/\btype\s+([\w$]+)\s*(?:<[^=]*>)?\s*=\s*((?:[^;\n]|\n\s*[|&])*)/g)) {
+    decls.push({ name: m[1]!, rhs: m[2]! });
+  }
+  for (const m of code.matchAll(/\binterface\s+([\w$]+)\s*(?:<[^{]*>)?\s*extends\s+([^{]*)\{/g)) {
+    decls.push({ name: m[1]!, rhs: m[2]! });
+  }
+  const names = new Set(HANDLE_TYPE_NAMES);
+  for (let grew = true; grew; ) {
+    grew = false;
+    const re = new RegExp(typeAlternation([...names]));
+    for (const d of decls) {
+      if (!names.has(d.name) && re.test(d.rhs)) {
+        names.add(d.name);
+        grew = true;
+      }
+    }
+  }
+  return [...names];
+}
+
+// The annotation text that belongs to one binding: it ends at the first `,` or `)` outside any
+// `<…>` generic brackets (the next parameter / the end of the parameter list). The caller has
+// already stopped it at `;={}` and end of line.
+function annotationText(tail: string): string {
+  let angle = 0;
+  let paren = 0;
+  for (let i = 0; i < tail.length; i++) {
+    const c = tail[i];
+    if (c === '<') angle++;
+    else if (c === '>' && angle > 0) angle--;
+    else if (c === '(') paren++;
+    else if (c === ')') {
+      if (paren === 0 && angle === 0) return tail.slice(0, i);
+      if (paren > 0) paren--;
+    } else if (c === ',' && angle === 0 && paren === 0) return tail.slice(0, i);
+  }
+  return tail;
+}
+
+// Every identifier whose declaration or type annotation names a write-capable handle (directly,
+// through a local alias, or as a generic argument): a parameter, a class property, an annotated
+// variable, or an `as` assertion.
+function handleBindings(code: string, types: string): string[] {
   const out = new Set<string>();
-  const add = (re: RegExp) => {
-    for (const m of code.matchAll(re)) out.add(m[1]!);
-  };
   // The annotation may be qualified and may itself contain parentheses (`import('node:fs/
-  // promises').FileHandle`), so parens are allowed between the `:` and the type name; `,;={}`
-  // are not, which keeps the match from crossing into the next parameter or statement.
-  add(new RegExp(String.raw`\b([\w$]+)\s*[?!]?\s*:\s*[^,;={}\n]*\b${HANDLE_TYPES}\b`, 'g'));
-  add(new RegExp(String.raw`\b(?:const|let|var)\s+([\w$]+)\s*=\s*[^;\n]*\bas\s+[\w.]*\b${HANDLE_TYPES}\b`, 'g'));
+  // promises').FileHandle`). The lookahead does not consume, so the next parameter on the same
+  // line is still matched on its own.
+  const typeRe = new RegExp(types);
+  for (const m of code.matchAll(/\b([\w$]+)\s*[?!]?\s*:(?=\s*([^;={}\n]*))/g)) {
+    if (typeRe.test(annotationText(m[2]!))) out.add(m[1]!);
+  }
+  for (const m of code.matchAll(new RegExp(String.raw`\b(?:const|let|var)\s+([\w$]+)\s*=\s*[^;\n]*\bas\s+[\w.$]*${types}`, 'g'))) {
+    out.add(m[1]!);
+  }
   return [...out];
 }
 
 export function usesInjectedWriteHandle(code: string): boolean {
-  const ids = handleBindings(code);
+  const ids = handleBindings(code, typeAlternation(handleTypeNames(code)));
   if (ids.length === 0) return false;
   const names = HANDLE_WRITE_MEMBERS.join('|');
-  return new RegExp(String.raw`\b(?:${idAlternation(ids)})\s*\.\s*(?:${names})\s*\(`).test(code);
+  // Zero or more lookup steps (`.get(k)`, `.at(i)`, `[k]`, each optionally `?.`/`!`) between the
+  // bound name and the write call.
+  const step = String.raw`(?:\s*(?:\?\.|\.)\s*(?:get|at)\s*\([^()]*\)|\s*(?:\?\.)?\s*\[[^\]]*\])\s*!?`;
+  return new RegExp(String.raw`(?<![\w$])(?:${idAlternation(ids)})(?:${step})*\s*(?:\?\.|\.)\s*(?:${names})\s*\(`).test(code);
 }
 
 // --- rule: every tool declares readOnly explicitly -------------------------------------------
