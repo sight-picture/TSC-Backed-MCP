@@ -20,7 +20,8 @@ export type RenamePreviewSummary = {
   truncated: boolean;
   diff: string;
   diffTruncated: boolean;
-  diffBytes: number;
+  /** Full (untruncated) diff length in UTF-16 characters: the same unit as diffLimit. */
+  diffChars: number;
   diagnosticsBeforeCount: number;
 };
 
@@ -60,6 +61,17 @@ function relativizeDiffHeaders(diff: string, fileNames: string[], rel: Relativiz
 }
 
 /**
+ * The first `limit` UTF-16 characters of `s`, one fewer when the cut would separate a surrogate
+ * pair, so the result never ends in a lone high surrogate.
+ */
+function truncateChars(s: string, limit: number): string {
+  if (s.length <= limit) return s;
+  const last = s.charCodeAt(limit - 1);
+  const splitsPair = limit > 0 && last >= 0xd800 && last <= 0xdbff;
+  return s.slice(0, splitsPair ? limit - 1 : limit);
+}
+
+/**
  * The bounded view of a staged preview that the TOOL returns. The full edit (every span, every
  * precondition) stays staged server-side under `editId`: capping this summary never changes what
  * rename_apply writes.
@@ -75,7 +87,7 @@ export function summarizePreview(
     changes: fc.textChanges.length,
   }));
   const capped = capList(perFile, opts.cap ?? DEFAULT_FILE_CAP);
-  // Relativize BEFORE truncating/measuring, so diffLimit and diffBytes describe what is returned.
+  // Relativize BEFORE truncating/measuring, so diffLimit and diffChars describe what is returned.
   const diff = opts.rel ? relativizeDiffHeaders(p.diff, p.fileChanges.map((fc) => fc.fileName), opts.rel) : p.diff;
   return {
     editId: p.editId,
@@ -84,9 +96,9 @@ export function summarizePreview(
     totalLocations: perFile.reduce((n, f) => n + f.changes, 0),
     files: capped.items,
     truncated: capped.truncated,
-    diff: diff.length > limit ? diff.slice(0, limit) : diff,
+    diff: truncateChars(diff, limit),
     diffTruncated: diff.length > limit,
-    diffBytes: Buffer.byteLength(diff),
+    diffChars: diff.length,
     diagnosticsBeforeCount: p.diagnosticsBefore.length,
   };
 }
