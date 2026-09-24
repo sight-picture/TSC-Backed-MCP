@@ -37,6 +37,11 @@
 - A nonexistent file path now fails with a coded `FileNotFound` error naming the resolved path, and a directory path is refused as not a file; neither is reported as `NoOwner`, and `project_diagnostics` no longer lists a typo path in `unchecked`.
 - `symbol_search` `includeDeclarations: true` now searches `node_modules` packages (including `@types`) and the compiler default lib, not only project `.d.ts` files (`useState`, `Array` and `Promise` previously returned 0).
 - Fixed: workspace-resolution failures (missing, ambiguous, unknown, or no workspace loaded) are now typed errors that carry a stable code (`WorkspaceIdRequired`, `AmbiguousWorkspace`, `UnknownWorkspace`, `NoWorkspaceLoaded`), rendered as `[Code]` like worker errors, and an unknown `workspaceId` now lists the loaded ids.
+- find_implementations now returns implementations declared with quoted or computed member names.
+- callers_callees now points module-level callers at the call site and skips the cross-project scan when only callees are requested.
+- get_syntax_tree: the root reports line 1, the node cap is spent breadth-first so later statements are not starved, JSDoc lines resolve to their declaration, and a non-integer line is an InvalidArgument error.
+- enclosing_symbol steps over `using`/`await using` prefixes, anchors destructuring and `export default class` lines correctly, and no longer tokenizes the whole file per call.
+- Errors that echo agent input (SymbolNotOnLine and others) now truncate it, so one bad `text` no longer produces a 100 KB error.
 
 ### Changed
 
@@ -55,6 +60,8 @@
 - The UTF-8 BOM constant is written as a `\uFEFF` escape instead of a raw invisible character.
 - tools/list is about 13% smaller: the `$schema` URI, safe-integer bounds and `execution` field are no longer sent, with no descriptions or annotations lost; repeated workspace field text is shared in source; ceiling lowered to the measured size.
 - Every tool input now carries a description (workspace_close, rename_apply, apply_with_verify and revert_apply_by_sequence had bare params), enforced by a structural test; the revert tool's comment no longer claims undo is memory-only.
+- Smoke tests now assert non-vacuous find_implementations and whole-workspace project_diagnostics answers on real repos.
+- **BREAKING:** Writer results (`rename_apply`, `apply_with_verify`, `revert_last_apply`, `revert_apply_by_sequence`) now list `files` workspace-relative, with out-of-root files in `external`. `diagnosticsDelta` / `addedDiagnostics` entries use `{file, line, character, code, message}` instead of absolute `file` + raw `start`, so they chain into `diagnostic_details`.
 
 ### Maintenance
 
@@ -76,3 +83,14 @@
 - Workers now cap materialized LanguageServices (`TS_MCP_MAX_MATERIALIZED_PROJECTS`) and evict the least-recently-used project at request boundaries; projects backing an outstanding `rename_preview` editId stay pinned until it is applied or dropped.
 - Opt-in layer-5 smoke test (`TSC_MCP_SMOKE_APPLY=1`): a `rename_preview` then `rename_apply` then `revert_last_apply` round-trip on TradeWise in a disposable worktree with junction-grafted `node_modules`/`.next`, proving the primary checkout untouched.
 - The server now returns `instructions` on initialize: pass an absolute tsconfig to `workspace_load`, the workspaceId rule, the preview -> apply -> revert flow, and ast-grep for structural search.
+- Added: publishable npm packaging (`bin`, a `files` allow-list, a `prepack` build, MIT `LICENSE`) and Claude Code plugin manifests (`.claude-plugin/plugin.json`, `marketplace.json`, `mcp.json` launching a version-pinned `npx -y tsc-backed-mcp@<version>`), plus `SECURITY.md`/`CONTRIBUTING.md` and a packaging test that locks the pack file list and version lockstep.
+- Each worker now runs with `--max-old-space-size` (default 4096 MB), configurable with `TS_MCP_WORKER_MAX_OLD_SPACE_MB`.
+- TS 7 backend spike: `scripts/ts7-lsp-spike.mjs` drives a workspace's own `tsc --lsp` and diffs it against the current backend; findings and go/no-go in `ai_docs/design/2026-09-24-ts7-lsp-spike.md`.
+
+### Security
+
+- Workers no longer serve the test-only `boom`/`crash` request kinds unless `TS_MCP_DEBUG_KINDS=1` is set; production workers answer them as unknown.
+
+### Removed
+
+- Removed the unused `Runtime.read` raw pass-through and its `#flagExternal` helper; tests now go through `Runtime.query`, and read-containment tests assert the tool-layer `queriedFileExternal`/`external` flags.
