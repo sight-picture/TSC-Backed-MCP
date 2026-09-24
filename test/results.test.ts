@@ -117,6 +117,26 @@ describe('capHits + groupUsage (worker caps, host groups)', () => {
     expect(c).toMatchObject({ omitted: 50, truncated: true });
   });
 
+  it('with rootDir, in-root hits are capped ahead of external ones that sort earlier by absolute path', () => {
+    // '/a/node_modules' sorts before '/r/' by pathKey, so without rootDir the externals fill the cap
+    const externals = [hit('/a/node_modules/x.d.ts', 1), hit('/a/node_modules/x.d.ts', 9), hit('/a/y.ts', 4)];
+    const inRoot = [hit('/r/b.ts', 7), hit('/r/a.ts', 2)];
+    const hits = [...inRoot, ...externals];
+
+    expect(capHits(hits, 2).items.map((h) => h.file)).toEqual(['/a/node_modules/x.d.ts', '/a/node_modules/x.d.ts']);
+
+    const c = capHits(hits, 2, '/r');
+    expect(c.items.map((h) => [h.file, h.start])).toEqual([['/r/a.ts', 2], ['/r/b.ts', 7]]);
+    expect(c).toMatchObject({ total: 5, omitted: 3, truncated: true });
+  });
+
+  it('with rootDir, order is in-root then external, each by path then start; a sibling-prefixed dir is external', () => {
+    const hits = [hit('/r2/z.ts', 1), hit('/r/b.ts', 3), hit('/a/x.ts', 5), hit('/r/b.ts', 1), hit('/a/x.ts', 2)];
+    const c = capHits(hits, undefined, '/r/');
+    expect(c.items.map((h) => `${h.file}:${h.start}`)).toEqual(['/r/b.ts:1', '/r/b.ts:3', '/a/x.ts:2', '/a/x.ts:5', '/r2/z.ts:1']);
+    expect(c).toMatchObject({ total: 5, omitted: 0, truncated: false });
+  });
+
   it('groupUsage groups but never re-caps: it trusts the worker totals even when items < total', () => {
     const env = groupUsage({ items: [hit('/r/a.ts', 1)], total: 500, omitted: 499, truncated: true }, { rel });
     expect(env).toMatchObject({ total: 500, omitted: 499, truncated: true });

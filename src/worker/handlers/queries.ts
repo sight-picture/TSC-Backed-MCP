@@ -1,6 +1,6 @@
 import type { ProjectHost } from '../../compiler/project.js';
 import { projectsSeeing } from '../../compiler/project.js';
-import { normalizePath, pathKey } from '../../core/paths.js';
+import { normalizePath, parentDir, pathKey } from '../../core/paths.js';
 import { capHits, type FailedProject, type RawHit } from '../../core/results.js';
 import {
   assertOwnerHealthy,
@@ -84,7 +84,7 @@ export function usageQuery(
   for (const p of seeing) collect(p, ask(p, file, loc.position), file, loc.position, mk, opts, hits);
   const failed = failedOf(state);
   return {
-    ...capHits(hits, req.cap as number | undefined),
+    ...capHits(hits, req.cap as number | undefined, parentDir(state.tsconfigPath)),
     at: loc.at,
     ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
     projects: seeing.map((p) => p.node.path),
@@ -106,7 +106,7 @@ export function ownerQuery(
   const hits: RawHit[] = [];
   collect(owner, ask(owner, file, loc.position), file, loc.position, mk, opts, hits);
   return {
-    ...capHits(hits, req.cap as number | undefined),
+    ...capHits(hits, req.cap as number | undefined, parentDir(state.tsconfigPath)),
     at: loc.at,
     ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
     project: owner.node.path,
