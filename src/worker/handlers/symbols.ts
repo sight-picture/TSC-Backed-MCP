@@ -116,12 +116,14 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
       const kindList = Array.isArray(req.kinds) ? (req.kinds as unknown[]).map(String) : [];
       const kinds = kindList.length > 0 ? new Set(kindList) : undefined;
       const includeDeclarations = req.includeDeclarations === true;
+      // Excludes both project .d.ts files and "lib" files (anything in node_modules, and the default lib).
+      const excludeDeclarations = !includeDeclarations;
       const { projects: all } = refreshProjects(state);
       const mk = hitFactory();
       const found: Found[] = [];
       let fetchLimited = false;
       for (const p of healthy(state, all)) {
-        const items = (p.getLanguageService().getNavigateToItems(query, SEARCH_FETCH_LIMIT, undefined, !includeDeclarations, true) ?? []) as {
+        const items = (p.getLanguageService().getNavigateToItems(query, SEARCH_FETCH_LIMIT, undefined, excludeDeclarations, excludeDeclarations) ?? []) as {
           name: string;
           kind: string;
           containerName?: string;

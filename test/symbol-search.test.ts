@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { Supervisor, WorkerRemoteError } from '../src/host/supervisor.js';
 
 const oop = resolve('test/fixtures/oop/tsconfig.json');
@@ -21,12 +21,17 @@ async function search(tsconfig: string, extra: Record<string, unknown>): Promise
 }
 
 const OPTS = '{ "strict": true, "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "noEmit": true }';
-function singleProject(files: Record<string, string>): string {
+// `extra` paths are relative to the project root (e.g. a synthetic `node_modules` package).
+function singleProject(files: Record<string, string>, extra: Record<string, string> = {}): string {
   const root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-search-'));
   scratch.push(root);
   mkdirSync(join(root, 'src'), { recursive: true });
   writeFileSync(join(root, 'tsconfig.json'), `{ "compilerOptions": ${OPTS}, "include": ["src"] }`);
   for (const [name, text] of Object.entries(files)) writeFileSync(join(root, 'src', name), text);
+  for (const [rel, text] of Object.entries(extra)) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), text);
+  }
   return join(root, 'tsconfig.json');
 }
 
@@ -40,6 +45,34 @@ describe('symbolSearch', () => {
   it('a prefix does not drag in lib.dom symbols', async () => {
     const r = await search(oop, { query: 'Bas' });
     expect(r.items.map((i) => i.name)).toEqual(['Base']);
+  });
+
+  // Temp fixtures also see repo-root @types/* (node), so these assert by name+file, never totals.
+  const reactDts = /node_modules[\\/]@types[\\/]react[\\/]index\.d\.ts$/;
+  function withReactTypes(): string {
+    return singleProject(
+      { 'app.ts': "import { useState } from 'react';\nexport const initial = useState;\n" },
+      { 'node_modules/@types/react/index.d.ts': 'export declare function useState<S>(initial: S): [S, (next: S) => void];\n' },
+    );
+  }
+
+  it('includeDeclarations searches node_modules packages (@types included)', async () => {
+    const r = await search(withReactTypes(), { query: 'useState', includeDeclarations: true });
+    expect(r.items.some((i) => i.name === 'useState' && reactDts.test(i.file))).toBe(true);
+  });
+
+  it('without includeDeclarations no node_modules declaration is returned', async () => {
+    const r = await search(withReactTypes(), { query: 'useState' });
+    expect(r.items.some((i) => /node_modules/.test(i.file))).toBe(false);
+  });
+
+  it('includeDeclarations searches the compiler default lib; without it the lib is excluded', async () => {
+    const ts = singleProject({ 'main.ts': 'export const x = 1;\n' });
+    const isLib = (i: Item) => /(^|[\\/])lib\.[^\\/]*\.d\.ts$/.test(i.file);
+    const on = await search(ts, { query: 'Promise', kinds: ['interface'], includeDeclarations: true });
+    expect(on.items.some((i) => i.name === 'Promise' && isLib(i))).toBe(true);
+    const off = await search(ts, { query: 'Promise', kinds: ['interface'] });
+    expect(off.items.some(isLib)).toBe(false);
   });
 
   it('kinds keeps only the listed compiler kinds; the same query without it returns the others too', async () => {
