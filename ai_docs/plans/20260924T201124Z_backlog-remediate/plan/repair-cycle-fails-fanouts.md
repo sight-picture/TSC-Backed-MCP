@@ -1,0 +1,14 @@
+| Field | Content |
+|---|---|
+| Route | direct |
+| Diagnosis | At HEAD `243a118` `refreshProjects`' repair branch (`src/worker/context.ts:155-166`) sets `state.projects = undefined` and rebuilds; on failure it restores the table and broken map but rethrows anything that is not `InvalidTsconfigError` (:165), including `TsconfigCycleError` (`src/core/tsconfig-graph.ts:6,35`) when the repair introduced a reference cycle. Every later refresh re-attempts the rebuild, so every fan-out and `workspace_status` fails until the cycle is fixed; owner-only reads still work. |
+| Approach | Acceptance (verbatim): a repair that introduces a project-reference cycle does not make every fan-out and `workspace_status` fail: the cycle is reported in `failed` and requests keep answering from the restored project table; a test repairs a broken sibling in a way that creates a cycle and asserts fan-outs still answer and name the cycle. Implementation: in the repair-branch catch, also handle `TsconfigCycleError`: restore `state.projects`/`state.broken` as today, then keep the repaired config broken with the cycle as its detail (`broken.set(path, <cycle message>)`), so `failedOf` reports it and the loop `break`s instead of throwing. The next refresh re-reads it as a broken, unhosted config (behaviour otherwise unchanged). Test in `test/broken-tsconfig.test.ts`: break sibling C at load, repair it so that it references a project that references C, call a fan-out (`findReferences`) and `projects`, assert both answer and `failed` names C with the cycle. |
+| Scope | Production 1 (`src/worker/context.ts`). Tests 1 (`test/broken-tsconfig.test.ts`). |
+| Tool policy | edit-only |
+| Estimated context cost | 20000 |
+| Risks | `FailedProject.code` is typed as the literal `InvalidTsconfig`; a cycle reported under it is a slight overload (a `TsconfigCycle` code exists in `src/core/error-codes.ts:14,35`) - keep the literal unless widening stays inside this file, and make the message name the cycle. Shared file `context.ts` repair branch with `rebuild-drops-lastgood-node` (changes the `buildProjects` call in the same branch but leaves this catch to this initiative) and `noowner-broken-at-build`; serialized via the conflict graph. |
+| Validation | `npx vitest run test/broken-tsconfig.test.ts test/refresh.test.ts`; `npx tsc --noEmit -p tsconfig.json`; fast gates `npx vitest run test/structural test/registration.test.ts`; full `npm run typecheck && npm test` (ci_equivalent, at landing). |
+| Performance review | N/A — correctness fix, no hot-path changes. |
+| CHANGELOG category | Fixed |
+| CHANGELOG entry (draft) | Repairing a tsconfig so that it creates a project-reference cycle no longer breaks every fan-out; the cycle is reported in `failed` and requests keep answering. |
+| Backlog sync | Close rows: [repair-cycle-fails-fanouts]. |
