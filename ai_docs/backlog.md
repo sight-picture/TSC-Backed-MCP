@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-24T16:48:17Z
+**updated_at:** 2026-09-24T16:56:33Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -64,7 +64,6 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `tool-annotation-hints-incomplete` | Low | — | **Declare openWorldHint false** — only two of four MCP annotation hints are set, so every tool on this closed-world server advertises possible external reach. [type: defect] [source: backlog-remediate-20260923T032216Z] | S | items/tool-annotation-hints-incomplete.md |
 | `readme-over-private-warn-budget` | Low | — | **Decide README.md size policy** — root README stays over the private-repo 600-token warn budget (under the 1200 hard cap); no docs/ dir exists yet to offload its tool-table/safety-properties content to. [type: docs] [source: doc-audit-refresh-20260923] | S | items/readme-over-private-warn-budget.md |
 | `request-path-bare-throws` | Low | — | **Name the remaining request-path bare throws** — Bare Errors in compiler/edits, splice, worker/entry and tools/rename cross IPC as Unknown. Name them, widen the structural guard, reject registry/lifecycle kind collisions. [type: defect] [source: s1-read-surface-review-20260923] | L | items/request-path-bare-throws.md |
 | `runtime-read-dead-code` | Low | — | **Delete Runtime.read and #flagExternal** — Runtime.read and #flagExternal have no production callers now that tools use Runtime.query. Move the three tests that use them onto rt.query and delete both. [type: cleanup] [source: s1-read-surface-review-20260923] | S | items/runtime-read-dead-code.md |
@@ -98,7 +97,6 @@
 | `worker-handler-any-escape-hatches` | Low | — | **Type the remaining compiler any aliases** — `type Ts = any` in three worker handlers plus `getLanguageService()`/`getProgram(): any`; replace with structural types like RenameLanguageService. [type: defect] [source: backlog-remediate-20260924T150322Z] | M | items/worker-handler-any-escape-hatches.md |
 | `worker-max-old-space-size` | Low | — | **Apply the designed per-worker heap cap** — the design promises a documented --max-old-space-size per worker but fork passes no execArgv; add a configurable flag and a test. [type: defect] [source: backlog-remediate-20260924T150322Z] | S | items/worker-max-old-space-size.md |
 | `projects-seeing-materializes-all` | Low | — | **Stop fan-outs materializing every project** — projectsSeeing builds every program, so under the new LRU cap each fan-out re-materializes evicted projects; pre-filter before getProgram. [type: enhancement] [source: backlog-remediate-20260924T150322Z] | S | items/projects-seeing-materializes-all.md |
-| `tools-list-bytes-mirror-fidelity` | Low | — | **Measure tools/list as the SDK serializes it** — the byte-ceiling guard builds its own mirror (zod defaults, fixed annotations) that differs from the wire; measure via an SDK client and re-baseline with sign-off. [type: defect] [source: backlog-remediate-20260924T150322Z] | S | items/tools-list-bytes-mirror-fidelity.md |
 | `server-issue-text-duplicates-sdk` | Low | — | **Use the SDK zod issue formatter** — server.ts issueText hand-copies the SDK getParseErrorMessage and already differs on empty paths; import it or pin exact parity. [type: cleanup] [source: backlog-remediate-20260924T150322Z] | S | items/server-issue-text-duplicates-sdk.md |
 | `gitignore-worktrees-dir` | Low | — | **Ignore the .worktrees/ directory** — plan and sweep worktrees show as untracked in the primary checkout and break clean checks; add .worktrees/ to .gitignore. [type: chore] [source: backlog-remediate-20260924T150322Z] | S | items/gitignore-worktrees-dir.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->

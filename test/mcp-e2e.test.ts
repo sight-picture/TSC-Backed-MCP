@@ -62,6 +62,7 @@ describe('MCP server over stdio', () => {
       const writer = WRITERS.includes(t.name);
       expect(t.annotations?.readOnlyHint, t.name).toBe(!writer);
       expect(t.annotations?.destructiveHint, t.name).toBe(writer);
+      expect(t.annotations?.openWorldHint, t.name).toBe(false);
       expect(t.description, t.name).toBeTruthy();
     }
     expect((byName.rename_apply!.inputSchema.required ?? []) as string[]).toEqual(expect.arrayContaining(['workspaceId', 'editId']));

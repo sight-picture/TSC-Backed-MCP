@@ -62,7 +62,11 @@ export function createServer(runtime: Runtime = new Runtime(createApplyIo)): Mcp
       {
         description: t.description,
         inputSchema: t.inputSchema,
-        annotations: { readOnlyHint: t.readOnly, destructiveHint: !t.readOnly },
+        // Closed world: every tool acts only on the local workspace through its own compiler, never
+        // an external system. openWorldHint defaults to true in the MCP spec, so it must be explicit.
+        // idempotentHint is left unset: it is meaningless for read-only tools, and false is correct
+        // for the writers (a second apply or revert is not a no-op).
+        annotations: { readOnlyHint: t.readOnly, destructiveHint: !t.readOnly, openWorldHint: false },
       },
       invoke,
     );
