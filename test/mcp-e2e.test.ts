@@ -85,6 +85,17 @@ describe('MCP server over stdio', () => {
     expect(r.json).toMatchObject({ name: 'tsc-backed-mcp', protocol: 'stdio' });
   });
 
+  it('returns agent-facing instructions on initialize', async () => {
+    client = await connect();
+    const instructions = client.getInstructions();
+    expect(typeof instructions).toBe('string');
+    for (const point of ['workspace_load', 'ABSOLUTE', 'workspaceId', 'rename_preview', 'revert', 'ast-grep']) {
+      expect(instructions, point).toContain(point);
+    }
+    // Paid once per session: keep it a few lines.
+    expect(instructions!.length).toBeLessThan(800);
+  });
+
   it('full workflow: load -> read tools -> preview -> apply -> revert, on real files', async () => {
     client = await connect();
     const tsconfig = join(root, 'tsconfig.json');
