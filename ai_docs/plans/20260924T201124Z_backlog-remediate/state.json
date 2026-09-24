@@ -802,7 +802,7 @@
     {
       "id": "broken-intermediate-descendants-unnamed",
       "order": 18,
-      "status": "in-review",
+      "status": "merged",
       "backlogRowsClosed": [
         "broken-intermediate-descendants-unnamed"
       ],
@@ -833,7 +833,7 @@
       "branch": "remediation/broken-intermediate-descendants-unnamed",
       "worktreePath": ".worktrees/broken-intermediate-descendants-unnamed",
       "prUrl": "https://github.com/darylmcd/TSC-Backed-MCP/pull/121",
-      "mergedAt": null,
+      "mergedAt": "2026-09-24T23:36:32Z",
       "notes": null,
       "fileSetHash": "6f6630427732d0b27ef9ab64e184b881fd5042d6acf501de0ff9a02d97f03d18",
       "stanzaHash": "6af530d14eec739214a56136a47b2ba13368660bc31deca19aeb132abcc5b7d1",
@@ -846,7 +846,17 @@
           "previousStanzaHash": "3ed7ac0d1daff9c78b01ee65c457cfbbcde5c95b975a1c031b3ed5426ee78c0b",
           "stanzaHash": "6af530d14eec739214a56136a47b2ba13368660bc31deca19aeb132abcc5b7d1"
         }
-      ]
+      ],
+      "integrationGate": {
+        "pr": 121,
+        "base": "main",
+        "mainOid": "70487b7e9693a05b52230337a760aaa607230248",
+        "headOid": "8f59062574beee9a5d6b33a80814cd4ed5ab2102",
+        "gatedTree": "2a328baf7a972c883c87207973403c1a76e75256",
+        "exit": 0,
+        "log": "C:/Users/daryl/AppData/Local/Temp/claude/C--Code-Repo-TSC-Backed-MCP/bd51be32-a3a3-46e7-9309-5f4d4475645c/scratchpad/20260924T201124Z_backlog-remediate/gates/gate-broken-intermediate-descendants-unnamed-pr121-20260924T233525269Z-35208.log",
+        "gatedAt": "2026-09-24T23:36:25.637Z"
+      }
     },
     {
       "id": "repair-cycle-fails-fanouts",
