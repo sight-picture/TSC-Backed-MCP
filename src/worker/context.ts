@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { buildProjects, projectsSeeing, readConfigWith, type ProjectHost } from '../compiler/project.js';
+import { buildProjects, describeBrokenConfig, projectsSeeing, readConfigWith, type ProjectHost } from '../compiler/project.js';
 import { inputsUnchanged, readConfigTracked } from '../compiler/config-inputs.js';
 import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { collectDiagnostics } from '../compiler/diagnostics.js';
@@ -153,7 +153,7 @@ export function refreshProjects(state: WorkerState): { projects: ProjectHost[]; 
       read(path);
     } catch (e) {
       if (!(e instanceof InvalidTsconfigError)) throw e;
-      broken.set(path, e.detail);
+      broken.set(path, describeBrokenConfig(state.ts, e).detail); // the same detail buildProjects reported
       continue;
     }
     // repaired: rebuild the graph. A project broken right now keeps its last-good node through the

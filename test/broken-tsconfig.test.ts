@@ -243,3 +243,63 @@ describe('a sibling tsconfig that is broken when the workspace is first loaded',
     await expect(load()).rejects.toThrowError(/Invalid tsconfig .*tsconfig\.a\.json/);
   });
 });
+
+// root -> z (healthy leaf) + mid (solution-style, broken at load) -> x (by directory) + y (by file).
+// The projects reachable only through the broken intermediate must load or be reported, never vanish.
+describe('an intermediate (solution-style) tsconfig that is broken when the workspace is first loaded', () => {
+  let dir: string;
+  let fresh: Runtime;
+  const leaf = (name: string, ref?: string) => {
+    mkdirSync(join(dir, name), { recursive: true });
+    const refs = ref ? `, "references": [{ "path": "${ref}" }]` : '';
+    writeFileSync(join(dir, name, 'tsconfig.json'), `{ "compilerOptions": { "noEmit": true }, "include": ["*.ts"]${refs} }`);
+    writeFileSync(join(dir, name, `${name}.ts`), `export const ${name} = 1;\n`);
+  };
+  const load = async () => {
+    fresh = new Runtime(createApplyIo);
+    return fresh.load(join(dir, 'tsconfig.json'));
+  };
+  const projectPaths = (ps: { path: string }[]) => ps.map((p) => p.path.replace(/\\/g, '/')).sort();
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(resolve('test/fixtures'), '.tmp-broken-mid-'));
+    writeFileSync(join(dir, 'tsconfig.json'), '{ "files": [], "references": [{ "path": "./z" }, { "path": "./tsconfig.mid.json" }] }');
+    for (const n of ['x', 'y', 'z']) leaf(n);
+  });
+  afterEach(() => {
+    fresh?.dispose();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('a syntax error that still names its references: every project below it loads, and it alone is in `failed`', async () => {
+    // Missing comma: invalid, yet TypeScript's reader still recovers `references` (directory + file forms).
+    writeFileSync(join(dir, 'tsconfig.mid.json'), '{ "files": [] "references": [{ "path": "./x" }, { "path": "./y/tsconfig.json" }] }');
+    const loaded = await load();
+    expect(projectPaths(loaded.projects)).toEqual([
+      expect.stringMatching(/\/x\/tsconfig\.json$/),
+      expect.stringMatching(/\/y\/tsconfig\.json$/),
+      expect.stringMatching(/\/z\/tsconfig\.json$/),
+    ]);
+    expect(loaded.failed?.map((f) => f.project)).toEqual([expect.stringMatching(/tsconfig\.mid\.json$/)]);
+    expect(loaded.failed![0]!.message).not.toMatch(/not loaded/);
+    const r = (await fresh.query<{ symbols: unknown[] }>('documentSymbols', { workspaceId: loaded.workspaceId, file: join(dir, 'x/x.ts') }))
+      .result;
+    expect(r.symbols).toHaveLength(1);
+  });
+
+  it('a config too broken to name any reference is in `failed` with the stated reason, which survives a refresh', async () => {
+    writeFileSync(join(dir, 'tsconfig.mid.json'), '{ this is not json');
+    const loaded = await load();
+    expect(projectPaths(loaded.projects)).toEqual([expect.stringMatching(/\/z\/tsconfig\.json$/)]);
+    expect(loaded.failed?.map((f) => f.project)).toEqual([expect.stringMatching(/tsconfig\.mid\.json$/)]);
+    expect(loaded.failed![0]!.message).toMatch(/any projects it references are not loaded until it parses/);
+    const s = await fresh.status(loaded.workspaceId);
+    expect(s.failed?.map((f) => f.message)).toEqual([expect.stringMatching(/not loaded until it parses/)]);
+  });
+
+  it('a reference cycle through the broken intermediate still fails the load as a cycle', async () => {
+    writeFileSync(join(dir, 'tsconfig.mid.json'), '{ "files": [] "references": [{ "path": "./x" }] }');
+    leaf('x', '../tsconfig.mid.json');
+    await expect(load()).rejects.toThrowError(/tsconfig reference cycle: .*tsconfig\.mid\.json/);
+  });
+});

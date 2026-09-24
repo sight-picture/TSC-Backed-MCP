@@ -77,6 +77,14 @@ function literalIncludeDirs(basePath: string, includes: readonly string[] | unde
     .map((s) => dirname(resolve(basePath, s)));
 }
 
+/**
+ * Resolve one `references[].path` of the config at `configPath` as TypeScript does: relative to the
+ * config's directory, naming either a directory (its tsconfig.json) or a config file.
+ */
+export function resolveReferencePath(ts: Ts, configPath: string, refPath: string): string {
+  return normalizePath(ts.resolveProjectReferencePath({ path: resolve(dirname(configPath), refPath) }));
+}
+
 // `fileNames` MUST come from parseJsonConfigFileContent (config-derived roots), never
 // from program.getSourceFiles(): ownership routing counts roots, and files pulled in
 // only through imports must not become owned.
@@ -107,9 +115,7 @@ export function readConfigTracked(ts: Ts) {
     const parsed = ts.parseJsonConfigFileContent(read.config, host, base);
     const node: ConfigNode = {
       path: normalizePath(p),
-      references: (read.config.references ?? []).map((r: { path: string }) =>
-        normalizePath(ts.resolveProjectReferencePath({ path: resolve(base, r.path) })),
-      ),
+      references: (read.config.references ?? []).map((r: { path: string }) => resolveReferencePath(ts, p, r.path)),
       fileNames: parsed.fileNames.map(normalizePath),
       options: parsed.options,
     };
