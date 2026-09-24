@@ -78,8 +78,60 @@ describe('codeIdentifiers', () => {
     expect(names('const é = 1')).toEqual(['const', 'é']);
   });
 
-  it('DOCUMENTED LIMIT: regex literals are not recognised, so their letters read as code', () => {
-    expect(names('x = /ab/.test(y)')).toEqual(['x', 'ab', 'test', 'y']);
+  it('skips a regex literal and its flags, including a quote, backtick or // inside it', () => {
+    expect(names('x = /ab/.test(y)')).toEqual(['x', 'test', 'y']);
+    expect(names(`x = /a"b/g; after`)).toEqual(['x', 'after']);
+    expect(names("x = /a'b/; after")).toEqual(['x', 'after']);
+    expect(names('x = /a`b/; after')).toEqual(['x', 'after']);
+    expect(names('x = /https?:\\/\\/host/i; after')).toEqual(['x', 'after']);
+    expect(names('x = /a//; after')).toEqual(['x', 'after']);
+  });
+
+  it('tells regex from division by the previous token', () => {
+    expect(names('q = a / b / c')).toEqual(['q', 'a', 'b', 'c']);
+    expect(names('x = /ab/g')).toEqual(['x']);
+    expect(names('f(a) / b / c')).toEqual(['f', 'a', 'b', 'c']);
+    expect(names('arr[0] / b / c')).toEqual(['arr', 'b', 'c']);
+    expect(names('i++ / b / c')).toEqual(['i', 'b', 'c']);
+    expect(names('2 / b / c')).toEqual(['b', 'c']);
+    expect(names('/ab/.test(s)')).toEqual(['test', 's']);
+  });
+
+  it('a / inside a [...] class does not close the regex', () => {
+    expect(names('x = /[/"]x/; after')).toEqual(['x', 'after']);
+    expect(names('x = /a\\/b"/; after')).toEqual(['x', 'after']);
+  });
+
+  it('a regex after an expression-starting keyword is a regex', () => {
+    expect(names('return /ab/.test(s)')).toEqual(['return', 'test', 's']);
+    expect(names('typeof /ab/')).toEqual(['typeof']);
+    expect(names('`${/a"b/.source} ${c}`')).toEqual(['source', 'c']);
+  });
+
+  it('an unclosed regex on its line falls back to division', () => {
+    expect(names('x = / a\nb / c')).toEqual(['x', 'a', 'b', 'c']);
+  });
+
+  it('DOCUMENTED LIMIT: a regex directly after `)` or a block `}` reads as division', () => {
+    expect(names('if (x) /ab/.test(s)')).toEqual(['if', 'x', 'ab', 'test', 's']);
+  });
+
+  it('a \\ line continuation in a string consumes \\r\\n as one unit', () => {
+    expect(names('const s = "a\\\r\nb c"; after')).toEqual(['const', 's', 'after']);
+    expect(names("const s = 'a\\\nb c'; after")).toEqual(['const', 's', 'after']);
+  });
+
+  it('skips a leading #! shebang line', () => {
+    expect(names('#!/usr/bin/env node\nconst a = 1;')).toEqual(['const', 'a']);
+    expect(names('#!/usr/bin/env node')).toEqual([]);
+    expect(names('a; #!x')).toEqual(['a', 'x']);
+  });
+
+  it('NBSP, U+FEFF and other Unicode whitespace separate identifiers', () => {
+    expect(names('a b')).toEqual(['a', 'b']);
+    expect(names('﻿a﻿b')).toEqual(['a', 'b']);
+    expect(names('a　b c')).toEqual(['a', 'b', 'c']);
+    expect(names('const 𝒳 = 1')).toEqual(['const', '𝒳']);
   });
 });
 
@@ -249,6 +301,6 @@ describe('isIdentifierText', () => {
   });
 
   it('rejects anything that is not a single identifier (an expression span, punctuation, empty)', () => {
-    for (const s of ['', 'new Base()', '.b', 'a b', '1a', 'a-b']) expect(isIdentifierText(s), s).toBe(false);
+    for (const s of ['', 'new Base()', '.b', 'a b', '1a', 'a-b', 'a b', '﻿a']) expect(isIdentifierText(s), s).toBe(false);
   });
 });

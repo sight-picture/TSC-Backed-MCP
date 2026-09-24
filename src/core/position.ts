@@ -48,8 +48,30 @@ export class LineIndex {
   }
 }
 
-const isIdStart = (c: string): boolean => /[A-Za-z_$\u0080-\uffff]/.test(c);
-const isIdPart = (c: string): boolean => /[A-Za-z0-9_$\u0080-\uffff]/.test(c);
+/**
+ * Identifier characters, as a regex character-class body. Non-ASCII is approximated as
+ * `\u0080-\uffff` (surrogate halves included, so astral letters stay one token) MINUS the Unicode
+ * whitespace code points ECMAScript treats as separators: U+00A0, U+1680, U+2000-U+200A,
+ * U+2028/U+2029, U+202F, U+205F, U+3000 and U+FEFF. The one shared definition feeds the lexer and
+ * `isIdentifierText`, so the two cannot drift.
+ */
+const ID_START_CLASS =
+  'A-Za-z_$\\u0080-\\u009f\\u00a1-\\u167f\\u1681-\\u1fff\\u200b-\\u2027\\u202a-\\u202e' +
+  '\\u2030-\\u205e\\u2060-\\u2fff\\u3001-\\ufefe\\uff00-\\uffff';
+const ID_START_RE = new RegExp(`[${ID_START_CLASS}]`);
+const ID_PART_RE = new RegExp(`[${ID_START_CLASS}0-9]`);
+const IDENTIFIER_TEXT_RE = new RegExp(`^#?[${ID_START_CLASS}][${ID_START_CLASS}0-9]*$`);
+const isIdStart = (c: string): boolean => ID_START_RE.test(c);
+const isIdPart = (c: string): boolean => ID_PART_RE.test(c);
+
+/** Keywords after which an expression (so a regex literal, not a division) starts. */
+const REGEX_AFTER_KEYWORDS: ReadonlySet<string> = new Set([
+  'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else',
+  'yield', 'await',
+]);
+
+const isLineTerminator = (c: string | undefined): boolean =>
+  c === '\n' || c === '\r' || c === '\u2028' || c === '\u2029';
 
 /**
  * ECMAScript reserved words plus the strict-mode reserved words: they never name a symbol, so a
@@ -70,16 +92,64 @@ export const RESERVED_WORDS: ReadonlySet<string> = new Set([
 
 /**
  * Every identifier, keyword and `#private` name that appears as CODE, in source order. Comments,
- * string contents and template-literal text are skipped; identifiers inside `${...}` are code.
- * Keywords are lexed (other helpers step over `export const` etc.), but a reserved word is not
- * addressable by `resolveToken` (RESERVED_WORDS).
- * Non-ASCII characters count as identifier characters (an approximation). Regex literals are NOT
- * recognised: their letters read as code (documented limit).
+ * string contents, template-literal text, regex literals and a leading `#!` shebang line are
+ * skipped; identifiers inside `${...}` are code. Keywords are lexed (other helpers step over
+ * `export const` etc.), but a reserved word is not addressable by `resolveToken` (RESERVED_WORDS).
+ * Non-ASCII characters count as identifier characters (an approximation), except the Unicode
+ * whitespace separators (ID_START_CLASS).
+ * A `/` starts a regex literal unless the previous token ends an operand: a non-keyword word, a
+ * number, string, template or regex, `)`, `]`, `}`, or a postfix `++`/`--` (then it is division).
+ * An unclosed regex on its line falls back to division. Documented limit: a regex directly after
+ * `)` or a block-closing `}` (`if (x) /re/.test(s)`) is read as division, so its letters read as code.
  */
 export function codeIdentifiers(text: string): Token[] {
   const out: Token[] = [];
   const n = text.length;
   let i = 0;
+
+  // Previous significant token, for regex-vs-division. Comments and whitespace do not change it.
+  const NONE = 0;
+  const WORD = 1;
+  const OPERAND = 2;
+  const PUNCT = 3;
+  let prevKind = NONE;
+  let prevText = '';
+  let prevPos = -1;
+
+  function regexAllowed(): boolean {
+    if (prevKind === NONE) return true;
+    if (prevKind === OPERAND) return false;
+    if (prevKind === WORD) return REGEX_AFTER_KEYWORDS.has(prevText);
+    if (prevText === ')' || prevText === ']' || prevText === '}') return false;
+    // postfix `a++ / b`: the second `+`/`-` of a pair ends an operand
+    if ((prevText === '+' || prevText === '-') && text[prevPos - 1] === prevText) return false;
+    return true;
+  }
+
+  /** `i` is on the opening `/`. Skip the whole literal and its flags; false (nothing consumed) when unclosed on its line. */
+  function regex(): boolean {
+    let j = i + 1;
+    let inClass = false;
+    while (j < n) {
+      const c = text[j]!;
+      if (isLineTerminator(c)) return false;
+      if (c === '\\') {
+        if (j + 1 >= n || isLineTerminator(text[j + 1])) return false;
+        j += 2;
+        continue;
+      }
+      if (c === '[') inClass = true;
+      else if (c === ']') inClass = false;
+      else if (c === '/' && !inClass) {
+        j++;
+        while (j < n && isIdPart(text[j]!)) j++;
+        i = j;
+        return true;
+      }
+      j++;
+    }
+    return false;
+  }
 
   function template(): void {
     // `i` is just past an opening backtick or the `}` that closed a substitution
@@ -95,6 +165,9 @@ export function codeIdentifiers(text: string): Token[] {
       }
       if (c === '$' && text[i + 1] === '{') {
         i += 2;
+        prevKind = PUNCT;
+        prevText = '{';
+        prevPos = i - 1;
         code(true);
         continue;
       }
@@ -115,18 +188,25 @@ export function codeIdentifiers(text: string): Token[] {
         i = end < 0 ? n : end + 2;
         continue;
       }
+      if (c === '/' && regexAllowed() && regex()) {
+        prevKind = OPERAND;
+        continue;
+      }
       if (c === '"' || c === "'") {
         i++;
         while (i < n && text[i] !== c && text[i] !== '\n') {
-          if (text[i] === '\\') i++;
-          i++;
+          // a `\` line continuation consumes a CRLF as one unit
+          if (text[i] === '\\') i += text[i + 1] === '\r' && text[i + 2] === '\n' ? 3 : 2;
+          else i++;
         }
         if (text[i] === c) i++;
+        prevKind = OPERAND;
         continue;
       }
       if (c === '`') {
         i++;
         template();
+        prevKind = OPERAND;
         continue;
       }
       if (inSubstitution) {
@@ -144,6 +224,8 @@ export function codeIdentifiers(text: string): Token[] {
         i += c === '#' ? 2 : 1;
         while (i < n && isIdPart(text[i]!)) i++;
         out.push({ start, end: i, text: text.slice(start, i) });
+        prevKind = WORD;
+        prevText = c === '#' ? '' : text.slice(start, i);
         continue;
       }
       if (c >= '0' && c <= '9') {
@@ -153,12 +235,22 @@ export function codeIdentifiers(text: string): Token[] {
           else if (d === '.' && /[0-9]/.test(text[i + 1] ?? '')) i++;
           else break;
         }
+        prevKind = OPERAND;
         continue;
+      }
+      if (!/\s/.test(c)) {
+        prevKind = PUNCT;
+        prevText = c;
+        prevPos = i;
       }
       i++;
     }
   }
 
+  if (text.startsWith('#!')) {
+    const nl = text.indexOf('\n');
+    i = nl < 0 ? n : nl;
+  }
   code(false);
   return out;
 }
@@ -229,5 +321,5 @@ export function describeSpan(
 
 /** True when `s` is exactly one identifier, keyword or `#private` name (no spaces, punctuation or expression). */
 export function isIdentifierText(s: string): boolean {
-  return /^#?[A-Za-z_$\u0080-\uffff][A-Za-z0-9_$\u0080-\uffff]*$/.test(s);
+  return IDENTIFIER_TEXT_RE.test(s);
 }
