@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 4,
+  "generatedAt": "2026-09-24T18:08:58.672Z",
+  "backlogSnapshot": "2026-09-24T18:06:51Z",
+  "addendaLoaded": true,
+  "phase": "skeleton",
+  "cycleCount": 0,
+  "maxCycles": 2,
+  "completed": false,
+  "reviewStatus": "pending",
+  "readyForExecute": false,
+  "initiatives": [
+    {
+      "id": "surface-param-descriptions",
+      "order": 1,
+      "status": "pending",
+      "backlogRowsClosed": [
+        "surface-param-descriptions"
+      ],
+      "productionFilesTouched": 4,
+      "productionFiles": [
+        "src/tools/schema.ts",
+        "src/tools/workspace.ts",
+        "src/tools/rename.ts",
+        "src/tools/revert.ts"
+      ],
+      "testFilesAdded": 1,
+      "testFiles": [
+        "test/structural/read-surface.test.ts"
+      ],
+      "docFiles": [],
+      "rowsClosedCount": 1,
+      "estimatedContextTokens": 25000,
+      "toolPolicy": "edit-only",
+      "scheduleHint": null,
+      "fanoutEstimate": 4,
+      "fanoutOversize": false,
+      "deepenerStatus": "ok",
+      "deepenerFlags": {
+        "judgmentHeavy": false,
+        "anchorStale": false,
+        "ruleOneBundleResolved": null
+      },
+      "dependsOn": [],
+      "branch": null,
+      "worktreePath": null,
+      "prUrl": null,
+      "mergedAt": null,
+      "notes": null,
+      "fileSetHash": "525c09e74f925296f1ee9bb25a3c0c4ab882e5f618ab41df2d655364e1ae171b",
+      "stanzaHash": "e2f993337da13888fc54a79f03658782b140e19c8535f313fdc661082a9b2806",
+      "reviewedStanzaHash": "e2f993337da13888fc54a79f03658782b140e19c8535f313fdc661082a9b2806"
+    },
+    {
+      "id": "server-initialize-instructions",
+      "order": 2,
+      "status": "pending",
+      "backlogRowsClosed": [
+        "server-initialize-instructions"
+      ],
+      "productionFilesTouched": 2,
+      "productionFiles": [
+        "src/host/server.ts",
+        "src/tools/server-info.ts"
+      ],
+      "testFilesAdded": 1,
+      "testFiles": [
+        "test/mcp-e2e.test.ts"
+      ],
+      "docFiles": [],
+      "rowsClosedCount": 1,
+      "estimatedContextTokens": 15000,
+      "toolPolicy": "edit-only",
+      "scheduleHint": null,
+      "fanoutEstimate": 1,
+      "fanoutOversize": false,
+      "deepenerStatus": "ok",
+      "deepenerFlags": {
+        "judgmentHeavy": false,
+        "anchorStale": false,
+        "ruleOneBundleResolved": null
+      },
+      "dependsOn": [],
+      "branch": null,
+      "worktreePath": null,
+      "prUrl": null,
+      "mergedAt": null,
+      "notes": null,
+      "fileSetHash": "eb3868b1d22204588feb0d081d273ad37d274ac23945e29c0789e0859349cbfe",
+      "stanzaHash": "25c2e8a23605be5878c12572fd0476e87cb0f4add02d5ebbd35822e5ca6f611c",
+      "reviewedStanzaHash": "25c2e8a23605be5878c12572fd0476e87cb0f4add02d5ebbd35822e5ca6f611c"
+    }
+  ],
+  "anchorVerification": "performed",
+  "conflictGraph": {
+    "edges": [],
+    "degrees": {
+      "1": 0,
+      "2": 0
+    },
+    "zeroDegreeInitiatives": [
+      1,
+      2
+    ]
+  },
+  "selection": {
+    "requestedCount": 2,
+    "selectedCount": 2,
+    "skipped": []
+  },
+  "conflictGraphInputHash": "5c35f17c69d4bb1d8ec958d23c9789fa851db4987c1900e930d3aa2ffa9cf8aa",
+  "planHash": "017dc2552eaba6a7bca84561f744268099d7d59948f9ffa1c5d55e4f4acfbc04",
+  "backlogSnapshotHash": "f41242272d04e922726a6efb2a81361095897654a74985c16933f7168b61b97f",
+  "reviewedPlanHash": "017dc2552eaba6a7bca84561f744268099d7d59948f9ffa1c5d55e4f4acfbc04",
+  "reviewedBacklogSnapshotHash": "f41242272d04e922726a6efb2a81361095897654a74985c16933f7168b61b97f"
+}

@@ -10,7 +10,7 @@
   "reviewStatus": "pending",
   "readyForExecute": false,
   "initiatives": [],
-  "anchorVerification": "pending",
+  "anchorVerification": "performed",
   "conflictGraph": {
     "edges": [],
     "degrees": {},
