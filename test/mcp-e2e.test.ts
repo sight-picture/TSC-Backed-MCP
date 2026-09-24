@@ -78,11 +78,27 @@ describe('MCP server over stdio', () => {
     expect(Object.keys(byName.rename_preview!.inputSchema.properties ?? {})).toEqual(expect.arrayContaining(['cap', 'diffLimit']));
   });
 
+  it('instructions do not claim undo is memory-only (undo records persist via the undo store)', async () => {
+    client = await connect();
+    expect(client.getInstructions() ?? '').not.toMatch(/memory only|in memory/i);
+  });
+
   it('answers server_info', async () => {
     client = await connect();
     const r = await call(client, 'server_info');
     expect(r.isError).toBe(false);
     expect(r.json).toMatchObject({ name: 'tsc-backed-mcp', protocol: 'stdio' });
+  });
+
+  it('returns agent-facing instructions on initialize', async () => {
+    client = await connect();
+    const instructions = client.getInstructions();
+    expect(typeof instructions).toBe('string');
+    for (const point of ['workspace_load', 'ABSOLUTE', 'workspaceId', 'rename_preview', 'revert', 'ast-grep']) {
+      expect(instructions, point).toContain(point);
+    }
+    // Paid once per session: keep it a few lines.
+    expect(instructions!.length).toBeLessThan(800);
   });
 
   it('full workflow: load -> read tools -> preview -> apply -> revert, on real files', async () => {

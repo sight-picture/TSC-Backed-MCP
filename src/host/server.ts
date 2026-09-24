@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { listTools } from '../tools/catalog.js';
 import { createApplyIo } from '../tools/apply-io.js';
 import { toWireInputSchema } from '../tools/schema.js';
-import { SERVER_NAME, SERVER_VERSION } from '../tools/server-info.js';
+import { SERVER_INSTRUCTIONS, SERVER_NAME, SERVER_VERSION } from '../tools/server-info.js';
 import type { ToolDescriptor } from '../tools/types.js';
 import { Runtime } from './runtime.js';
 import { WorkerRemoteError } from './supervisor.js';
@@ -48,7 +48,7 @@ type Registered = {
 };
 
 export function createServer(runtime: Runtime = new Runtime(createApplyIo)): McpServer {
-  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
+  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: SERVER_INSTRUCTIONS });
   const registered = new Map<string, Registered>();
   for (const t of listTools()) {
     const invoke = async (args: unknown): Promise<CallToolResult> => {
