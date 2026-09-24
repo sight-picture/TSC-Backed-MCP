@@ -1,5 +1,5 @@
 import { dirname } from 'node:path';
-import { buildProjects, readConfigWith, type ProjectHost } from '../compiler/project.js';
+import { buildProjects, projectsSeeing, readConfigWith, type ProjectHost } from '../compiler/project.js';
 import { inputsUnchanged, readConfigTracked } from '../compiler/config-inputs.js';
 import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { collectDiagnostics } from '../compiler/diagnostics.js';
@@ -136,6 +136,37 @@ export function ownerOf(state: WorkerState, file: string): ProjectHost {
   }
   assertOwnerHealthy(state, owner);
   return owner;
+}
+
+/**
+ * The READ rule (writers and diagnostics keep the owner rule): the owner answers when there is one,
+ * and a broken owner is still an error. A file no project owns but some loaded program CONTAINS (a
+ * lib `.d.ts`, an import-only file) is answered by the first healthy project in `ps` (graph order)
+ * whose program has it, so every hit a read tool emits is valid input to the next read call.
+ * Neither owned nor contained: the owner error stands.
+ */
+export function resolveReader(state: WorkerState, ps: ProjectHost[], file: string): ProjectHost {
+  let owner: ProjectHost;
+  try {
+    owner = resolveIn(ps, file);
+  } catch (e) {
+    if (!(e instanceof NoOwnerError)) throw e;
+    const reader = healthy(state, ps).find((p) => projectsSeeing([p], normalizePath(file)).length > 0);
+    if (reader === undefined) throw e;
+    return reader;
+  }
+  assertOwnerHealthy(state, owner);
+  return owner;
+}
+
+/** `ownerOf` for READ requests: `resolveReader` over the current set, refreshing once on a miss. */
+export function readerOf(state: WorkerState, file: string): ProjectHost {
+  try {
+    return resolveReader(state, projectsOf(state), file);
+  } catch (e) {
+    if (!(e instanceof NoOwnerError)) throw e;
+    return resolveReader(state, refreshProjects(state).projects, file);
+  }
 }
 
 // The compiler asserts (or answers nonsense) on out-of-range offsets; reject them here with an

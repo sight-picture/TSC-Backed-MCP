@@ -5,13 +5,12 @@ import { isIdentifierText } from '../../core/position.js';
 import { InvalidArgumentError, NotCallableError } from '../../core/request-errors.js';
 import { capHits, pickDirections, type RawHit } from '../../core/results.js';
 import {
-  assertOwnerHealthy,
   failedOf,
   healthy,
   hitFactory,
   locate,
   refreshProjects,
-  resolveIn,
+  resolveReader,
   type Handler,
 } from '../context.js';
 
@@ -58,8 +57,7 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       const ts = state.ts as Ts;
       const file = normalizePath(String(req.file));
       const { projects: all } = refreshProjects(state);
-      const owner = resolveIn(all, file);
-      assertOwnerHealthy(state, owner);
+      const owner = resolveReader(state, all, file);
       const loc = locate(owner, file, req);
       const program = owner.getProgram();
       const checker = program.getTypeChecker();
@@ -133,8 +131,7 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       }
       const file = normalizePath(String(req.file));
       const { projects: all } = refreshProjects(state);
-      const owner = resolveIn(all, file);
-      assertOwnerHealthy(state, owner);
+      const owner = resolveReader(state, all, file);
       const loc = locate(owner, file, req);
       const prepared = owner.getLanguageService().prepareCallHierarchy(file, loc.position);
       if (!(Array.isArray(prepared) ? prepared[0] : prepared)) {

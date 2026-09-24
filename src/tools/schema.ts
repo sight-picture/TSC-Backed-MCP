@@ -5,7 +5,10 @@ import { z } from 'zod';
 
 export const workspaceIdField = z.string().optional().describe('Omit only when exactly one workspace is loaded.');
 
-export const fileField = z.string().describe('Workspace-relative or absolute path of a source file owned by a loaded project.');
+// Read tools take any file a loaded program contains (a lib .d.ts, an import-only file); rename and
+// diagnostic_details need one a tsconfig lists (the owner rule, core/ownership.ts). Shared by every
+// position tool, so each character here is paid ~12 times in tools/list (TOOLS_LIST_BYTES_CEILING).
+export const fileField = z.string().describe('Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed.');
 
 export const capField = z.number().int().min(1).optional().describe('Maximum hits returned (default 100). `total` is always the true count.');
 

@@ -2,7 +2,7 @@ import { LineIndex } from '../../core/position.js';
 import { normalizePath } from '../../core/paths.js';
 import { InvalidArgumentError, LineOutOfRangeError } from '../../core/request-errors.js';
 import { buildKindNamer, type KindNamer } from '../../core/syntax-kind-names.js';
-import { ownerOf, sourceOf, type Handler } from '../context.js';
+import { readerOf, sourceOf, type Handler } from '../context.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Ts = any;
@@ -42,7 +42,7 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
     (state, req) => {
       const ts = state.ts as Ts;
       const file = normalizePath(String(req.file));
-      const owner = ownerOf(state, file);
+      const owner = readerOf(state, file);
       const text = sourceOf(owner, file);
       const index = new LineIndex(text);
       const depth = intArg('depth', req.depth, DEFAULT_DEPTH, 0, MAX_DEPTH);

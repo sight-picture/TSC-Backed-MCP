@@ -49,13 +49,18 @@ describe('document_symbols', () => {
     ).rejects.toThrowError(/No registered project owns/);
   });
 
-  it('a file reachable only by import (not a config root) is NOT owned', async () => {
+  // Not OWNED (rename/diagnostics refuse it), but READ tools answer it from the program that
+  // imports it: the hits they emit there must be valid input to the next read.
+  it('a file reachable only by import (not a config root) is read through the importing program', async () => {
     sup = new Supervisor();
     const imports = resolve('test/fixtures/imports/tsconfig.json');
     await sup.spawn('ws_1', imports);
-    await expect(
-      sup.request('ws_1', { kind: 'documentSymbols', file: resolve('test/fixtures/imports/lib/util.ts') }),
-    ).rejects.toThrowError(/No registered project owns/);
+    const util = resolve('test/fixtures/imports/lib/util.ts');
+    const read = (await sup.request('ws_1', { kind: 'documentSymbols', file: util })) as { symbols: { name: string }[] };
+    expect(read.symbols.map((s) => s.name)).toEqual(['helper']);
+    await expect(sup.request('ws_1', { kind: 'renamePreview', file: util, line: 1, text: 'helper', newName: 'h' })).rejects.toThrowError(
+      /No registered project owns/,
+    );
     const owned = (await sup.request('ws_1', {
       kind: 'documentSymbols',
       file: resolve('test/fixtures/imports/src/main.ts'),
