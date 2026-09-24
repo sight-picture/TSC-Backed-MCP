@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
-import { mkdtempSync, rmSync } from 'node:fs';
-
-import { join, parse, resolve } from 'node:path';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, parse, resolve } from 'node:path';
 import {
   MAX_TS_VERSION,
   MIN_TS_VERSION,
@@ -16,6 +16,25 @@ import {
 const MATRIX_VERSION = '5.6.3';
 const realProject = resolve('test/matrix', `ts-${MATRIX_VERSION}`);
 
+// A scratch dir with no node_modules anywhere above it: directly under the filesystem root where
+// that is writable (Windows), else under the OS temp dir (POSIX `/` needs root). The ancestor check
+// keeps the "unresolvable" premise honest whichever location is used.
+function scratchWithoutNodeModules(): string {
+  let dir: string;
+  try {
+    dir = mkdtempSync(join(parse(process.cwd()).root, 'tsc-mcp-noresolve-'));
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code !== 'EACCES' && code !== 'EPERM') throw e;
+    dir = mkdtempSync(join(tmpdir(), 'tsc-mcp-noresolve-'));
+  }
+  for (let p = dirname(dir); ; p = dirname(p)) {
+    expect(existsSync(join(p, 'node_modules')), `${p}/node_modules would make typescript resolvable`).toBe(false);
+    if (dirname(p) === p) break;
+  }
+  return dir;
+}
+
 describe('resolveTypeScript', () => {
   it('resolves the workspace copy and reports where it came from', () => {
     const r = resolveTypeScript(realProject);
@@ -24,8 +43,7 @@ describe('resolveTypeScript', () => {
   });
 
   it('throws with the attempted chain when typescript is unresolvable', () => {
-    // A scratch dir directly under the filesystem root: no node_modules anywhere above it.
-    const dir = mkdtempSync(join(parse(process.cwd()).root, 'tsc-mcp-noresolve-'));
+    const dir = scratchWithoutNodeModules();
     try {
       expect(() => resolveTypeScript(dir)).toThrowError(TsResolutionError);
       try {
