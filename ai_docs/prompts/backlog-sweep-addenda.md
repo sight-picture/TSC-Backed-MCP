@@ -59,7 +59,14 @@ preferred_read_side_tools: []
 
 ## hotspot_files
 
-None — largest production file is `src/host/edit-store.ts` (261 LOC), well under the 1000 LOC threshold. (Largest file in the whole tree is `test/edit-store.test.ts` at 546 LOC, also a test file, also under threshold.)
+None — no tracked source file reaches the 1000 LOC threshold.
+
+| Measured 2026-09-24 at `ce10f78` (tracked files; `test/fixtures/` + `test/matrix/` excluded) | File | LOC |
+|---|---|---|
+| Largest production file | `src/host/edit-store.ts` | 405 |
+| Largest test file | `test/edit-store.test.ts` | 789 |
+
+Sizes rot as initiatives land. Re-measure before relying on them: `git ls-files 'src/*.ts' 'src/**/*.ts' | xargs wc -l | sort -n | tail -3` (same for `test/`, excluding the two vendored trees).
 
 ```
 hotspot_files: []
@@ -111,7 +118,7 @@ None — no `.claude/settings.json` in this repo.
 
 ## changelogConvention
 
-No `CHANGELOG.md` or `changelog.d/` exists yet; the first landed initiative creates `CHANGELOG.md` directly.
+`CHANGELOG.md` exists; there is no `changelog.d/`. The orchestrator adds each landed initiative's entry under `## [Unreleased]` via `bsweep-state.mjs changelog-reconcile`. Executors write no changelog entry.
 
 ```
 changelogConvention: direct
