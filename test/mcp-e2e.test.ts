@@ -156,6 +156,26 @@ describe('MCP server over stdio', () => {
     expect((await call(client, 'server_info')).isError).toBe(false); // still alive
   });
 
+  it('rejects an undeclared argument by name instead of silently dropping it', async () => {
+    client = await connect();
+    const file = join(root, 'src/index.ts');
+    // `filter` is a plausible misspelling of `only`: it must not succeed unfiltered.
+    const refs = await call(client, 'find_references', { file, line: 3, text: 'use', filter: 'writes' });
+    expect(refs.isError, refs.text).toBe(true);
+    expect(refs.text).toMatch(/^InvalidArgument: unknown argument\(s\) filter for find_references; valid: /);
+    expect(refs.text).toMatch(/\bonly\b/);
+    expect(refs.text).toMatch(/\bworkspaceId\b/);
+    // Rejected before anything runs, even with a required key missing.
+    const bogus = await call(client, 'rename_apply', { editId: 'x', bogus: 1 });
+    expect(bogus.isError, bogus.text).toBe(true);
+    expect(bogus.text).toMatch(/unknown argument\(s\) bogus for rename_apply; valid: .*\beditId\b/);
+    // Controls: declared keys still work, and a wrong-type declared key keeps the SDK's wording.
+    expect((await call(client, 'server_info', {})).isError).toBe(false);
+    const wrongType = await call(client, 'find_references', { file, line: 'three', text: 'use' });
+    expect(wrongType.isError).toBe(true);
+    expect(wrongType.text).toMatch(/^Input validation error: Invalid arguments for tool find_references: /);
+  });
+
   // The worker pids are found through a PowerShell CIM query, so this only runs on Windows.
   it.skipIf(process.platform !== 'win32')('a hard worker crash is contained: the server keeps answering and the workspace can be reloaded', async () => {
     client = await connect();
