@@ -40,6 +40,7 @@ No `lint` script exists in `package.json` — `npm run typecheck` is the sole st
 | `TS_MCP_READONLY=1` | Hides every writer tool from `tools/list`; `*_apply`/`revert_*` refuse before touching disk (`src/tools/catalog.ts`, `src/host/apply.ts`, `src/host/file-writer.ts`) |
 | `TS_MCP_MAX_MATERIALIZED_PROJECTS=<n>` | Per-worker cap on materialized LanguageServices (default 32; non-positive-integer = `workspace_load` fails). Over the cap, the least-recently-used unpinned project is evicted at a request boundary; projects behind a staged `rename_preview` editId are pinned (`src/worker/context.ts` `enforceCap`) |
 | `TSC_MCP_SMOKE_ALLOW_MISSING=1` | `test/smoke/` reads real repos under `C:/Code-Repo/`; set this to skip a smoke test whose target repo is absent instead of failing loudly |
+| `TSC_MCP_SMOKE_APPLY=1` | Opts in to `test/smoke/worktree-apply.test.ts` (layer 5: rename preview → apply → revert on TradeWise in a disposable worktree; ~15 s). Unset = skipped, including CI and `npm test`. Local, single-run use only: it adds and removes a worktree in TradeWise's `.git` |
 
 ## CI pipeline
 
