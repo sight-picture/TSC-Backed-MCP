@@ -71,3 +71,4 @@
 - GitHub Actions CI runs `npm run typecheck && npm test` on every pull request to main.
 - package.json declares the supported Node range and the test setup fails clearly outside it.
 - Workers now cap materialized LanguageServices (`TS_MCP_MAX_MATERIALIZED_PROJECTS`) and evict the least-recently-used project at request boundaries; projects backing an outstanding `rename_preview` editId stay pinned until it is applied or dropped.
+- Opt-in layer-5 smoke test (`TSC_MCP_SMOKE_APPLY=1`): a `rename_preview` then `rename_apply` then `revert_last_apply` round-trip on TradeWise in a disposable worktree with junction-grafted `node_modules`/`.next`, proving the primary checkout untouched.
