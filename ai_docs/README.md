@@ -30,7 +30,6 @@ Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` �
 |----------|---------|
 | [design/2026-09-21-tsc-mcp-design.md](design/2026-09-21-tsc-mcp-design.md) | Binding design authority (`AGENTS.md` §Canonical Rule Sources) |
 | [design/2026-09-23-s1-read-surface-design.md](design/2026-09-23-s1-read-surface-design.md) | Catalog slice S1: agent-facing read surface conventions, tool contracts, and the S1–S5 roadmap |
-| [plans/2026-09-23-s1-read-surface.md](plans/2026-09-23-s1-read-surface.md) | S1 implementation plan (tasks 1–23) |
 
 ## Reusable prompts
 

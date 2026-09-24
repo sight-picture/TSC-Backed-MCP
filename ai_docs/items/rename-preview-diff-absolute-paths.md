@@ -15,3 +15,4 @@
 ## Evidence
 
 - Code review of S1 Task 9: `summarizePreview` relativizes `files` only; the diff text is passed through from `compiler/edits.ts`. — cold code review of S1 Tasks 1-22 (2026-09-23).
+Field test 2026-09-24: each file costs 3 absolute copies of its path in the diff header (Index/---/+++): ~330 B/file under a long root; a 13-file preview used ~4 KB of headers. Apply/revert files[] absolute too: filed separately as writer-results-agent-shape.
