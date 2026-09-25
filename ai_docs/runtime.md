@@ -40,8 +40,8 @@ No `lint` script exists in `package.json` — `npm run typecheck` is the sole st
 | `TS_MCP_READONLY=1` | Hides every writer tool from `tools/list`; `*_apply`/`revert_*` refuse before touching disk (`src/tools/catalog.ts`, `src/host/apply.ts`, `src/host/file-writer.ts`) |
 | `TS_MCP_MAX_MATERIALIZED_PROJECTS=<n>` | Per-worker cap on materialized LanguageServices (default 32; non-positive-integer = `workspace_load` fails). Over the cap, the least-recently-used unpinned project is evicted at a request boundary; projects behind a staged `rename_preview` editId are pinned (`src/worker/context.ts` `enforceCap`) |
 | `TS_MCP_WORKER_MAX_OLD_SPACE_MB=<n>` | Heap limit (MB) each forked worker runs with, passed as `--max-old-space-size` in `fork`'s `execArgv` (default 4096; non-positive-integer = `workspace_load` fails with `InvalidWorkerHeapLimitError`, no worker forked). A worker over the limit dies alone; its workspace unloads (`src/host/supervisor.ts` `parseWorkerMaxOldSpaceMb`) |
-| `TSC_MCP_SMOKE_ALLOW_MISSING=1` | `test/smoke/` reads real repos under `C:/Code-Repo/`; set this to skip a smoke test whose target repo is absent instead of failing loudly |
-| `TSC_MCP_SMOKE_APPLY=1` | Opts in to `test/smoke/worktree-apply.test.ts` (layer 5: rename preview → apply → revert on TradeWise in a disposable worktree; ~15 s). Unset = skipped, including CI and `npm test`. Local, single-run use only: it adds and removes a worktree in TradeWise's `.git` |
+| `TSC_MCP_SMOKE_ALLOW_MISSING=1` | Smoke lane (`npm run test:smoke`) only: `test/smoke/` reads real repos under `C:/Code-Repo/`; set this to skip a smoke test whose target repo is absent instead of failing loudly |
+| `TSC_MCP_SMOKE_APPLY=1` | Smoke lane only: opts in to `test/smoke/worktree-apply.test.ts` (layer 5: rename preview → apply → revert on TradeWise in a disposable worktree; ~15 s). Unset = skipped. `npm test` and CI never run `test/smoke/`. Local, single-run use only: it adds and removes a worktree in TradeWise's `.git` |
 
 ## CI pipeline
 
@@ -53,7 +53,7 @@ No `lint` script exists in `package.json` — `npm run typecheck` is the sole st
 | Triggers | `pull_request` → main, `push` → main; in-flight PR runs cancelled on a new push |
 | Runner | `windows-latest` (ship platform: case-folding paths, rename-over-read-only) + `ubuntu-latest` (POSIX: case-sensitive paths, directory-governed writes). Platform-specific tests pair `it.skipIf(win32)` / `it.skipIf(!win32)` twins |
 | Steps | per leg: long-form `TEMP` (Windows only), `actions/checkout@v7`, `actions/setup-node@v7` (Node 24, npm cache), `npm ci`, `npm run typecheck`, `npm test` (globalSetup builds `dist/`) |
-| Env | `TSC_MCP_SMOKE_ALLOW_MISSING=1` (no sibling repos on the runner) |
+| Smoke | `test/smoke/` is excluded from `npm test`, so CI never reads sibling repos (none exist on a runner); it runs locally via `npm run test:smoke` |
 | Duration | measured on PR #67: windows leg ~11 min (suite 618 s), ubuntu leg ~7.5 min (suite 444 s on the 4-vCPU runner); legs run in parallel, so wall-clock ≈ the windows leg; `timeout-minutes: 25`; a docs-only run ~15 s |
 | Updates | `.github/dependabot.yml` bumps action versions monthly (npm deps stay manual: the TS build/analysis versions are pinned on purpose) |
 

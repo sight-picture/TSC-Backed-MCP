@@ -4,10 +4,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { Supervisor } from '../../src/host/supervisor.js';
 import { normalizePath } from '../../src/core/paths.js';
+import { inClassHeritage } from '../helpers/class-heritage.js';
 
 // Layer 4: READ-ONLY smoke against the real target repos. It loads each workspace with that repo's
 // own TypeScript, walks the resolved projects and asks real questions of the compiler — and proves
 // it changed nothing (git status identical before and after).
+//
+// SMOKE LANE ONLY (`npm run test:smoke`): the default `npm test` excludes test/smoke/. The repos are
+// large, live checkouts other sessions may be editing (the git-status assertion is only meaningful
+// when nothing else writes them), and their load time is host-load-bound — minutes under a loaded
+// parallel gate — so they are no fit for the hermetic default lane.
 //
 // dbhub is absent by design: its local checkout was removed 2026-09-21 and must be re-cloned
 // before it can be a target (see the spec's Target repos table).
@@ -37,46 +43,6 @@ type Hit = { file: string; start: number; line: number; text: string };
 const TYPE_QUERIES = ['Props', 'Service', 'State', 'Config', 'Options', 'Error', 'e'] as const;
 // Candidates probed with find_implementations before settling for a verified-empty answer.
 const MAX_CANDIDATES = 15;
-
-// True when the reference at `start` sits in a CLASS heritage clause (`class X extends <ref>` or
-// `class X implements A, <ref>`) at type-argument depth 0 — the uses find_implementations must report.
-// A `<T extends ref>` constraint is at depth > 0 and is not heritage.
-function inClassHeritage(text: string, start: number): boolean {
-  const before = text.slice(Math.max(0, start - 2000), start);
-  const stmt = before.slice(Math.max(before.lastIndexOf('{'), before.lastIndexOf('}'), before.lastIndexOf(';')) + 1);
-  const cls = stmt.search(/\bclass\b/);
-  if (cls < 0) return false;
-  let depth = 0;
-  let heritage = false;
-  for (const m of stmt.slice(cls).matchAll(/[<>]|\b(?:extends|implements)\b/g)) {
-    if (m[0] === '<') depth++;
-    else if (m[0] === '>') depth = Math.max(0, depth - 1);
-    else if (depth === 0) heritage = true;
-  }
-  return heritage && depth === 0;
-}
-
-// The verified-empty branch below is only as strong as this detector, so pin it on known shapes
-// (runs without the real repos).
-describe('inClassHeritage', () => {
-  const at = (src: string, ref: string): boolean => {
-    const i = src.indexOf(ref);
-    if (i < 0) throw new Error(`${ref} not in ${src}`);
-    return inClassHeritage(src, i);
-  };
-  it('finds a reference in a class extends/implements clause', () => {
-    expect(at('export class A extends Base {}', 'Base')).toBe(true);
-    expect(at('class A extends B<T> implements I, J {}', 'J')).toBe(true);
-    expect(at('const A = class implements I {}', 'I')).toBe(true);
-  });
-  it('ignores type arguments, constraints, other statements and non-class heritage', () => {
-    expect(at('class E extends Component<Props, State> {}', 'Props')).toBe(false);
-    expect(at('class A<T extends I> {}', 'I')).toBe(false);
-    expect(at('class A extends B {}\nconst x: I = y;', 'I')).toBe(false);
-    expect(at('interface J extends I {}', 'I')).toBe(false);
-    expect(at('export interface I { a: number }', 'I')).toBe(false);
-  });
-});
 
 function sourceText(file: string): string {
   // offsets are the compiler's, which never counts a BOM

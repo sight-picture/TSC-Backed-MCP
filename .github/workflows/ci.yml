@@ -66,9 +66,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     # A healthy Windows run takes ~11 min; the 6 h default would burn 2x-billed minutes on a hang.
     timeout-minutes: 25
-    env:
-      # test/smoke/real-repos.test.ts reads sibling repos under C:/Code-Repo/; none exist on a runner.
-      TSC_MCP_SMOKE_ALLOW_MISSING: '1'
+    # test/smoke/ (live sibling repos under C:/Code-Repo/) is excluded from `npm test`; it runs only
+    # locally via `npm run test:smoke`.
     steps:
       # The Windows runner's default TEMP is an 8.3 short path (C:\Users\RUNNER~1\...); tests compare
       # os.tmpdir() against realpath'd long-form paths, so point TEMP/TMP at a long-form dir.

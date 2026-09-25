@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { initState, projectsOf, refreshProjects, type WorkerState } from '../src/worker/context.js';
 import { RACE_MARGIN_MS, readConfigTracked } from '../src/compiler/config-inputs.js';
@@ -128,11 +128,27 @@ describe('refreshProjects re-reads a tsconfig only when its inputs changed', () 
     expect(has('src/linked/second.ts')).toBe(true);
   });
 
-  it('a read racing a write is marked stale, and trusted once its inputs age past the margin', async () => {
-    const read = readConfigTracked(resolveTypeScript(root).ts);
-    writeFileSync(join(root, 'src/just-now.ts'), 'export const n = 1;\n');
-    expect(read(join(root, 'tsconfig.json')).inputs.stale).toBe(true);
-    await settle();
+  it('a read racing a write is marked stale, and trusted once its inputs age past the margin', () => {
+    // Deterministic under load: the write lands INSIDE the parse (from its directory walk), so it is
+    // after the read began however late the scheduler runs us, and aging is done by backdating
+    // mtimes rather than by sleeping.
+    type Sys = { readDirectory: (...a: unknown[]) => unknown };
+    const ts = resolveTypeScript(root).ts as { sys: Sys };
+    let racing = true;
+    const sys = {
+      ...ts.sys,
+      readDirectory: (...args: unknown[]) => {
+        if (racing) writeFileSync(join(root, 'src/just-now.ts'), 'export const n = 1;\n');
+        return ts.sys.readDirectory(...args);
+      },
+    };
+    const read = readConfigTracked(new Proxy(ts, { get: (t, p, r) => (p === 'sys' ? sys : Reflect.get(t, p, r)) }));
+    const raced = read(join(root, 'tsconfig.json')).inputs;
+    expect(raced.stale).toBe(true);
+
+    racing = false;
+    const past = new Date(Date.now() - 60_000);
+    for (const p of [...raced.files.map((f) => f.path), ...raced.dirs.map((d) => d.path)]) utimesSync(p, past, past);
     expect(read(join(root, 'tsconfig.json')).inputs.stale).toBe(false);
   });
 });

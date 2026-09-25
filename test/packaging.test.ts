@@ -56,14 +56,21 @@ describe('packaging: plugin manifests', () => {
   });
 });
 
+// npm's pack work is ~0.1 s; the rest is spawning the npm CLI, which on a loaded Windows host (AV
+// scanning, many concurrent node processes) measured 5-7 s idle and exceeded 30 s under a full
+// parallel suite. The spawn is synchronous, so vitest cannot interrupt it: the child timeout is what
+// turns a real hang into a failure, and the test budget sits above it.
+const PACK_TIMEOUT_MS = 150_000;
+
 describe('packaging: npm pack file list', () => {
-  it('ships only dist/ plus README, LICENSE and package.json', () => {
+  it('ships only dist/ plus README, LICENSE and package.json', { timeout: PACK_TIMEOUT_MS + 30_000 }, () => {
     // --ignore-scripts is mandatory: `prepack` would rebuild, and `prebuild` empties dist/ while
     // other test files run workers forked from it.
     const out = runNpm(['pack', '--dry-run', '--json', '--ignore-scripts'], {
       cwd: root,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: PACK_TIMEOUT_MS,
     });
     const paths: string[] = JSON.parse(out)[0].files.map((f: { path: string }) => f.path.replace(/\\/g, '/'));
     const unexpected = paths.filter((p) => !p.startsWith('dist/') && !['README.md', 'LICENSE', 'package.json'].includes(p));

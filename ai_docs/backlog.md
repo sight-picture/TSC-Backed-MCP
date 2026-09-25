@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-25T00:00:27Z
+**updated_at:** 2026-09-25T04:17:08Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -59,7 +59,6 @@
 |----|-----|------|----|------|--------|
 | `plan-wider-tool-catalog` | Medium | — | **Write plans for catalog slices S2-S5** — S1 (read surface) is built. Remaining: S2 analysis/ module (+semantic_grep), S3 LanguageService edit tools, S4 file operations, S5 LRU eviction + layer-5 worktree tests; roadmap in the S1 design doc. [type: docs] [source: plan-closeout-2026-09-23] | — | — |
 | `publish-ts7-strategy` | Medium | — | **Decide the TypeScript 7 strategy before publishing** — the server refuses TS 7 (no JS API); record an operator decision (unsupported / second backend / wait) and state it in the README. [type: decision] [source: publish-readiness-20260924] | S | items/publish-ts7-strategy.md |
-| `packaging-test-pack-timeout` | Medium | — | **Give the packaging test a pack-sized timeout** — test/packaging.test.ts runs npm pack --dry-run inside the default 30 s budget and timed out in 2 gate runs under load; give it an explicit timeout or a slower lane. [type: test] [source: backlog-remediate-20260924T201124Z] | S | items/packaging-test-pack-timeout.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
@@ -88,8 +87,6 @@
 | `rename-difflimit-coded-error` | Low | — | **Code the rename diffLimit validation error** — tools/rename.ts throws a bare Error for an invalid diffLimit; throw the named InvalidArgument-style error the other tool inputs use and test it. [type: bug] [source: request-path-bare-throws] | S | items/rename-difflimit-coded-error.md |
 | `bare-throw-guard-scope` | Low | request-path-named-errors, rename-difflimit-coded-error | **Widen the bare-throw structural guard** — it scans only src/worker/handlers/; cover the request-path files and the `throw Error(` / `reject(new Error(` forms, and give the registry-parity guard a synthetic failing case. [type: test] [source: request-path-bare-throws] | S | items/bare-throw-guard-scope.md |
 | `registry-kind-collision-guard` | Low | — | **Reject a worker group kind equal to a lifecycle kind** — the handler registry accepts a group kind that shadows a lifecycle kind; reject it at registration with a test. [type: bug] [source: request-path-bare-throws] | S | items/registry-kind-collision-guard.md |
-| `refresh-cost-timing-assertion` | Low | — | **De-flake the refresh-cost racing-write test** — The racing-write case asserts on a wall-clock margin and failed once under load; drive time or mtimes explicitly so it is deterministic. [type: test] [source: backlog-remediate-20260924T201124Z] | S | items/refresh-cost-timing-assertion.md |
-| `smoke-suite-separate-lane` | Low | — | **Move the real-repo smoke suite out of npm test** — The real-repo smoke suite runs in every npm test (the ci_equivalent) and hit 120 s timeouts under load; give it its own script so gates stay fast. [type: chore] [source: backlog-remediate-20260924T201124Z] | M | items/smoke-suite-separate-lane.md |
 | `type-hierarchy-subs-quoted-names` | Low | — | **Keep quoted and computed implementations in type_hierarchy subs** — type_hierarchy filters subtypes with isIdentifierText(hit.text), the filter find_implementations dropped; share the declaration-name predicate. [type: bug] [source: backlog-remediate-20260924T201124Z] | S | items/type-hierarchy-subs-quoted-names.md |
 | `workspace-load-path-echo` | Low | — | **Bound the path echoed by workspace_load errors** — WorkspaceLoadError messages interpolate the agent-supplied path verbatim, so a huge path yields a huge error; reuse the echo() truncation from request-errors. [type: dx] [source: backlog-remediate-20260924T201124Z] | S | items/workspace-load-path-echo.md |
 | `lexer-keyword-member-division` | Low | — | **Treat a keyword-named member before / as an operand** — The position lexer reads `a.of / b / c` as a regex (keyword check ignores a preceding `.`); treat a member name as an operand and fix Known limits. [type: bug] [source: backlog-remediate-20260924T201124Z] | S | items/lexer-keyword-member-division.md |
@@ -99,6 +96,7 @@
 | `agents-md-stale-facts` | Low | — | **Correct stale facts in AGENTS.md** — AGENTS.md says the repo has no remote and states TOOLS_LIST_BYTES_CEILING as 23800; origin exists and the live ceiling is 21548. Correct both. [type: docs] [source: backlog-remediate-20260924T201124Z] | S | items/agents-md-stale-facts.md |
 | `apply-warning-absolute-paths` | Low | — | **Relativize the unchecked-files warning of apply results** — The diagnosticsDelta warning lists unchecked files as absolute paths while every other writer field is now workspace-relative; relativize it the same way. [type: dx] [source: backlog-remediate-20260924T201124Z] | M | items/apply-warning-absolute-paths.md |
 | `tsconfig-references-shape` | Low | — | **Validate the tsconfig references shape** — readConfigTracked maps references with no shape check, so `"references": 5` throws a bare TypeError and fails the whole load; report it as InvalidTsconfig. [type: bug] [source: backlog-remediate-20260924T201124Z] | S | items/tsconfig-references-shape.md |
+| `test-scratch-leak-trigger` | Low | — | **Find why one loaded run leaked 8 scratch dirs** — a 2026-09-24 full run under 100% host CPU left 8 intact .tmp-* dirs (afterEach never ran); setup now purges and warns, so catch the next one with a full log and fix the cause. [type: test] [source: deflake-20260924] | S | items/test-scratch-leak-trigger.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer
