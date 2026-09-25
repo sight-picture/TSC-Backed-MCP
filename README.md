@@ -71,7 +71,8 @@ Then ask the client to call `workspace_load` with the absolute path of a `tsconf
 
 ```bash
 npm run typecheck   # source and tests
-npx vitest run      # builds dist/, installs the TypeScript matrix on first run, runs everything
+npx vitest run      # builds dist/, installs the TypeScript matrix on first run, runs the default suite
+npm run test:smoke  # read-only smoke against local real-world repositories (maintainer machine only)
 ```
 
-The suite includes a real end-to-end run of the built server over stdio, a version matrix against real compilers, and a read-only smoke test against local real-world repositories. See `AGENTS.md` for the architecture map and contributor rules, and `ai_docs/design/` for the design.
+The suite includes a real end-to-end run of the built server over stdio and a version matrix against real compilers; the separate smoke lane exercises the server against local real-world repositories. See `AGENTS.md` for the architecture map and contributor rules, and `ai_docs/design/` for the design.

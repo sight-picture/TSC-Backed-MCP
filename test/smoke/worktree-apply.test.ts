@@ -27,8 +27,9 @@ import type { ApplyResult } from '../../src/host/apply.js';
 // real tsconfig cannot resolve without them. The junctions are the hazard: an edit that reached a file
 // under one would land in the PRIMARY's tree, so the preview is asserted to touch none of them.
 //
-// OPT-IN ONLY (`TSC_MCP_SMOKE_APPLY=1`): the default `npm test`, CI, and every parallel sweep gate
-// skip this file, so nothing but an explicit local run ever creates a worktree in TradeWise's `.git`.
+// OPT-IN ONLY (`TSC_MCP_SMOKE_APPLY=1`, within `npm run test:smoke`): the default `npm test` excludes
+// test/smoke/, and even the smoke lane skips this file unless opted in, so nothing but an explicit
+// local run ever creates a worktree in TradeWise's `.git`.
 const OPT_IN = process.env.TSC_MCP_SMOKE_APPLY === '1';
 const ALLOW_MISSING = process.env.TSC_MCP_SMOKE_ALLOW_MISSING === '1';
 
