@@ -18,3 +18,4 @@
 ## Evidence
 
 - HEAD `532d9cb`: `.github/workflows/` has only `ci.yml`; no release skills under `.claude/`. Roslyn-Backed-MCP has `.github/workflows/publish-nuget.yml` and `.claude/skills/{release-cut,bump,publish-preflight,promote-tier,update}`. Depends on `publish-plugin-packaging`.
+backlog-remediate 20260924T201124Z: SERVER_VERSION is hardcoded at src/tools/server-info.ts:4 (a second copy of the package version, guarded only by test/packaging.test.ts lockstep); derive it from package.json. .claude-plugin/marketplace.json metadata.version is 1.0.0 while every other version is 0.1.0 and the lockstep test does not cover it.
