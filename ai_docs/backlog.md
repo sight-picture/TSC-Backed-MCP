@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-25T04:17:08Z
+**updated_at:** 2026-09-27T13:41:05Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -51,6 +51,13 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
+| `ts7-refusal-actionable` | High | — | **Make the TypeScript version refusal coded and actionable** — out-of-range TS raises a bare `[TsResolution]` with no remediation and `server_info` hides the range; add a coded error naming the fallback and publish the range. [type: dx] [source: retro-20260927] | M | items/ts7-refusal-actionable.md |
+| `ts7-lsp-client` | High | — | **Build the TS 7 LSP client** — an `src/lsp/` client for the workspace's own `tsc --lsp --stdio`: framing, bounded lifecycle, server-request answers, pinned native-exe resolution, URI→`pathKey`. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-lsp-client.md |
+| `ts7-workspace-model` | High | ts7-lsp-client | **Map workspace_load onto `tsc --lsp`** — one LSP process per TS 7 workspace, a decided didOpen strategy, host-owned project graph, and a guard or bound on typescript-go loading ancestor tsconfigs. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-workspace-model.md |
+| `ts7-read-tools` | High | ts7-workspace-model | **Serve the read tools from `tsc --lsp`** — references, implementations (shared filters), call hierarchy, workspace symbol, definition/type-definition/document symbols, pull diagnostics, with a two-backend parity test. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-read-tools.md |
+| `ts7-rename-pipeline` | High | ts7-workspace-model | **Feed `textDocument/rename` into the preview/apply/undo pipeline** — convert the LSP WorkspaceEdit to the existing `EditPreview` so apply, verify, revert and the diagnostics delta work unchanged on TS 7. [type: feature] [source: ts7-lsp-spike-20260924] | S | items/ts7-rename-pipeline.md |
+| `ts7-unstable-gaps` | High | ts7-read-tools | **Fill the TS 7 gaps LSP cannot serve** — `type_hierarchy`, `get_syntax_tree`, structured `symbol_info` and the `find_references` write/type-position flags via `typescript/unstable/*`, version-guarded. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-unstable-gaps.md |
+| `ts7-version-dispatch` | High | ts7-read-tools, ts7-rename-pipeline, ts7-refusal-actionable | **Route TypeScript >= 7 workspaces to the LSP backend** — replace the >= 7 refusal with dispatch, add a TS 7 tree to `test/matrix`, and prove this repo's own workspace loads. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-version-dispatch.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Medium

@@ -33,3 +33,9 @@ Probe script: session scratchpad `lsp-probe.mjs` (spawns `node_modules/typescrip
 - Host-side safety layer (hash-guarded apply, undo, diagnostics delta, file/line/text addressing) is backend-agnostic; an LSP rename `WorkspaceEdit` feeds the existing preview/apply pipeline. "Your own compiler" still holds.
 - Do not block v1 publish on it: publish as 5.6-6.x with the clear TS 7 refusal plus a README line that a TS 7 backend is planned; build the LSP backend as the next major slice after `ts7-lsp-backend-spike`.
 - Unverified: only declared capabilities were read; response correctness/completeness and typescript-go's handling of solution-style tsconfigs / project references are open (the spike answers them).
+
+## Notes
+
+- 2026-09-27: the spike plan (`ai_docs/design/2026-09-24-ts7-lsp-spike.md:95-106`, GO) had never been filed. It is now tracked as High rows `ts7-lsp-client` → `ts7-workspace-model` → `ts7-read-tools` + `ts7-rename-pipeline` → `ts7-version-dispatch`, plus `ts7-unstable-gaps` (after `ts7-read-tools`) and the interim `ts7-refusal-actionable` (lands first; `ts7-version-dispatch` depends on it).
+- This row still owns the operator decision and the README position. Those rows implement option (b), the recommended second backend.
+- Source: 2026-09-27 retrospective issue `tsc-ts7-refusal-blocks-own-repo` (19 refusals across 4 sessions, including this repo's own workspace).

@@ -1,0 +1,29 @@
+# ts7-workspace-model — Map workspace_load / status / close onto a `tsc --lsp` process
+
+**row:** `ts7-workspace-model` · **pri:** `High` · **size:** `M` · **deps:** `ts7-lsp-client`
+
+## Anchors
+
+- `src/worker/context.ts:54-66`
+- `src/worker/entry.ts`
+- (new) `src/lsp/workspace.ts`
+- `src/tools/workspace.ts`
+- (new) `test/lsp-workspace.test.ts`
+
+## Acceptance
+
+- [ ] One native `tsc --lsp` process per loaded workspace, owned by the per-workspace worker (or a host-side equivalent chosen here and recorded in the architecture doc); `workspace_close` and a worker crash both end it with the client's bounded close.
+- [ ] The didOpen strategy is decided and documented: open the root graph's files up front, or open on demand per request. Project ownership stays with the host's `resolveGraph`; `projects` answers from the host graph, not from LSP.
+- [ ] Ancestor-tsconfig loading is guarded or measured. On the `test/fixtures/solution` fixture the spike saw typescript-go also load the worktree root's and the primary checkout's root config (406 files each, 178 MB against 52 MB flat). A test pins that loading a workspace never makes files outside its root graph answerable, or pins the measured bound if it cannot be prevented.
+- [ ] `workspace_status` reports the backend kind and the LSP `serverInfo.version`.
+- [ ] The `init`/`info`/`projects`/`reload` worker request kinds answer from the LSP-backed state, so `Runtime.load` needs no TS-7-specific branch.
+
+## Evidence
+
+- Spike `ai_docs/design/2026-09-24-ts7-lsp-spike.md:61` (solution-style + references: references work, project scope unbounded; typescript-go has no "load this tsconfig" request) and `:64` (per-workspace process and memory).
+- `src/worker/context.ts:56` resolves the workspace's TypeScript inside the worker's `initState`; `src/worker/entry.ts:11` handles `init`. This is where a TS 7 workspace would branch to the LSP state.
+
+## Context
+
+- Depends on `ts7-lsp-client`. Gates `ts7-read-tools` and `ts7-rename-pipeline`. Decision row: `publish-ts7-strategy`.
+- Open question the spike did not isolate: which opened file triggers the ancestor load. Answer it here before choosing the didOpen strategy.
