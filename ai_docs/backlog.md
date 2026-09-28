@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-28T14:56:51Z
+**updated_at:** 2026-09-28T15:20:45Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -57,7 +57,8 @@
 | `ts7-read-tools` | High | ts7-workspace-model | **Serve the read tools from `tsc --lsp`** — references, implementations (shared filters), call hierarchy, workspace symbol, definition/type-definition/document symbols, pull diagnostics, with a two-backend parity test. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-read-tools.md |
 | `ts7-rename-pipeline` | High | ts7-workspace-model | **Feed `textDocument/rename` into the preview/apply/undo pipeline** — convert the LSP WorkspaceEdit to the existing `EditPreview` so apply, verify, revert and the diagnostics delta work unchanged on TS 7. [type: feature] [source: ts7-lsp-spike-20260924] | S | items/ts7-rename-pipeline.md |
 | `ts7-unstable-gaps` | High | ts7-read-tools | **Fill the TS 7 gaps LSP cannot serve** — `type_hierarchy`, `get_syntax_tree`, structured `symbol_info` and the `find_references` write/type-position flags via `typescript/unstable/*`, version-guarded. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-unstable-gaps.md |
-| `ts7-version-dispatch` | High | ts7-read-tools, ts7-rename-pipeline, ts7-refusal-actionable | **Route TypeScript >= 7 workspaces to the LSP backend** — replace the >= 7 refusal with dispatch, add a TS 7 tree to `test/matrix`, and prove this repo's own workspace loads. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-version-dispatch.md |
+| `ts7-version-dispatch` | High | ts7-read-tools, ts7-rename-pipeline, ts7-refusal-actionable | **Route TypeScript >= 7 workspaces to the LSP backend** — replace the >= 7 refusal with dispatch, return a coded unsupported error for tools with no LSP handler, and prove this repo's own workspace loads. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-version-dispatch.md |
+| `ts7-matrix-tree` | High | ts7-version-dispatch | **Run the version-matrix suites on a TypeScript 7 tree** — one `VERSIONS` source for installer and suites, a TS 7 expectation on every contract-table row, and backend-neutral checks where the suites call the JS API. [type: test] [source: ts7-lsp-spike-20260924] | L | items/ts7-matrix-tree.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Medium
