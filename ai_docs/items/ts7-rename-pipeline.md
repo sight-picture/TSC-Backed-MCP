@@ -21,3 +21,7 @@
 ## Context
 
 - Depends on `ts7-workspace-model`. `ts7-version-dispatch` waits on it. Decision row: `publish-ts7-strategy`.
+
+## Notes
+
+- 2026-09-28 (fourth cold-review fix pass): `ts7-version-dispatch` registers this row's handler group in the router. Until then the tests drive the handler and the host pipeline directly. `src/lsp/handlers/rename.ts` throws named errors only, because `ts7-read-tools` extends the bare-throw guard to `src/lsp/`.

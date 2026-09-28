@@ -27,3 +27,7 @@
 
 - Depends on `ts7-lsp-client`. Gates `ts7-read-tools` and `ts7-rename-pipeline`. Decision row: `publish-ts7-strategy`.
 - Open question the spike did not isolate: which opened file triggers the ancestor load. Answer it here before choosing the didOpen strategy.
+
+## Notes
+
+- 2026-09-28 (fourth cold-review fix pass): the router this row creates registers no read or rename handlers. `ts7-version-dispatch` registers the groups that `ts7-read-tools` and `ts7-rename-pipeline` build, and `ts7-unstable-gaps` registers its own. Those rows test their handlers directly against the LSP-backed state built here. Like every `src/lsp/` module, the router throws named errors only, including in a duplicate-registration check (the worker's is a bare `Error`, `src/worker/handlers.ts:29`), because `ts7-read-tools` extends the bare-throw guard to `src/lsp/`.
