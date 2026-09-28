@@ -9,6 +9,7 @@
 - (new) `src/lsp/handlers/structure.ts`
 - `src/lsp/handlers/navigation.ts`
 - (new) `test/lsp-unstable-gaps.test.ts`
+- `test/matrix/versions.test.ts`
 
 ## Acceptance
 
@@ -16,7 +17,8 @@
 - [ ] `get_syntax_tree` on TS 7 via `typescript/unstable/ast/*`.
 - [ ] `symbol_info` returns structured `kind` / `type` / `signatures` / `doc` via `unstable/sync`, not only hover markdown.
 - [ ] `find_references` `w` (write) flag via `textDocument/documentHighlight` Read/Write kinds or `unstable/sync`, and `only: 'type-positions'` via `unstable/ast`.
-- [ ] The `unstable/*` surface is version-guarded: a missing export or changed shape yields a coded per-tool "unsupported on this TypeScript 7 build" error naming the version, never a crash; a test simulates the missing export.
+- [ ] The `unstable/*` surface is version-guarded: a missing export or changed shape yields, for that tool, the backend-unsupported coded error from `ts7-lsp-client` naming the version, never a crash. A test simulates the missing export.
+- [ ] Each tool filled here stops raising that error on TS 7. If `ts7-version-dispatch` landed first, its per-tool unsupported assertions in `test/matrix/versions.test.ts` for these tools become success assertions.
 - [ ] Output parity tests against the LanguageService backend on shared fixtures for each tool above.
 
 ## Evidence

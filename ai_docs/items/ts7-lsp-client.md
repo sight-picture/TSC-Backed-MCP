@@ -18,6 +18,7 @@
 - [ ] Native-exe resolution from the workspace's own `typescript` package: the platform package's `tsc` binary, or the package's own exe-path helper. Both are package-internal (not in `exports`), so a test pins the resolution against the installed 7.x package.
 - [ ] Returned URIs (`file:///c%3A/...`, lowercase drive, encoded colon) normalize through `pathKey` before any comparison with host paths.
 - [ ] Method-not-found and transport failures surface as named, coded errors in the worker error-code map, never an `Unknown` or a crash.
+- [ ] The map also gains a backend-unsupported code (for example `UnsupportedOnBackend`). Its error names the tool, the workspace's TypeScript version and the row that will fill the gap. `ts7-version-dispatch` raises it for tools with no LSP handler, and `ts7-unstable-gaps` reuses it for its version guard. Each new code gets a row in the anchored error-code test.
 - [ ] Tests spawn the repo's own `typescript@7` server: handshake, a request round-trip, a server-to-client request answered, bounded close with no leftover process.
 
 ## Evidence
