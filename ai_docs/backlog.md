@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-28T17:44:44Z
+**updated_at:** 2026-09-28T18:32:12Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -61,7 +61,7 @@
 | `ts7-matrix-tree` | High | ts7-version-dispatch, matrix-versions-single-source | **Run the version-matrix suites on a TypeScript 7 tree** — add 7.x to the single `VERSIONS` list, give every contract-table row a TS 7 expectation, and move the suites' JS-API calls to backend-neutral checks. [type: test] [source: ts7-lsp-spike-20260924] | L | items/ts7-matrix-tree.md |
 | `ts7-refused-fixture` | High | — | **Move the always-refused test workspace off the repo root** — runtime and supervisor tests load this repo's own TS 7 tsconfig as the workspace that must be refused; give them a below-floor fixture that stays refused after `ts7-version-dispatch`. [type: test] [source: ts7-lsp-spike-20260924] | S | items/ts7-refused-fixture.md |
 | `ts7-range-published` | High | — | **Publish the supported TypeScript range** — `SERVER_INSTRUCTIONS` and `server_info` never state it, so agents learn the range only from a refused load; state it, derived from the resolver's version constants. [type: dx] [source: retro-20260927] | S | items/ts7-range-published.md |
-| `ts7-degraded-result-field` | High | — | **Carry backend degradation notes through the read-result shapers** — `src/tools/shape.ts` rebuilds each result from a fixed field list, so a TS 7 handler's "unavailable on this backend" note is dropped; add one optional shared field. [type: feature] [source: ts7-lsp-spike-20260924] | S | items/ts7-degraded-result-field.md |
+| `ts7-degraded-result-field` | High | — | **Carry backend degradation notes through the read-result shapers** — `src/tools/shape.ts` and `enclosing_symbol` rebuild each result from fixed fields, so a TS 7 handler's "unavailable on this backend" note is dropped; add one optional shared field. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-degraded-result-field.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Medium
