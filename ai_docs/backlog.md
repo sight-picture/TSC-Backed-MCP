@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-28T15:20:45Z
+**updated_at:** 2026-09-28T17:11:23Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -51,14 +51,16 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `ts7-refusal-actionable` | High | — | **Make the TypeScript version refusal coded and actionable** — out-of-range TS raises a bare `[TsResolution]` with no remediation and `server_info` hides the range; add a coded error naming the fallback and publish the range. [type: dx] [source: retro-20260927] | M | items/ts7-refusal-actionable.md |
+| `ts7-refusal-actionable` | High | ts7-refused-fixture | **Make the TypeScript version refusal coded and actionable** — out-of-range TS raises a bare `[TsResolution]` with no remediation; add a dedicated coded error that names the found version, the supported range and the fallback. [type: dx] [source: retro-20260927] | M | items/ts7-refusal-actionable.md |
 | `ts7-lsp-client` | High | — | **Build the TS 7 LSP client** — an `src/lsp/` client for the workspace's own `tsc --lsp --stdio`: framing, bounded lifecycle, server-request answers, pinned native-exe resolution, URI→`pathKey`. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-lsp-client.md |
 | `ts7-workspace-model` | High | ts7-lsp-client | **Map workspace_load onto `tsc --lsp`** — one LSP process per TS 7 workspace, a decided didOpen strategy, host-owned project graph, and a guard or bound on typescript-go loading ancestor tsconfigs. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-workspace-model.md |
 | `ts7-read-tools` | High | ts7-workspace-model | **Serve the read tools from `tsc --lsp`** — references, implementations (shared filters), call hierarchy, workspace symbol, definition/type-definition/document symbols, pull diagnostics, with a two-backend parity test. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-read-tools.md |
 | `ts7-rename-pipeline` | High | ts7-workspace-model | **Feed `textDocument/rename` into the preview/apply/undo pipeline** — convert the LSP WorkspaceEdit to the existing `EditPreview` so apply, verify, revert and the diagnostics delta work unchanged on TS 7. [type: feature] [source: ts7-lsp-spike-20260924] | S | items/ts7-rename-pipeline.md |
 | `ts7-unstable-gaps` | High | ts7-read-tools | **Fill the TS 7 gaps LSP cannot serve** — `type_hierarchy`, `get_syntax_tree`, structured `symbol_info` and the `find_references` write/type-position flags via `typescript/unstable/*`, version-guarded. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-unstable-gaps.md |
-| `ts7-version-dispatch` | High | ts7-read-tools, ts7-rename-pipeline, ts7-refusal-actionable | **Route TypeScript >= 7 workspaces to the LSP backend** — replace the >= 7 refusal with dispatch, return a coded unsupported error for tools with no LSP handler, and prove this repo's own workspace loads. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-version-dispatch.md |
-| `ts7-matrix-tree` | High | ts7-version-dispatch | **Run the version-matrix suites on a TypeScript 7 tree** — one `VERSIONS` source for installer and suites, a TS 7 expectation on every contract-table row, and backend-neutral checks where the suites call the JS API. [type: test] [source: ts7-lsp-spike-20260924] | L | items/ts7-matrix-tree.md |
+| `ts7-version-dispatch` | High | ts7-read-tools, ts7-rename-pipeline, ts7-refusal-actionable, ts7-range-published, ts7-refused-fixture | **Route TypeScript >= 7 workspaces to the LSP backend** — replace the >= 7 refusal with dispatch, return a coded unsupported error for tools with no LSP handler, and prove this repo's own workspace loads. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-version-dispatch.md |
+| `ts7-matrix-tree` | High | ts7-version-dispatch, matrix-versions-single-source | **Run the version-matrix suites on a TypeScript 7 tree** — add 7.x to the single `VERSIONS` list, give every contract-table row a TS 7 expectation, and move the suites' JS-API calls to backend-neutral checks. [type: test] [source: ts7-lsp-spike-20260924] | L | items/ts7-matrix-tree.md |
+| `ts7-refused-fixture` | High | — | **Move the always-refused test workspace off the repo root** — runtime and supervisor tests load this repo's own TS 7 tsconfig as the workspace that must be refused; give them a below-floor fixture that stays refused after `ts7-version-dispatch`. [type: test] [source: ts7-lsp-spike-20260924] | S | items/ts7-refused-fixture.md |
+| `ts7-range-published` | High | — | **Publish the supported TypeScript range** — `SERVER_INSTRUCTIONS` and `server_info` never state it, so agents learn the range only from a refused load; state it, derived from the resolver's version constants. [type: dx] [source: retro-20260927] | S | items/ts7-range-published.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Medium
@@ -67,6 +69,8 @@
 |----|-----|------|----|------|--------|
 | `plan-wider-tool-catalog` | Medium | — | **Write plans for catalog slices S2-S5** — S1 (read surface) is built. Remaining: S2 analysis/ module (+semantic_grep), S3 LanguageService edit tools, S4 file operations, S5 LRU eviction + layer-5 worktree tests; roadmap in the S1 design doc. [type: docs] [source: plan-closeout-2026-09-23] | — | — |
 | `publish-ts7-strategy` | Medium | — | **Decide the TypeScript 7 strategy before publishing** — the server refuses TS 7 (no JS API); record an operator decision (unsupported / second backend / wait) and state it in the README. [type: decision] [source: publish-readiness-20260924] | S | items/publish-ts7-strategy.md |
+| `matrix-install-typed-import` | Medium | — | **Type the imports of `test/matrix/install.mjs`** — two test files import it under `@ts-expect-error`; enable `allowJs` in `tsconfig.test.json` and drop both suppressions. [type: test] [source: retro-20260927] | S | items/matrix-install-typed-import.md |
+| `matrix-versions-single-source` | Medium | matrix-install-typed-import | **Give the version matrix one `VERSIONS` list** — `test/helpers/matrix.ts:4` repeats the installer's list, so a version added only to the installer is installed but never tested; re-export the installer's list. [type: test] [source: retro-20260927] | S | items/matrix-versions-single-source.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
