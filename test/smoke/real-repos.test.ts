@@ -18,10 +18,10 @@ import { inClassHeritage } from '../helpers/class-heritage.js';
 // dbhub is absent by design: its local checkout was removed 2026-09-21 and must be re-cloned
 // before it can be a target (see the spec's Target repos table).
 const REPOS = [
-  { name: 'TradeWise', tsconfig: 'C:/Code-Repo/TradeWise/frontend/tsconfig.json', solution: false },
-  { name: 'DotNet-Firewall-Analyzer', tsconfig: 'C:/Code-Repo/DotNet-Firewall-Analyzer/client/tsconfig.json', solution: true },
-  { name: 'DotNet-Network-Documentation', tsconfig: 'C:/Code-Repo/DotNet-Network-Documentation/frontend/tsconfig.json', solution: true },
-  { name: 'IT-Chat-Bot', tsconfig: 'C:/Code-Repo/IT-Chat-Bot/src/web/tsconfig.json', solution: false },
+  { name: 'TradeWise', tsconfig: 'D:/TradeWise/frontend/tsconfig.json', solution: false },
+  { name: 'DotNet-Firewall-Analyzer', tsconfig: 'D:/DotNet-Firewall-Analyzer/client/tsconfig.json', solution: true },
+  { name: 'DotNet-Network-Documentation', tsconfig: 'D:/DotNet-Network-Documentation/frontend/tsconfig.json', solution: true },
+  { name: 'IT-Chat-Bot', tsconfig: 'D:/IT-Chat-Bot/src/web/tsconfig.json', solution: false },
 ] as const;
 
 // These repos live on the maintainer's machine. A missing one is a loud failure, not a silent skip

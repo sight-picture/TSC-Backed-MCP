@@ -51,7 +51,7 @@ Register it with an MCP client:
     "typescript": {
       "type": "stdio",
       "command": "node",
-      "args": ["C:/Code-Repo/TSC-Backed-MCP/dist/host/cli.js"],
+      "args": ["D:/TSC-Backed-MCP/dist/host/cli.js"],
       "env": { "TS_MCP_READONLY": "0" }
     }
   }
