@@ -40,7 +40,7 @@ No `lint` script exists in `package.json` — `npm run typecheck` is the sole st
 | `TS_MCP_READONLY=1` | Hides every writer tool from `tools/list`; `*_apply`/`revert_*` refuse before touching disk (`src/tools/catalog.ts`, `src/host/apply.ts`, `src/host/file-writer.ts`) |
 | `TS_MCP_MAX_MATERIALIZED_PROJECTS=<n>` | Per-worker cap on materialized LanguageServices (default 32; non-positive-integer = `workspace_load` fails). Over the cap, the least-recently-used unpinned project is evicted at a request boundary; projects behind a staged `rename_preview` editId are pinned (`src/worker/context.ts` `enforceCap`) |
 | `TS_MCP_WORKER_MAX_OLD_SPACE_MB=<n>` | Heap limit (MB) each forked worker runs with, passed as `--max-old-space-size` in `fork`'s `execArgv` (default 4096; non-positive-integer = `workspace_load` fails with `InvalidWorkerHeapLimitError`, no worker forked). A worker over the limit dies alone; its workspace unloads (`src/host/supervisor.ts` `parseWorkerMaxOldSpaceMb`) |
-| `TSC_MCP_SMOKE_ALLOW_MISSING=1` | Smoke lane (`npm run test:smoke`) only: `test/smoke/` reads real repos under `C:/Code-Repo/`; set this to skip a smoke test whose target repo is absent instead of failing loudly |
+| `TSC_MCP_SMOKE_ALLOW_MISSING=1` | Smoke lane (`npm run test:smoke`) only: `test/smoke/` reads real repos under `D:/`; set this to skip a smoke test whose target repo is absent instead of failing loudly |
 | `TSC_MCP_SMOKE_APPLY=1` | Smoke lane only: opts in to `test/smoke/worktree-apply.test.ts` (layer 5: rename preview → apply → revert on TradeWise in a disposable worktree; ~15 s). Unset = skipped. `npm test` and CI never run `test/smoke/`. Local, single-run use only: it adds and removes a worktree in TradeWise's `.git` |
 
 ## CI pipeline

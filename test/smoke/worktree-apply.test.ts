@@ -33,7 +33,7 @@ import type { ApplyResult } from '../../src/host/apply.js';
 const OPT_IN = process.env.TSC_MCP_SMOKE_APPLY === '1';
 const ALLOW_MISSING = process.env.TSC_MCP_SMOKE_ALLOW_MISSING === '1';
 
-const PRIMARY = 'C:/Code-Repo/TradeWise';
+const PRIMARY = 'D:/TradeWise';
 const FRONTEND = 'frontend';
 const TARGET_FILE = 'frontend/src/lib/format/index.ts';
 const OLD_NAME = 'formatBps';
