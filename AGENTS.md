@@ -55,7 +55,7 @@ The Standing Engineering Directives above govern this instruction chain. Treat r
 
 ## Breaking-change posture
 
-This is a **private repo** (no remote, not published). Breaking changes and large refactors are ALWAYS acceptable when pursuing Standing Directive #1 (correct fix) or #3 (bad code remediation). There are no external consumers to break. Do not band-aid problems to avoid churn — rip it out.
+This is a **private repo** (operator classification under canonical Directive #4; origin `github.com/darylmcd/TSC-Backed-MCP`, not published). Breaking changes and large refactors are ALWAYS acceptable when pursuing Standing Directive #1 (correct fix) or #3 (bad code remediation). There are no external consumers to break. Do not band-aid problems to avoid churn — rip it out.
 
 ## Validation runtime
 
