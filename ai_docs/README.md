@@ -1,7 +1,7 @@
 # AI Docs Index
 <!-- purpose: Routing index only — task→file map; no narrative body content. -->
 
-Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` → `workflow.md` → `runtime.md`. Use this file to locate every other agent doc by task. (`.github/copilot-instructions.md` and `../CI_POLICY.md` are intentionally not yet present — no Copilot usage or CI exists in this repo yet.)
+Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` → `workflow.md` → `runtime.md`. Use this file to locate every other agent doc by task. (`.github/copilot-instructions.md` and `../CI_POLICY.md` are intentionally not yet present — no Copilot usage; CI policy is documented in `.github/workflows/ci.yml` and `AGENTS.md`.)
 
 ## Read by task
 
