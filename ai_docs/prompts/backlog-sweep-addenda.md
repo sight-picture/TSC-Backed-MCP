@@ -1,6 +1,6 @@
 # Backlog remediate addenda
 
-Repo-specific facts the global `/backlog-remediate` workflow does not know. Loaded by the orchestrator, the deepener, the executors, and the reviewers at invocation time.
+Repo-specific validation facts for the global `~/.claude/prompts/remediate.md` prompt.
 
 Path: `ai_docs/prompts/backlog-sweep-addenda.md`
 
@@ -16,20 +16,13 @@ ci_equivalent: npm run typecheck && npm test
 
 ## parallel_safety
 
-<!-- CI-LOCK-POLICY:BEGIN -->
-This is the canonical CI-lock policy. Batch routing uses [`prompts/backlog-remediate-rules.md` § 2](../../prompts/backlog-remediate-rules.md#2-routes), not an orchestrator step number.
+All local builds and tests use the shared machine-wide validation gate in `../../AGENTS.md` §Machine-wide validation. Do not create repository locks or use retired engine lock commands.
 
-- `parallelSafe: false` means any test run shares machine-global state: execution is serial, `exec-args` emits both `ciAggregateLock: true` and `ciScopedLock: true`, and full plus scoped test runs use the repository CI lock.
-- `serializeFullCi: true` with `parallelSafe` absent or true leaves execution concurrency unchanged: `exec-args` emits `ciAggregateLock: true` only, full unscoped `ci_equivalent` runs use the lock, and scoped `per_edit_test` / `fast_cross_cutting_gates` runs stay lock-free.
-- With neither condition, `exec-args` emits neither lock field and validation stays lock-free.
-- Consumers apply the emitted booleans. Lock holders acquire with `bsweep-state.mjs ci-lock-acquire`, release the matching token on every exit path, and treat timeout exit 7 as a blocker.
-<!-- CI-LOCK-POLICY:END -->
 
 ```
 parallel_safety:
-  parallelSafe: true
-  serializeFullCi: false
-  reason: Tests use per-test mkdtempSync fixture dirs (test/file-writer.test.ts, test/apply-failure.test.ts) and forked worker child processes (process-isolated per test); no fixed ports, registry keys, or shared DB found in the suite.
+  parallelSafe: false
+  reason: Full runs in one checkout share dist/ and version-matrix trees. Use separate owned worktrees for concurrent changes; every local build and test still needs machine-wide admission.
 ```
 
 ## per_edit_compile / per_edit_test
