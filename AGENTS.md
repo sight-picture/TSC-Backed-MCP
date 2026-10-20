@@ -126,3 +126,11 @@ Owner-only by design: `goto_definition`, `goto_type_definition`, `symbol_info`, 
 - `test/smoke/` reads real repos under `D:/` and runs ONLY in the smoke lane (`npm run test:smoke`); `npm test`/CI exclude it. A missing repo fails loudly (`TSC_MCP_SMOKE_ALLOW_MISSING=1` to skip elsewhere). Helpers it shares with default-lane tests live in `test/helpers/`.
 - `test/smoke/worktree-apply.test.ts` (layer 5) is OPT-IN even within the smoke lane: skipped unless `TSC_MCP_SMOKE_APPLY=1`. It runs a rename preview → apply → revert round-trip on TradeWise in a disposable `%TEMP%/tsc-mcp-l5-*` worktree (junction-grafted `node_modules`/`.next`) and asserts the primary checkout is unchanged. Run it locally, alone: `TSC_MCP_SMOKE_APPLY=1 npx vitest run --config vitest.smoke.config.ts test/smoke/worktree-apply.test.ts`. Never set it in CI or parallel gates.
 - Time-sensitive tests drive time explicitly (backdate mtimes with `utimesSync`, trigger the racing write from inside the operation) instead of asserting on wall-clock gaps; a test that spawns an external CLI (`npm`) sets its own test timeout and a child `timeout`, since a sync spawn cannot be interrupted by vitest.
+
+## Machine-wide validation
+
+- On the shared Windows dev host, run `just machine-validate` for the full gate or `just machine-validate <recipe>` for a named build/test recipe.
+- The shared helper is `~/.claude/scripts/validation-gate.mjs`; its machine-wide capacity covers every participating repo and worktree. Wait for admission; never launch an unwrapped equivalent while waiting.
+- For a raw validation command, call `node <absolute-user-profile>/.claude/scripts/validation-gate.mjs -- <executable> [arguments...]`. Pass an interpreter explicitly for shell scripts.
+- Preserve the existing gate, test selection, exit status and desktop ownership requirements. The wrapper adds admission only; `just ci` remains the underlying full gate.
+- Full contract: `~/.claude/ai_docs/validation-gate.md`. This local helper is required only for the shared dev-host entry; other contributors and hosted CI may use the underlying commands directly.

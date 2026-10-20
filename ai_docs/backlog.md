@@ -3,7 +3,7 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-09-28T18:32:12Z
+**updated_at:** 2026-10-20T18:05:18Z
 
 <!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
      Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
@@ -62,6 +62,8 @@
 | `ts7-refused-fixture` | High | — | **Move the always-refused test workspace off the repo root** — runtime and supervisor tests load this repo's own TS 7 tsconfig as the workspace that must be refused; give them a below-floor fixture that stays refused after `ts7-version-dispatch`. [type: test] [source: ts7-lsp-spike-20260924] | S | items/ts7-refused-fixture.md |
 | `ts7-range-published` | High | — | **Publish the supported TypeScript range** — `SERVER_INSTRUCTIONS` and `server_info` never state it, so agents learn the range only from a refused load; state it, derived from the resolver's version constants. [type: dx] [source: retro-20260927] | S | items/ts7-range-published.md |
 | `ts7-degraded-result-field` | High | — | **Carry backend degradation notes through the read-result shapers** — `src/tools/shape.ts` and `enclosing_symbol` rebuild each result from fixed fields, so a TS 7 handler's "unavailable on this backend" note is dropped; add one optional shared field. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-degraded-result-field.md |
+| `mcp-sdk-oauth-advisory` | High | — | **MCP SDK OAuth advisory** — Upgrade the owning dependency and lock to resolve GHSA-6qxp-vccf-f47h; verify the full matrix. [type: security] [source: validation-gate-20261020] | M | items/mcp-sdk-oauth-advisory.md |
+| `source-map-offset-advisory` | High | — | **Source map offset advisory** — Upgrade the owning dependency and lock to resolve GHSA-68fv-2mgg-jv7q; verify the full matrix. [type: security] [source: validation-gate-20261020] | M | items/source-map-offset-advisory.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Medium
@@ -72,6 +74,7 @@
 | `publish-ts7-strategy` | Medium | — | **Decide the TypeScript 7 strategy before publishing** — the server refuses TS 7 (no JS API); record an operator decision (unsupported / second backend / wait) and state it in the README. [type: decision] [source: publish-readiness-20260924] | S | items/publish-ts7-strategy.md |
 | `matrix-install-typed-import` | Medium | — | **Type the imports of `test/matrix/install.mjs`** — two test files import it under `@ts-expect-error`; enable `allowJs` in `tsconfig.test.json` and drop both suppressions. [type: test] [source: retro-20260927] | S | items/matrix-install-typed-import.md |
 | `matrix-versions-single-source` | Medium | matrix-install-typed-import | **Give the version matrix one `VERSIONS` list** — `test/helpers/matrix.ts:4` repeats the installer's list, so a version added only to the installer is installed but never tested; re-export the installer's list. [type: test] [source: retro-20260927] | S | items/matrix-versions-single-source.md |
+| `hono-static-path-advisory` | Medium | — | **Hono static path advisory** — Upgrade the owning dependency and lock to resolve GHSA-5r4p-p66f-jhc7; verify the full matrix. [type: security] [source: validation-gate-20261020] | M | items/hono-static-path-advisory.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low

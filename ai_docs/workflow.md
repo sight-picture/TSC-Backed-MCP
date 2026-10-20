@@ -11,17 +11,16 @@ Mirrors `../AGENTS.md` §Session Start (Required) — read these before doing wo
 ## Git workflow
 
 - **Commit style:** Conventional Commits — `type(scope): description` (e.g. `fix(edit-store): bound staged previews`, `docs(agents): record diagnosticsDelta ownership`). Observed types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
-- **Branch naming:**
-  - `/backlog-remediate` executor legs: `remediation/<initiative-id>`, one isolated worktree under `.worktrees/<initiative-id>` per branch.
-  - Ad-hoc/plan-selection work: `chore/<short-name>`.
+- **Branch naming:** use `codex/<topic>` for Codex work; use a separate owned worktree for each concurrent change.
 - **Merge strategy:** squash (PRs land as one commit referencing the PR number, e.g. `7e8dd1f chore(backlog): seed backlog-sweep addenda for TSC-Backed-MCP (#2)`).
 - **PR flow:** open PR → land via squash merge → delete the branch/worktree. See the `ship` skill for the mechanics.
 
 ## Multi-agent / concurrent session rules
 
-- This repo is a `/backlog-remediate` participant: parallel initiative executors each work in their own `.worktrees/<initiative-id>` worktree on their own `remediation/<initiative-id>` branch, based on the same immutable `baseRef`.
-- Executors MUST NOT edit shared files (`ai_docs/backlog.md`, `CHANGELOG.md`/`changelog.d/*`, `state.json`, `plan.md`, `plan/*.md`) — the orchestrator owns those in its reconcile step. See `../AGENTS.md` and the `backlog-remediate` skill for the full contract.
-- Per `ai_docs/prompts/backlog-sweep-addenda.md` §parallel_safety, this repo's test suite is parallel-safe (per-test `mkdtempSync` fixtures, forked/process-isolated workers) — concurrent executors may run scoped tests without a CI lock.
+- Use a separate owned worktree for each concurrent change. Preserve other sessions' files and processes.
+- Use `node ~/.claude/scripts/backlog.mjs` for backlog writes; do not rely on retired engine state or reconciliation steps.
+- Route every local build and test through the shared gate described in `../AGENTS.md` §Machine-wide validation.
+- Do not run concurrent validation commands in the same checkout: full runs share `dist/` and version-matrix trees. Separate worktrees still share the machine-wide gate capacity.
 
 ## Doc update expectations
 
