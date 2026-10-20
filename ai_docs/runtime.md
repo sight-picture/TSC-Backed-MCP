@@ -13,7 +13,7 @@
 
 ## Commands
 
-The canonical runner is `npm` (see `package.json` `scripts`) — this repo has no `justfile`/`Makefile`/`Taskfile`.
+The canonical commands remain the `npm` scripts in `package.json`. On the shared Windows dev host, `just machine-validate` admits the CI-equivalent `typecheck` + full test suite through the global gate; `just machine-validate build` admits the existing build command.
 
 | Task | Command |
 |---|---|
