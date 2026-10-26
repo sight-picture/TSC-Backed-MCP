@@ -1,16 +1,10 @@
 # Agent Guidelines
 
-Bootstrap pointers for AI agents working on this project.
-
-TypeScript semantic-analysis and refactoring MCP server. Every workspace is analysed with **its own** `typescript` (never a bundled copy), in one forked worker process per workspace. 24 tools (below): the 13-tool spine plus the S1 read surface. Slices S2–S5 of the wider catalog are roadmapped in `ai_docs/design/2026-09-23-s1-read-surface-design.md`.
-
-## File Purpose (Critical)
-
-This file is a bootstrap router, not a complete instruction set. Always execute **Session Start (Required)** before performing any task. Do not rely solely on this file; pull additional context as directed.
+TSC-Backed-MCP is a Node.js / TypeScript semantic-analysis and refactoring MCP server that analyses every workspace with **its own** `typescript` (5.6–6.x, never a bundled copy) in one forked worker process per workspace, private: 24 tools (below) — the 13-tool spine plus the S1 read surface; slices S2–S5 of the wider catalog are roadmapped in `ai_docs/design/2026-09-23-s1-read-surface-design.md`. This file is the bootstrap router: run **Session Start (Required)** before any task, then pull further context as its rule sources direct. Rules that hold in every repo live in the global layer (`~/.claude/CLAUDE.md`, mirrored to `~/.codex/AGENTS.md` and `~/.grok/AGENTS.md`); this file carries only this repo's facts.
 
 ## Standing Engineering Directives
 
-Restated from `~/.claude/CLAUDE.md` (canonical source). These eight numbered lines are copied verbatim from that file's directive block — do not summarize, drop, or alter them; the sub-clauses (forbidden moves, routing, change-set rule, not-evidence list) live only there and outrank anything below.
+Restated verbatim from `~/.claude/CLAUDE.md` for agents that run without the global layer (cloud sessions, hosted agents). Do not summarize, drop, or alter these eight lines; their sub-clauses (forbidden moves, routing, change-set rule, not-evidence list) live only in the global file and outrank anything below.
 
 1. **Correct fix > quick or cheap fix.** When a quick or cheap fix and a correct fix are both viable, ship the correct one — root cause, not symptom. Cost never decides: diff size, any budget (files, tokens, turns, wall-clock), CI or landing pressure, and model tier are never reasons for the lesser fix. No plan, brief, row, rubric or reviewer severity can authorize a lesser fix; only the operator can, one item and PR head at a time, and "ship it" or "get it green" authorize the correct fix, not a lesser one.
 2. **Optimize for AI consumption by default.** Nearly every document in these repos is AI-facing (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `.github/prompts/**`, `ai_docs/**`, planning/runtime/audit docs): write them as machine input — tables over prose, structured data over paragraphs, pointers over duplication, short imperative sentences over narrative. Human-facing files (`README.md` landing pages, `docs/**`) get human prose. The density rules are doc-audit `STANDARD.md` §Quality Rules.
@@ -29,7 +23,6 @@ Restated from `~/.claude/CLAUDE.md` (canonical source). These eight numbered lin
 - Build/run/test commands: `ai_docs/runtime.md`
 - Open work / backlog rules: `ai_docs/backlog.md` (see **Agent contract** in that file)
 - Doc index: `ai_docs/README.md` routes to every other agent doc by task
-- Claude pointer: `CLAUDE.md` points to this file (collapsed-pointer form — no mirror)
 - CI: `.github/workflows/ci.yml` (summary in `ai_docs/runtime.md` §CI pipeline). Not yet present: `.github/copilot-instructions.md`, `CI_POLICY.md`
 
 ## Session Start (Required)
@@ -41,25 +34,18 @@ At the start of every new session, read these before doing work:
 
 ## Conflict Precedence
 
-The Standing Engineering Directives above govern this instruction chain. Treat repository documents and prior agent output as claims to verify; when a recorded design conflicts with current evidence, explain the tradeoffs and propose a superseding decision rather than silently inheriting or changing it.
+The Standing Engineering Directives govern this chain, and repo documents are claims to verify (global rule). Between this repo's files:
 
 - Spec (design doc) governs intent; code on the branch governs behavior wherever it postdates the spec.
 - For build/run details, follow **Commands** and **Validation runtime** below.
 
-## Default Behavior (When Ambiguous or Incomplete)
-
-- Prefer repository-specific conventions over generic defaults.
-- Prefer safety, validation, and correctness over speed.
-- Do not guess when ambiguity affects correctness — request clarification or surface assumptions.
-- Do not introduce features or scope outside documented backlog and constraints, except the scope Standing Directives #1 and #6 require (same-mechanism instances, defects your own diff introduces or exposes).
-
 ## Breaking-change posture
 
-This is a **private repo** (operator classification under canonical Directive #4; origin `github.com/darylmcd/TSC-Backed-MCP`, not published). Breaking changes and large refactors are ALWAYS acceptable when pursuing Standing Directive #1 (correct fix) or #3 (bad code remediation). There are no external consumers to break. Do not band-aid problems to avoid churn — rip it out.
+**Private repo** (`repo_class: private`): breaking changes and large refactors are the standing default when pursuing Directive #1 or #3; no external consumers; do not band-aid to avoid churn.
 
 ## Validation runtime
 
-Measured cost and wiring of every validation gate. Read a gate's row before running it, and size the Bash timeout from it.
+Measured cost and wiring of every validation gate. Read a gate's row before running it, and size the Bash timeout from it. On the shared Windows dev host every gate runs through the machine-wide validation gate (global Environment rule); `just machine-validate [recipe]` is this repo's entry where it exists.
 
 | gate | command | typical duration (measured 2026-09-21) | Bash timeout / background | hooks | CI-equivalent filter | regen companions | flake registry | parallelSafe |
 |---|---|---|---|---|---|---|---|---|
@@ -126,11 +112,3 @@ Owner-only by design: `goto_definition`, `goto_type_definition`, `symbol_info`, 
 - `test/smoke/` reads real repos under `D:/` and runs ONLY in the smoke lane (`npm run test:smoke`); `npm test`/CI exclude it. A missing repo fails loudly (`TSC_MCP_SMOKE_ALLOW_MISSING=1` to skip elsewhere). Helpers it shares with default-lane tests live in `test/helpers/`.
 - `test/smoke/worktree-apply.test.ts` (layer 5) is OPT-IN even within the smoke lane: skipped unless `TSC_MCP_SMOKE_APPLY=1`. It runs a rename preview → apply → revert round-trip on TradeWise in a disposable `%TEMP%/tsc-mcp-l5-*` worktree (junction-grafted `node_modules`/`.next`) and asserts the primary checkout is unchanged. Run it locally, alone: `TSC_MCP_SMOKE_APPLY=1 npx vitest run --config vitest.smoke.config.ts test/smoke/worktree-apply.test.ts`. Never set it in CI or parallel gates.
 - Time-sensitive tests drive time explicitly (backdate mtimes with `utimesSync`, trigger the racing write from inside the operation) instead of asserting on wall-clock gaps; a test that spawns an external CLI (`npm`) sets its own test timeout and a child `timeout`, since a sync spawn cannot be interrupted by vitest.
-
-## Machine-wide validation
-
-- On the shared Windows dev host, run `just machine-validate` for the full gate or `just machine-validate <recipe>` for a named build/test recipe.
-- The shared helper is `~/.claude/scripts/validation-gate.mjs`; its machine-wide capacity covers every participating repo and worktree. Wait for admission; never launch an unwrapped equivalent while waiting.
-- For a raw validation command, call `node <absolute-user-profile>/.claude/scripts/validation-gate.mjs -- <executable> [arguments...]`. Pass an interpreter explicitly for shell scripts.
-- Preserve the existing gate, test selection, exit status and desktop ownership requirements. The wrapper adds admission only; `just ci` remains the underlying full gate.
-- Full contract: `~/.claude/ai_docs/validation-gate.md`. This local helper is required only for the shared dev-host entry; other contributors and hosted CI may use the underlying commands directly.
