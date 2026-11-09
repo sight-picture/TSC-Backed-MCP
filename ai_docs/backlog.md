@@ -113,6 +113,7 @@
 | `apply-warning-absolute-paths` | Low | — | **Relativize the unchecked-files warning of apply results** — The diagnosticsDelta warning lists unchecked files as absolute paths while every other writer field is now workspace-relative; relativize it the same way. [type: dx] [source: backlog-remediate-20260924T201124Z] | M | items/apply-warning-absolute-paths.md |
 | `tsconfig-references-shape` | Low | — | **Validate the tsconfig references shape** — readConfigTracked maps references with no shape check, so `"references": 5` throws a bare TypeError and fails the whole load; report it as InvalidTsconfig. [type: bug] [source: backlog-remediate-20260924T201124Z] | S | items/tsconfig-references-shape.md |
 | `test-scratch-leak-trigger` | Low | — | **Find why one loaded run leaked 8 scratch dirs** — a 2026-09-24 full run under 100% host CPU left 8 intact .tmp-* dirs (afterEach never ran); setup now purges and warns, so catch the next one with a full log and fix the cause. [type: test] [source: deflake-20260924] | S | items/test-scratch-leak-trigger.md |
+| `ci-changes-job-push-event-residue` | Low | — | **Simplify the `changes` classify step to the pull_request range** — add an explicit workflow_dispatch fallback; the push-event `PUSH_BEFORE`/`PUSH_AFTER` branch has no event to serve since PR #135 removed the push trigger. [type: cleanup] [source: pr-135-ci-pr-only-20261109] | S | items/ci-changes-job-push-event-residue.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer
