@@ -17,7 +17,7 @@ If you discover a security vulnerability in this project, please report it respo
 
 Instead, please use one of the following channels:
 
-1. **GitHub Security Advisories** (preferred): Use the [Report a vulnerability](https://github.com/darylmcd/TSC-Backed-MCP/security/advisories/new) feature on this repository.
+1. **GitHub Security Advisories** (preferred): Use the [Report a vulnerability](https://github.com/sight-picture/TSC-Backed-MCP/security/advisories/new) feature on this repository.
 2. **Email**: Contact the maintainer directly via the email associated with the GitHub account [@darylmcd](https://github.com/darylmcd).
 
 ### What to include
