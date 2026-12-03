@@ -33,11 +33,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/darylmcd/TSC-Backed-MCP.git"
+    "url": "git+https://github.com/sight-picture/TSC-Backed-MCP.git"
   },
-  "homepage": "https://github.com/darylmcd/TSC-Backed-MCP#readme",
+  "homepage": "https://github.com/sight-picture/TSC-Backed-MCP#readme",
   "bugs": {
-    "url": "https://github.com/darylmcd/TSC-Backed-MCP/issues"
+    "url": "https://github.com/sight-picture/TSC-Backed-MCP/issues"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",

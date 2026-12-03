@@ -4,9 +4,9 @@
   "description": "Semantic TypeScript analysis and guarded renames for AI agents, powered by each workspace's own TypeScript compiler. Load a root tsconfig.json and query symbols, references, hierarchy, diagnostics and syntax trees.",
   "author": {
     "name": "darylmcd",
-    "url": "https://github.com/darylmcd/TSC-Backed-MCP"
+    "url": "https://github.com/sight-picture/TSC-Backed-MCP"
   },
-  "repository": "https://github.com/darylmcd/TSC-Backed-MCP",
+  "repository": "https://github.com/sight-picture/TSC-Backed-MCP",
   "license": "MIT",
   "keywords": ["typescript", "javascript", "tsc", "refactoring", "analysis", "mcp"],
   "mcpServers": "./.claude-plugin/mcp.json"
