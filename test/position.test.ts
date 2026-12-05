@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LineIndex, RESERVED_WORDS, codeIdentifiers, describeSpan, isIdentifierText, resolveToken } from '../src/core/position.js';
+import { LineIndex, RESERVED_WORDS, codeIdentifiers, describeSpan, resolveToken } from '../src/core/position.js';
 import { InvalidArgumentError, LineOutOfRangeError, SymbolNotOnLineError } from '../src/core/request-errors.js';
 
 const names = (src: string) => codeIdentifiers(src).map((t) => t.text);
@@ -44,6 +44,7 @@ describe('LineIndex', () => {
 describe('codeIdentifiers', () => {
   it('finds identifiers and keywords in code', () => {
     expect(names('const a = f(b);')).toEqual(['const', 'a', 'f', 'b']);
+    expect(names('greet($x, _y, this.#p, a1, é);')).toEqual(['greet', '$x', '_y', 'this', '#p', 'a1', 'é']);
   });
 
   it('excludes line comments and block comments, including a block comment spanning lines', () => {
@@ -171,6 +172,10 @@ describe('resolveToken', () => {
     expect(err).toBeInstanceOf(SymbolNotOnLineError);
     expect((err as SymbolNotOnLineError).candidates).toEqual(['const', 'greeting']);
     expect((err as SymbolNotOnLineError).found).toBe(0);
+
+    for (const text of ['', 'new Base()', '.b', 'a b', '1a', 'a-b', 'a\u00a0b', '\ufeffa']) {
+      expect(() => resolveToken(new LineIndex(text), { line: 1, text }), JSON.stringify(text)).toThrowError(SymbolNotOnLineError);
+    }
   });
 
   it('text inside a line comment does not count', () => {
@@ -292,15 +297,5 @@ describe('describeSpan', () => {
     const src = 'a.b;';
     const d = describeSpan(new LineIndex(src), codeIdentifiers(src), 1, 2);
     expect(d).toEqual({ line: 1, character: 2, text: '.b', occ: 1 });
-  });
-});
-
-describe('isIdentifierText', () => {
-  it('accepts identifiers, $ and _ names and #private names', () => {
-    for (const s of ['greet', '$x', '_y', '#p', 'a1', 'é']) expect(isIdentifierText(s), s).toBe(true);
-  });
-
-  it('rejects anything that is not a single identifier (an expression span, punctuation, empty)', () => {
-    for (const s of ['', 'new Base()', '.b', 'a b', '1a', 'a-b', 'a b', '﻿a']) expect(isIdentifierText(s), s).toBe(false);
   });
 });

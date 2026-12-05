@@ -1,7 +1,6 @@
 import { projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import { nodeAt, symbolAt } from '../../compiler/reference-roles.js';
 import { normalizePath, parentDir, pathKey } from '../../core/paths.js';
-import { isIdentifierText } from '../../core/position.js';
 import { InvalidArgumentError, NotCallableError } from '../../core/request-errors.js';
 import { capHits, pickDirections, type RawHit } from '../../core/results.js';
 import {
@@ -13,6 +12,7 @@ import {
   resolveReader,
   type Handler,
 } from '../context.js';
+import { isDeclarationName } from './navigation.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Ts = any;
@@ -101,13 +101,15 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
           textSpan: { start: number; length: number };
           kind?: string;
         }[];
+        const projectProgram = p.getProgram();
         for (const i of impls) {
           const key = pathKey(i.fileName);
           const self = key === fileKey && loc.position >= i.textSpan.start && loc.position <= i.textSpan.start + i.textSpan.length;
           if (self) continue;
           if (rootNames.some((r) => r.key === key && r.start === i.textSpan.start)) continue;
-          const hit = { ...mk(p, i.fileName, i.textSpan.start, i.textSpan.length), ...(i.kind ? { kind: i.kind } : {}) };
-          if (isIdentifierText(hit.text)) subHits.push(hit);
+          const sourceFile = projectProgram.getSourceFile(i.fileName);
+          if (!sourceFile || !isDeclarationName(state.ts, sourceFile, i.textSpan.start)) continue;
+          subHits.push({ ...mk(p, i.fileName, i.textSpan.start, i.textSpan.length), ...(i.kind ? { kind: i.kind } : {}) });
         }
       }
       const failed = failedOf(state);

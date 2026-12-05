@@ -106,6 +106,26 @@ describe('findImplementations', () => {
       expect(r.items.map((i) => `${i.line}:${i.text}`)).toEqual(['2:Impl']);
       expect(r.total).toBe(1);
     });
+
+    it('type hierarchy keeps quoted and numeric declarations and excludes expressions', async () => {
+      sup = new Supervisor();
+      await sup.spawn('ws_1', join(root, 'tsconfig.json'));
+      const subsAt = async (needle: string) => {
+        const result = (await sup.request('ws_1', { kind: 'typeHierarchy', file, position: text.indexOf(needle) })) as { subs: Hits };
+        return result.subs;
+      };
+      const quoted = await subsAt("kebab-name'():");
+      const numeric = await subsAt('42():');
+      const api = await subsAt('Api {');
+
+      expect.soft(quoted.items.map((i) => `${i.line}:${i.text}:${i.kind}`).sort()).toEqual([
+        '3:kebab-name:method',
+        '8:kebab-name:method',
+      ]);
+      expect.soft(numeric.items.map((i) => `${i.line}:${i.text}`).sort()).toEqual(['4:42', '8:42']);
+      expect(api.items.map((i) => `${i.line}:${i.text}`)).toEqual(['2:Impl']);
+      expect(api.total).toBe(1);
+    });
   });
 });
 
