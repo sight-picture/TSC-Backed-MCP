@@ -1,7 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { resolve } from 'node:path';
 import { normalizePath } from '../src/core/paths.js';
-import { relativizer, symbolsResult, usageResult, writerResult } from '../src/tools/shape.js';
+import { Runtime } from '../src/host/runtime.js';
+import { createApplyIo } from '../src/tools/apply-io.js';
+import { enclosingSymbolTool } from '../src/tools/enclosing-symbol.js';
+import {
+  callsResult,
+  diagnosticDetailsResult,
+  enclosingSymbolResult,
+  relativizer,
+  symbolSearchResult,
+  symbolsResult,
+  usageResult,
+  writerResult,
+  type RawDiagnosticDetails,
+} from '../src/tools/shape.js';
 import type { RawHit } from '../src/core/results.js';
 
 const root = resolve('test/fixtures/flat');
@@ -9,6 +22,7 @@ const inside = normalizePath(resolve('test/fixtures/flat/src/index.ts'));
 const outside = normalizePath(resolve('test/fixtures/solution/src/app.ts'));
 
 const rawHit = (file: string): RawHit => ({ file, start: 0, length: 5, line: 1, character: 1, text: 'greet', src: 'x' });
+const degraded = ['Write classification is unavailable.', 'Symbol kinds may be coarser.'];
 
 describe('relativizer', () => {
   it('turns an in-root file into a workspace-relative /-separated path', () => {
@@ -53,6 +67,14 @@ describe('usageResult', () => {
     const r = usageResult({ items: [rawHit(inside)], total: 1, omitted: 0, truncated: false, project: raw.projects[0]! }, root);
     expect(r.projects).toEqual(['tsconfig.json']);
   });
+
+  it('passes through the degradation notes when supplied', () => {
+    const withNotes = { ...raw, degraded };
+    const withEmptyNotes = { ...raw, degraded: [] };
+    expect(usageResult(raw, root)).not.toHaveProperty('degraded');
+    expect(usageResult(withNotes, root)).toHaveProperty('degraded', degraded);
+    expect(usageResult(withEmptyNotes, root)).toHaveProperty('degraded', []);
+  });
 });
 
 describe('symbolsResult', () => {
@@ -73,6 +95,102 @@ describe('symbolsResult', () => {
       { name: 'a', kind: 'const', line: 2, text: 'a', occ: 2 },
     ]);
     expect(r).toMatchObject({ importsOmitted: 1, total: 2, queriedFileExternal: true });
+  });
+
+  it('passes through the degradation notes when supplied', () => {
+    const raw = { symbols: [], importsOmitted: 0, total: 0, omitted: 0, truncated: false };
+    const withNotes = { ...raw, degraded };
+    expect(symbolsResult(raw, root)).not.toHaveProperty('degraded');
+    expect(symbolsResult(withNotes, root)).toHaveProperty('degraded', degraded);
+  });
+});
+
+describe('callsResult', () => {
+  it('passes through the degradation notes at the top level when supplied', () => {
+    const raw = {
+      at: { line: 1, character: 17 },
+      callers: { items: [rawHit(inside)], total: 1, omitted: 0, truncated: false },
+      projects: [],
+    };
+    const withNotes = { ...raw, degraded };
+    expect(callsResult(raw, root)).not.toHaveProperty('degraded');
+    const result = callsResult(withNotes, root);
+    expect(result).toHaveProperty('degraded', degraded);
+    expect(result.callers).not.toHaveProperty('degraded');
+  });
+});
+
+describe('symbolSearchResult', () => {
+  it('passes through the degradation notes when supplied', () => {
+    const raw = { items: [], total: 0, omitted: 0, truncated: false };
+    const withNotes = { ...raw, degraded };
+    expect(symbolSearchResult(raw, root)).not.toHaveProperty('degraded');
+    expect(symbolSearchResult(withNotes, root)).toHaveProperty('degraded', degraded);
+  });
+});
+
+const rawDiagnosticDetails = {
+  file: inside,
+  diagnostic: { line: 1, character: 17, code: 2552, severity: 'error', message: "Cannot find name 'gret'." },
+  fixes: [{ fixName: 'spelling', description: "Change spelling to 'greet'" }],
+};
+
+describe('diagnosticDetailsResult', () => {
+  it('passes through the degradation notes when supplied', () => {
+    const withNotes = { ...rawDiagnosticDetails, degraded };
+    expect(diagnosticDetailsResult(rawDiagnosticDetails, root)).not.toHaveProperty('degraded');
+    expect(diagnosticDetailsResult(withNotes, root)).toHaveProperty('degraded', degraded);
+  });
+
+  it('preserves fix descriptions with and without a backend fix name', () => {
+    const raw: RawDiagnosticDetails = {
+      ...rawDiagnosticDetails,
+      fixes: [...rawDiagnosticDetails.fixes, { description: "Change spelling to 'get'" }],
+    };
+    const { fixes } = diagnosticDetailsResult(raw, root);
+    expect(fixes).toEqual([
+      { fixName: 'spelling', description: "Change spelling to 'greet'" },
+      { description: "Change spelling to 'get'" },
+    ]);
+    expect(fixes[1]).not.toHaveProperty('fixName');
+  });
+});
+
+const rawEnclosingSymbol = {
+  chain: [{ name: 'greet', kind: 'function', line: 1, endLine: 4 }],
+  at: { line: 2, character: 3 },
+};
+
+describe('enclosingSymbolResult', () => {
+  it('keeps the chain and position and omits unsupplied notes and flags', () => {
+    expect(enclosingSymbolResult(rawEnclosingSymbol, root, inside)).toStrictEqual(rawEnclosingSymbol);
+    expect(enclosingSymbolResult(rawEnclosingSymbol, root)).toStrictEqual(rawEnclosingSymbol);
+  });
+
+  it('passes through the notes and flags an external file', () => {
+    const withNotes = { ...rawEnclosingSymbol, degraded };
+    expect(enclosingSymbolResult(withNotes, root, outside)).toStrictEqual({
+      ...withNotes,
+      queriedFileExternal: true,
+    });
+  });
+});
+
+describe('enclosing_symbol', () => {
+  it('returns the backend notes and flags an external query', async () => {
+    const runtime = new Runtime(createApplyIo);
+    const query = vi.spyOn(runtime, 'query').mockResolvedValue({
+      result: { ...rawEnclosingSymbol, degraded },
+      rootDir: root,
+      file: outside,
+    });
+    const args = { file: outside, line: 2 };
+    expect(await enclosingSymbolTool.run(runtime, args)).toEqual({
+      ...rawEnclosingSymbol,
+      queriedFileExternal: true,
+      degraded,
+    });
+    expect(query).toHaveBeenCalledWith('enclosingSymbol', args);
   });
 });
 
