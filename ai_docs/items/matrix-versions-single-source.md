@@ -1,6 +1,6 @@
 # matrix-versions-single-source — Give the version matrix one VERSIONS list
 
-**row:** `matrix-versions-single-source` · **pri:** `Medium` · **size:** `S` · **deps:** `matrix-install-typed-import`
+**row:** `matrix-versions-single-source` · **pri:** `Medium` · **size:** `S`
 
 ## Anchors
 
