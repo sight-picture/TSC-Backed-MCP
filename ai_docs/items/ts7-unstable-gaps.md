@@ -25,14 +25,14 @@
 ## Evidence
 
 - Spike `ai_docs/design/2026-09-24-ts7-lsp-spike.md:63` and `:71`, `:78-80` (no `typeHierarchyProvider`; nothing in LSP serves the syntax tree, structured symbol info, or the write/type-position classification).
-- `ai_docs/items/publish-ts7-strategy.md` § TS 7 findings: `typescript/unstable/sync` / `unstable/async` / `unstable/ast/*` exist in 7.0.2, marked unstable, checker-level only.
+- `ai_docs/design/2026-09-24-ts7-lsp-spike.md` § TypeScript 7 support decision: `typescript/unstable/sync` / `unstable/async` / `unstable/ast/*` exist in 7.0.2, marked unstable, checker-level only.
 - Second cold review, 2026-09-28: the flip bullet put `ts7-version-dispatch`'s per-tool assertions in `test/matrix/versions.test.ts`, but that row had put them in the read-surface suite. Now they start in the TS 7 block of `versions.test.ts`, and `ts7-matrix-tree` moves them into `test/tool-contracts.ts`. This row anchors both files.
 - Fourth cold-review fix pass, 2026-09-28: the Anchors were re-derived. No anchored file held `symbol_info`. The LanguageService backend serves it from `src/worker/handlers/symbols.ts`, and its TS 7 counterpart is the `src/lsp/handlers/symbols.ts` that `ts7-read-tools` creates. The two new handler groups also need registering. A group module is reachable only through an import in a registry, as `src/worker/handlers.ts:16-31` shows for the worker. The result is 6 production / 3 test files, effective L. The write-classification entry and the `only` branch now live in the `find_references` handler (`ts7-read-tools`), so switching them off stays inside this row's anchors.
 - Fifth cold review, 2026-09-28: the router bullet said the router answers any kind with no registered handler with the unsupported error. `ts7-version-dispatch` now limits that error to kinds some tool declares as its `workerKind`. Every other kind keeps `UnknownRequest`, as the worker does (`src/worker/handlers.ts:104-111`). The router bullet here follows.
 
 ## Context
 
-- Depends on `ts7-read-tools` (extends its navigation handler). Not a dependency of `ts7-version-dispatch`: until this lands, these four capabilities return a coded unsupported error on TS 7 workspaces instead of the whole load being refused. Decision row: `publish-ts7-strategy`.
+- Depends on `ts7-read-tools` (extends its navigation handler). Not a dependency of `ts7-version-dispatch`: until this lands, these four capabilities return a coded unsupported error on TS 7 workspaces instead of the whole load being refused. Decision: `docs/adr/0001-typescript-7-support.md`.
 
 ## Notes
 

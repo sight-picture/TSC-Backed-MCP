@@ -5,11 +5,21 @@
 
 | Item | Value |
 |---|---|
-| Status | Spike complete 2026-09-24. Nothing is wired into `src/`. The server still refuses TS >= 7 (`src/compiler/resolve-typescript.ts:13`). |
+| Status | Spike completed 2026-09-24. Production workspace dispatch still uses the classic backend and refuses TypeScript 7 workspaces. |
 | Driver | `scripts/ts7-lsp-spike.mjs` is throwaway. It is not imported by `src/` and is not a `package.json` script. |
 | Language server | `typescript-go` 7.0.2 (`typescript@7.0.2`, native `@typescript/typescript-win32-x64/lib/tsc.exe`), Windows 11, Node 24.19.0 |
 | Backend compared | This server at base `35be753` (`dist/host/cli.js`) over MCP stdio. TS 6.0.3 was used for the flat tree and TS 5.9.3 for `test/fixtures`. |
-| Related | `ai_docs/items/publish-ts7-strategy.md` holds the decision this informs. |
+| Related | [TypeScript 7 support decision](#typescript-7-support-decision). |
+
+## TypeScript 7 support decision
+
+| Item | Decision |
+|---|---|
+| Current support | Workspace TypeScript `>=5.6.0 <7.0.0` uses the classic LanguageService. The server refuses TypeScript 7 workspaces because the native compiler lacks that JavaScript API. |
+| Operator decision | Add a second backend using the workspace's own `tsc --lsp`. Keep the classic backend for supported TypeScript 5.6–6.x. See the [accepted ADR](../../docs/adr/0001-typescript-7-support.md). |
+| Public support trigger | Change the public claim when production dispatch ships, end-to-end evidence covers the advertised TypeScript 7 version range, and release documentation discloses known tool gaps. Loading the repo root is one dispatch proof. Dormant transport and internal 7.1.1-rc results apply only to the tested configurations. |
+
+The recorded 2026-09-24 probe of `typescript@7.0.2` found that the main export exposed version metadata without the classic JavaScript LanguageService. Separate `typescript/unstable/sync`, `typescript/unstable/async` and `typescript/unstable/ast/*` exports exposed checker and AST operations. The LSP handshake declared code-action support. That observation covers capability advertisement only.
 
 ## Reproduce
 
@@ -62,7 +72,7 @@ The fix pass (2026-09-24) re-ran every probe set with the col-keyed multiset dif
 | file/line/text to LSP position (UTF-16) | `general.positionEncodings: ['utf-16']` negotiated `positionEncoding: "utf-16"`. On the astral fixture, the reference for `after` (after two U+1F600) came back at column 39. That is the UTF-16 column; code points would give 37. All 13 probe positions (4 fixture sets + UTF-16 fixture) matched the whole-token `indexOf` column. The backend's `LineIndex` already counts UTF-16 code units (`src/core/position.ts:11`), so the mapping is `{line: line-1, character: tokenStart - lineStart}` with no conversion. Returned URIs look like `file:///c%3A/...`: lowercase drive letter and percent-encoded colon. They must go through `pathKey` before comparing with host paths. |
 | Tools needing `typescript/unstable/*` | See the tool map below. There is **no `typeHierarchyProvider`**, and nothing in LSP serves the syntax tree, structured symbol info, or `find_references`' write/type-position classification. |
 | Per-workspace process / memory | One native `tsc.exe` per workspace. Working set after probes across both passes: flat 54–58 MB, oop 66–67 MB, repo root 119–122 MB (406 files), solution 181–210 MB (inflated by the ancestor projects above). The backend's forked worker on the same trees used 175 MB, 277–294 MB and 365–377 MB, plus the host process. `initialize` takes 20–105 ms (repo root once 300 ms). The first request takes 30–1330 ms. |
-| Go / no-go | **GO for a second backend, scoped to the plan below.** Hold v1 publish on 5.6–6.x as `publish-ts7-strategy` recommends. |
+| Go / no-go | **The 2026-09-24 spike supported building a second backend.** See the [TypeScript 7 support decision](#typescript-7-support-decision) for public compatibility. |
 
 ## Tool map for a TS 7 backend
 
