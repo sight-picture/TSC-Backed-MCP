@@ -27,3 +27,7 @@
 
 - Interim and durable: it stops wasted retries now, and after `ts7-version-dispatch` the coded error and the range statement still serve the below-floor case. `ts7-version-dispatch` depends on this row (same file).
 - 2026-09-28 (third cold review): this row no longer publishes the supported range; `ts7-range-published` owns that, so the H1's "publish the supported range" and the Anchors' former `src/tools/server-info.ts` / `test/server-info.test.ts` entries are superseded. It now depends on `ts7-refused-fixture`, whose below-floor workspace it uses for the `test/mcp-e2e.test.ts` case. This supersedes Context: after `ts7-version-dispatch` the coded error still serves the below-floor case, and `ts7-version-dispatch` depends on this row both for the shared resolver file and because the e2e case must be off the repo root first.
+
+## Notes
+
+The live stdio workspace_load on the repository root refused TypeScript 7.0.2 with the existing TsResolution identity. A separate below-floor fixture now verifies refusal. The dedicated public error name and code still require operator approval and the public contract migration record.
