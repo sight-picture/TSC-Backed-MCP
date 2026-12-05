@@ -1,7 +1,6 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-// @ts-expect-error -- plain .mjs script without a declaration file
 import { VERSIONS, installFixtures, installMatrix, runNpm } from '../matrix/install.mjs';
 
 // package.json `engines.node` is the single source of the supported range; it must stay a plain
@@ -56,6 +55,6 @@ export function purgeStaleScratch(root = new URL('../', import.meta.url)): strin
   };
   const test = fileURLToPath(root);
   purge(join(test, 'fixtures'), (n) => n.startsWith('.tmp-'));
-  for (const v of VERSIONS as string[]) purge(join(test, 'matrix', `ts-${v}`), (n) => n.startsWith('.'));
+  for (const v of VERSIONS) purge(join(test, 'matrix', `ts-${v}`), (n) => n.startsWith('.'));
   return purged;
 }
