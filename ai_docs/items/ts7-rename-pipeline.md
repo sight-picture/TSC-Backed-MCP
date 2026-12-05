@@ -20,7 +20,7 @@
 
 ## Context
 
-- Depends on `ts7-workspace-model`. `ts7-version-dispatch` waits on it. Decision row: `publish-ts7-strategy`.
+- Depends on `ts7-workspace-model`. `ts7-version-dispatch` waits on it. Decision: `docs/adr/0001-typescript-7-support.md`.
 
 ## Notes
 

@@ -25,7 +25,7 @@
 
 ## Context
 
-- Depends on `ts7-lsp-client`. Gates `ts7-read-tools` and `ts7-rename-pipeline`. Decision row: `publish-ts7-strategy`.
+- Depends on `ts7-lsp-client`. Gates `ts7-read-tools` and `ts7-rename-pipeline`. Decision: `docs/adr/0001-typescript-7-support.md`.
 - Open question the spike did not isolate: which opened file triggers the ancestor load. Answer it here before choosing the didOpen strategy.
 
 ## Notes
