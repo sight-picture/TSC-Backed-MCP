@@ -1,6 +1,6 @@
 # lexer-keyword-member-division — Treat a keyword-named member before / as an operand
 
-**row:** `lexer-keyword-member-division` · **pri:** `Low` · **size:** `S`
+**row:** `lexer-keyword-member-division` · **pri:** `Low` · **size:** `S` · **deps:** `lexer-jsx-child-token-positions`
 
 ## Anchors
 
