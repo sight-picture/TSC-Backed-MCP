@@ -1,6 +1,6 @@
 # ts7-read-tools — Serve the read tools from `tsc --lsp`
 
-**row:** `ts7-read-tools` · **pri:** `High` · **size:** `M` · **deps:** `ts7-workspace-model, ts7-degraded-result-field`
+**row:** `ts7-read-tools` · **pri:** `High` · **size:** `M` · **deps:** `ts7-workspace-model`
 
 ## Anchors
 
