@@ -1,26 +1,41 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { Supervisor } from '../src/host/supervisor.js';
 import { at } from './helpers/at.js';
+import { cleanupSupervisorFixtures, type ObservedWorker } from './helpers/supervisor-cleanup.js';
+
+const workers = vi.hoisted(() => [] as ObservedWorker[]);
+vi.mock(import('node:child_process'), async (importOriginal) => {
+  const actual = await importOriginal();
+  const { observeWorkerFork } = await import('./helpers/supervisor-cleanup.js');
+  return { ...actual, fork: observeWorkerFork(actual.fork, workers) };
+});
 
 const oop = resolve('test/fixtures/oop/tsconfig.json');
 const hier = resolve('test/fixtures/oop/src/hier.ts');
 
-let sup: Supervisor;
+let sup: Supervisor | undefined;
+let nextWorkspace = 0;
 const scratch: string[] = [];
+beforeEach(() => {
+  sup = new Supervisor();
+  nextWorkspace = 0;
+});
 afterEach(() => {
-  sup?.killAll();
-  for (const d of scratch.splice(0)) rmSync(d, { recursive: true, force: true });
+  const supervisors = sup ? [sup] : [];
+  sup = undefined;
+  return cleanupSupervisorFixtures(supervisors, workers.splice(0), scratch.splice(0));
 });
 
 type Ref = { name?: string; text: string; kind: string; file: string; line: number; rel?: string; depth?: number };
 type Hier = { supers: Ref[]; subs: { items: Ref[]; total: number } };
 
 async function hierarchy(tsconfig: string, extra: Record<string, unknown>): Promise<Hier> {
-  sup = new Supervisor();
-  await sup.spawn('ws_1', tsconfig);
-  return (await sup.request('ws_1', { kind: 'typeHierarchy', ...extra })) as Hier;
+  const owner = sup!;
+  const workspaceId = `ws_${++nextWorkspace}`;
+  await owner.spawn(workspaceId, tsconfig);
+  return owner.request<Hier>(workspaceId, { kind: 'typeHierarchy', ...extra });
 }
 const supers = (h: Hier) => h.supers.map((s) => `${s.text}(${s.kind},${s.rel},d${s.depth})`);
 const subs = (h: Hier) => h.subs.items.map((s) => s.text).sort();
@@ -50,6 +65,7 @@ describe('typeHierarchy', () => {
     const a = await hierarchy(oop, at(hier, 'A'));
     expect(supers(a)).toEqual([]);
     expect(subs(a)).toEqual(['C', 'Deep', 'Multi']);
+    expect(workers).toHaveLength(2);
   });
 
   it('the queried type is never its own sub, and a class with nothing above it has no supers', async () => {
@@ -126,7 +142,7 @@ describe.skipIf(process.platform !== 'win32')('typeHierarchy with a case-variant
   it('asked at a method declaration through an upper-cased path: the same answer as the canonical path', async () => {
     const shapes = resolve('test/fixtures/oop/src/shapes.ts');
     const canonical = await hierarchy(oop, at(shapes, 'greet'));
-    sup.killAll();
+    sup!.killAll();
     const variant = await hierarchy(oop, { ...at(shapes, 'greet'), file: shapes.toUpperCase().replace(/\.TS$/, '.ts') });
     expect(variant.subs.items.map((s) => `${s.text}:${s.line}`)).toEqual(canonical.subs.items.map((s) => `${s.text}:${s.line}`));
   });
