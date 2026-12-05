@@ -1,7 +1,7 @@
 import { cpSync, mkdtempSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-export const VERSIONS = ['5.6.3', '5.9.3', '6.0.3'] as const;
+export { VERSIONS } from '../matrix/install.mjs';
 
 /**
  * A scratch copy of a fixture INSIDE the matrix tree, so `typescript` resolves to that tree's compiler.
