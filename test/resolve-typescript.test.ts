@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, type TestContext } from 'vitest';
 import { createRequire } from 'node:module';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, parse, resolve } from 'node:path';
 import {
@@ -58,15 +58,15 @@ describe('resolveTypeScript', () => {
     }
   });
 
-  it('refuses a version below the floor, naming floor and found', () => {
+  it('refuses a version below the floor, naming floor and found', ({ onTestFinished }) => {
     expect(() =>
-      resolveTypeScript(realProject, { typescriptPath: fakeTsPath('5.0.4') }),
+      resolveTypeScript(realProject, { typescriptPath: fakeTsPath(onTestFinished, '5.0.4') }),
     ).toThrowError(new RegExp(`${MIN_TS_VERSION}[\\s\\S]*5\\.0\\.4`));
   });
 
-  it('refuses when a manifest member is missing, listing it', () => {
+  it('refuses when a manifest member is missing, listing it', ({ onTestFinished }) => {
     expect(() =>
-      resolveTypeScript(realProject, { typescriptPath: fakeTsPath('5.9.3', ['getRenameInfo']) }),
+      resolveTypeScript(realProject, { typescriptPath: fakeTsPath(onTestFinished, '5.9.3', ['getRenameInfo']) }),
     ).toThrowError(/getRenameInfo/);
   });
 
@@ -77,21 +77,21 @@ describe('resolveTypeScript', () => {
 
   // --- Fix round 1 regression coverage -----------------------------------
 
-  it('refuses when the factory exists but a constructed LanguageService instance is missing a member', () => {
+  it('refuses when the factory exists but a constructed LanguageService instance is missing a member', ({ onTestFinished }) => {
     // This is the case a factory-presence check cannot catch: the module
     // exports a real `createLanguageService`, so any validation that merely
     // asks "does the factory exist?" reports a clean pass here. Only probing
     // the constructed INSTANCE finds the gap.
     expect(() =>
       resolveTypeScript(realProject, {
-        typescriptPath: fakeTsPathWithFactory('5.9.3', 'getRenameInfo'),
+        typescriptPath: fakeTsPathWithFactory(onTestFinished, '5.9.3', 'getRenameInfo'),
       }),
     ).toThrowError(/getRenameInfo/);
   });
 
-  it('refuses a module with an in-range version but no createLanguageService (TS-7-shaped), naming the missing factory', () => {
+  it('refuses a module with an in-range version but no createLanguageService (TS-7-shaped), naming the missing factory', ({ onTestFinished }) => {
     expect(() =>
-      resolveTypeScript(realProject, { typescriptPath: fakeTsPathNoFactory('6.5.0') }),
+      resolveTypeScript(realProject, { typescriptPath: fakeTsPathNoFactory(onTestFinished, '6.5.0') }),
     ).toThrowError(/createLanguageService/);
   });
 
@@ -105,12 +105,14 @@ describe('resolveTypeScript', () => {
     ).toThrowError(new RegExp(`${MAX_TS_VERSION}[\\s\\S]*7\\.0\\.2`));
   });
 
-  it('refuses a prerelease below the floor (regression: Number() on a dotted prerelease segment is NaN)', () => {
+  it('refuses a prerelease below the floor (regression: Number() on a dotted prerelease segment is NaN)', ({ onTestFinished }) => {
     expect(() =>
-      resolveTypeScript(realProject, { typescriptPath: fakeTsPathNoFactory('5.6.0-beta') }),
+      resolveTypeScript(realProject, { typescriptPath: fakeTsPathNoFactory(onTestFinished, '5.6.0-beta') }),
     ).toThrowError(new RegExp(`${MIN_TS_VERSION}[\\s\\S]*5\\.6\\.0-beta`));
   });
 });
+
+type OnTestFinished = TestContext['onTestFinished'];
 
 // Writes a throwaway module that mimics `typescript` with a chosen version
 // and optionally omits LanguageService members, so floor and manifest
@@ -118,10 +120,11 @@ describe('resolveTypeScript', () => {
 // top-level `__ls` object — the TEST-HARNESS-ONLY stand-in for a constructed
 // LanguageService instance (see resolve-typescript.ts). Never how a real
 // `typescript` package is shaped.
-function fakeTsPath(version: string, omit: string[] = []): string {
+function fakeTsPath(onTestFinished: OnTestFinished, version: string, omit: string[] = []): string {
   const members = TS_API_MEMBERS.filter((m) => !omit.includes(m));
   const body = members.map((m) => `  ${m}: () => undefined,`).join('\n');
   return writeFakeModule(
+    onTestFinished,
     `module.exports = {\n  version: '${version}',\n  __ls: {\n${body}\n  },\n};\n`,
   );
 }
@@ -131,10 +134,11 @@ function fakeTsPath(version: string, omit: string[] = []): string {
 // every TS_API_MEMBERS member except `omitMember`. No `__ls` — this exercises
 // resolveTypeScript's factory-exists + constructed-instance validation, not
 // the test-harness `__ls` shortcut.
-function fakeTsPathWithFactory(version: string, omitMember: string): string {
+function fakeTsPathWithFactory(onTestFinished: OnTestFinished, version: string, omitMember: string): string {
   const members = TS_API_MEMBERS.filter((m) => m !== omitMember);
   const body = members.map((m) => `      ${m}: () => undefined,`).join('\n');
   return writeFakeModule(
+    onTestFinished,
     `module.exports = {\n  version: '${version}',\n  createLanguageService: function (host) {\n    return {\n${body}\n    };\n  },\n};\n`,
   );
 }
@@ -143,17 +147,14 @@ function fakeTsPathWithFactory(version: string, omitMember: string): string {
 // at all, the shape a target workspace on TypeScript 7's native-Go-port API
 // actually has (createLanguageService, createProgram, sys, readConfigFile and
 // ScriptSnapshot are all undefined there).
-function fakeTsPathNoFactory(version: string): string {
-  return writeFakeModule(`module.exports = {\n  version: '${version}',\n};\n`);
+function fakeTsPathNoFactory(onTestFinished: OnTestFinished, version: string): string {
+  return writeFakeModule(onTestFinished, `module.exports = {\n  version: '${version}',\n};\n`);
 }
 
-function writeFakeModule(source: string): string {
-  const require = createRequire(import.meta.url);
-  const fs = require('node:fs') as typeof import('node:fs');
-  const os = require('node:os') as typeof import('node:os');
-  const path = require('node:path') as typeof import('node:path');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'faketsc-'));
-  const file = path.join(dir, 'index.cjs');
-  fs.writeFileSync(file, source);
+function writeFakeModule(onTestFinished: OnTestFinished, source: string): string {
+  const dir = mkdtempSync(join(tmpdir(), 'faketsc-'));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'index.cjs');
+  writeFileSync(file, source);
   return file;
 }
