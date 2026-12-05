@@ -274,18 +274,18 @@ describe('structural: FileWriter is the only write chokepoint', () => {
   });
 });
 
-describe('structural: only the worker and native compiler adapters spawn processes', () => {
-  // The supervisor forks this package's heap-isolated worker with no shell.
-  // The LSP adapter starts the workspace's pinned, trusted TypeScript executable with
-  // exactly --lsp --stdio and no shell. Its client disables automatic type acquisition
-  // and external compiler subprocesses and declines server edits, so tool edits
-  // still go through FileWriter.
-  const ALLOWED_SPAWNERS = ['src/host/supervisor.ts', 'src/lsp/native-tsc.ts'];
+describe('structural: nothing shells out', () => {
+  // A spawned process can write anywhere, and the fs rules cannot see it do so. supervisor.ts is
+  // the one documented exemption: it forks the WORKER (src/host/supervisor.ts:36 explains why
+  // child_process.fork and not worker_threads — the worker must be killable and heap-isolated).
+  // It passes no command and no shell; the forked module is this package's own worker entry.
+  const ALLOWED_SPAWNERS = ['src/host/supervisor.ts'];
 
-  it('limits node:child_process to the documented spawners', () => {
+  it('no module other than the worker supervisor touches node:child_process', () => {
     const spawners = files.filter((f) => usesChildProcessApi(f.code)).map((f) => f.file);
     expect(spawners.filter((f) => !ALLOWED_SPAWNERS.includes(f))).toEqual([]);
-    for (const allowed of ALLOWED_SPAWNERS) expect(spawners).toContain(allowed);
+    // ... and the exemption is not stale: the supervisor really does fork.
+    expect(spawners).toContain('src/host/supervisor.ts');
   });
 });
 
