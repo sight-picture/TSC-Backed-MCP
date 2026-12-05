@@ -21,9 +21,14 @@ function npmCli() {
   return candidates.find((c) => existsSync(c));
 }
 
-// Run npm WITHOUT a shell: `node npm-cli.js ...` needs no quoting layer (shell:true concatenates
-// unescaped args and trips DEP0190). If npm-cli.js cannot be found, fall back to the shell form:
-// a bare npm.cmd cannot be spawned without one on Windows.
+/**
+ * Run npm directly through npm-cli.js when available. The shell fallback supports
+ * Windows installs where only npm.cmd is on PATH.
+ * @param {readonly string[]} args
+ * @param {import('node:child_process').ExecFileSyncOptions} [options]
+ * @returns {string | Buffer | null} Captured stdout follows the encoding option.
+ * Inherited stdout returns null.
+ */
 export function runNpm(args, options = {}) {
   const cli = npmCli();
   if (cli) return execFileSync(process.execPath, [cli, ...args], { stdio: 'inherit', ...options });
