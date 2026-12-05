@@ -1,6 +1,6 @@
 # ts7-read-tools — Serve the read tools from `tsc --lsp`
 
-**row:** `ts7-read-tools` · **pri:** `High` · **size:** `M` · **deps:** `ts7-workspace-model, ts7-degraded-result-field`
+**row:** `ts7-read-tools` · **pri:** `High` · **size:** `M` · **deps:** `ts7-workspace-model`
 
 ## Anchors
 
@@ -31,7 +31,7 @@
 
 - Spike `ai_docs/design/2026-09-24-ts7-lsp-spike.md:46-54` (per-tool comparison: references, call hierarchy, workspace symbol and pull diagnostics identical at `file:line:col`; implementation a superset explained by the backend's filters) and `:67-81` (tool map).
 - The spike described the implementation keep filter as matching identifier text. At HEAD `f55f097` it is `isDeclarationName` (`navigation.ts:87-90`), which inspects the compiler's syntax tree; the fourth-review bullet below explains why the TS 7 side needs an LSP equivalent.
-- Third cold review, 2026-09-28: the diagnostics bullet mapped only `textDocument/diagnostic`, but `diagnostic_details` also returns `fixes` from `getCodeFixesAtPosition` (`src/worker/handlers/diagnostics.ts:128`). Without a code-action mapping, TS 7 would return an empty `fixes` list and say nothing. `tsc --lsp` declares `codeAction` (`publish-ts7-strategy` § TS 7 findings), but the spike never exercised it.
+- Third cold review, 2026-09-28: the diagnostics bullet mapped only `textDocument/diagnostic`, but `diagnostic_details` also returns `fixes` from `getCodeFixesAtPosition` (`src/worker/handlers/diagnostics.ts:128`). Without a code-action mapping, TS 7 would return an empty `fixes` list and say nothing. `tsc --lsp` declares `codeAction` (`ai_docs/design/2026-09-24-ts7-lsp-spike.md` § TypeScript 7 support decision), but the spike never exercised it.
 - Fourth cold review, 2026-09-28, `symbol_search`: the row asked the tool description to state the `kinds` degradation. That description (`src/tools/symbol-search.ts:9-10`) was not anchored, and anchoring it makes 5 production files (effective L). Any added byte also fails the `tools/list` ceiling: measured through the real server and SDK client, 24 tools come to 21546 B against a 21548 B ceiling. `cap-upper-bound` is deferred on the same ceiling (see its deepener notes). `symbol-search-substring-claim` edits the same description under "no tools/list size increase". The statement therefore moved into the result.
 - Fourth cold review, the bare-throw guard: it filters to `src/worker/handlers/` (`test/structural/read-surface.test.ts:139`), so no guard covered the new `src/lsp/` modules, although `ts7-lsp-client`'s "never `Unknown`" acceptance depends on exactly that property. `bare-throw-guard-scope` does not cover `src/lsp/` either.
 - Fourth-review fix pass (re-derived): the implementation bullet asked for both filters to be "shared between both backends rather than copied". `isDeclarationName(ts, sf, start)` (`src/worker/handlers/navigation.ts:103-112`) needs the JS compiler API. The TypeScript 7.0.2 package exports only `lib/version.cjs` from `.` (`src/compiler/resolve-typescript.ts:6-11`). `skipSelf` is implemented by `isSelf` in `src/worker/handlers/queries.ts:36-42`, not in the previously anchored `navigation.ts:81-92`. So `queries.ts` replaced that anchor. `test/navigation-tools.test.ts` left the Anchors because the LanguageService side only gains an `export`.
@@ -41,7 +41,7 @@
 
 ## Context
 
-- Depends on `ts7-workspace-model`. `ts7-unstable-gaps` extends the navigation handler created here. Decision row: `publish-ts7-strategy`.
+- Depends on `ts7-workspace-model`. `ts7-unstable-gaps` extends the navigation handler created here. Decision: `docs/adr/0001-typescript-7-support.md`.
 
 ## Notes
 

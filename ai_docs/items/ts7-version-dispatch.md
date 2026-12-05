@@ -1,12 +1,11 @@
 # ts7-version-dispatch — Route TypeScript >= 7 workspaces to the LSP backend instead of refusing
 
-**row:** `ts7-version-dispatch` · **pri:** `High` · **size:** `M` · **deps:** `ts7-read-tools, ts7-rename-pipeline, ts7-refusal-actionable, ts7-range-published, ts7-refused-fixture`
+**row:** `ts7-version-dispatch` · **pri:** `High` · **size:** `M` · **deps:** `ts7-read-tools, ts7-rename-pipeline, ts7-refusal-actionable`
 
 ## Anchors
 
 - `src/compiler/resolve-typescript.ts:5-117`
 - `src/worker/context.ts:54-66`
-- `src/lsp/workspace.ts`
 - `src/tools/server-info.ts:9-24`
 - `README.md`
 - `test/resolve-typescript.test.ts:98`
@@ -38,7 +37,7 @@
 
 ## Context
 
-- Depends on `ts7-read-tools`, `ts7-rename-pipeline` (the core backend) and `ts7-refusal-actionable` (same file; land the interim fix first). Decision row: `publish-ts7-strategy`, which still owns the operator decision and README position.
+- Depends on `ts7-read-tools`, `ts7-rename-pipeline` (the core backend) and `ts7-refusal-actionable` (same file; land the interim fix first). Decision: `docs/adr/0001-typescript-7-support.md`.
 
 ## Notes
 

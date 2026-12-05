@@ -1,4 +1,5 @@
 import type { DiagnosticReport, Summary } from '../core/diagnostics-summary.js';
+import type { ChainLink } from '../core/enclosing.js';
 import { PathEscapeError, assertWithinRoot, normalizePath } from '../core/paths.js';
 import {
   groupUsage,
@@ -31,7 +32,13 @@ export function relativizer(rootDir: string): Relativizer {
 
 export type At = { line: number; character: number };
 
-export type RawUsage = Capped<RawHit> & {
+type BackendDegradation = { degraded?: string[] };
+
+function degradationFields({ degraded }: BackendDegradation): BackendDegradation {
+  return degraded === undefined ? {} : { degraded };
+}
+
+export type RawUsage = Capped<RawHit> & BackendDegradation & {
   at?: At;
   occurrences?: number;
   projects?: string[];
@@ -39,7 +46,7 @@ export type RawUsage = Capped<RawHit> & {
   failed?: FailedProject[];
 };
 
-export type UsageResult = UsageEnvelope & { at?: At; occurrences?: number; queriedFileExternal?: true };
+export type UsageResult = UsageEnvelope & BackendDegradation & { at?: At; occurrences?: number; queriedFileExternal?: true };
 
 export function usageResult(raw: RawUsage, rootDir: string, queriedFile?: string): UsageResult {
   const rel = relativizer(rootDir);
@@ -47,6 +54,7 @@ export function usageResult(raw: RawUsage, rootDir: string, queriedFile?: string
   const failed = raw.failed?.map((f) => ({ ...f, project: rel(f.project).path }));
   return {
     ...groupUsage(raw, { rel, projects, failed }),
+    ...degradationFields(raw),
     ...(raw.at ? { at: raw.at } : {}),
     ...(raw.occurrences ? { occurrences: raw.occurrences } : {}),
     ...(queriedFile !== undefined && rel(queriedFile).external ? { queriedFileExternal: true as const } : {}),
@@ -54,7 +62,13 @@ export function usageResult(raw: RawUsage, rootDir: string, queriedFile?: string
 }
 
 export type RawSymbol = { name: string; kind: string; start: number; line: number; text: string; occ?: number };
-export type RawSymbols = { symbols: RawSymbol[]; importsOmitted: number; total: number; omitted: number; truncated: boolean };
+export type RawSymbols = BackendDegradation & {
+  symbols: RawSymbol[];
+  importsOmitted: number;
+  total: number;
+  omitted: number;
+  truncated: boolean;
+};
 
 export function symbolsResult(raw: RawSymbols, rootDir: string, queriedFile?: string) {
   return {
@@ -69,6 +83,18 @@ export function symbolsResult(raw: RawSymbols, rootDir: string, queriedFile?: st
     total: raw.total,
     omitted: raw.omitted,
     truncated: raw.truncated,
+    ...degradationFields(raw),
+    ...(queriedFile !== undefined && relativizer(rootDir)(queriedFile).external ? { queriedFileExternal: true as const } : {}),
+  };
+}
+
+export type RawEnclosingSymbol = BackendDegradation & { at: At; chain: ChainLink[] };
+
+export function enclosingSymbolResult(raw: RawEnclosingSymbol, rootDir: string, queriedFile?: string) {
+  return {
+    chain: raw.chain,
+    at: raw.at,
+    ...degradationFields(raw),
     ...(queriedFile !== undefined && relativizer(rootDir)(queriedFile).external ? { queriedFileExternal: true as const } : {}),
   };
 }
@@ -112,7 +138,7 @@ export function symbolInfoResult(raw: RawSymbolInfo, rootDir: string, queriedFil
   };
 }
 
-export type RawCalls = {
+export type RawCalls = BackendDegradation & {
   at: At;
   occurrences?: number;
   callers?: Capped<RawHit>;
@@ -130,6 +156,7 @@ export function callsResult(raw: RawCalls, rootDir: string, queriedFile?: string
     at: raw.at,
     ...(raw.occurrences ? { occurrences: raw.occurrences } : {}),
     projects: raw.projects.map((p) => rel(p).path),
+    ...degradationFields(raw),
     ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
     ...(queriedFile !== undefined && rel(queriedFile).external ? { queriedFileExternal: true as const } : {}),
   };
@@ -169,7 +196,7 @@ export function typeHierarchyResult(raw: RawHierarchy, rootDir: string, queriedF
   };
 }
 
-export type RawSymbolSearch = {
+export type RawSymbolSearch = BackendDegradation & {
   items: SymbolItem[];
   total: number;
   omitted: number;
@@ -196,6 +223,7 @@ export function symbolSearchResult(raw: RawSymbolSearch, rootDir: string) {
     total: raw.total,
     omitted: raw.omitted,
     truncated: raw.truncated,
+    ...degradationFields(raw),
     // A project filled the compiler fetch limit: `total` is a lower bound, narrow the query.
     ...(raw.fetchLimited ? { fetchLimited: true as const } : {}),
     ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
@@ -304,10 +332,10 @@ export function workspaceDiagnosticsResult(raw: RawWorkspaceDiagnostics, rootDir
   };
 }
 
-export type RawDiagnosticDetails = {
+export type RawDiagnosticDetails = BackendDegradation & {
   file: string;
   diagnostic: { line: number; character: number; code: number; severity: string; message: string };
-  fixes: { fixName: string; fixId?: string; description: string }[];
+  fixes: { fixName?: string; fixId?: string; description: string }[];
   related?: { file?: string; line?: number; message: string }[];
   relatedOmitted?: number;
   matches?: number;
@@ -319,6 +347,7 @@ export function diagnosticDetailsResult(raw: RawDiagnosticDetails, rootDir: stri
     file: rel(raw.file).path,
     diagnostic: raw.diagnostic,
     fixes: raw.fixes,
+    ...degradationFields(raw),
     ...(raw.related ? { related: raw.related.map((r) => ({ ...r, ...(r.file ? { file: rel(r.file).path } : {}) })) } : {}),
     ...(raw.relatedOmitted ? { relatedOmitted: raw.relatedOmitted } : {}),
     ...(raw.matches ? { matches: raw.matches } : {}),

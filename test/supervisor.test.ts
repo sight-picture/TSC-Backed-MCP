@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Supervisor, WorkerCrashError, WorkerRemoteError } from '../src/host/supervisor.js';
+import { createRefusedWorkspace, REFUSED_TS_VERSION } from './helpers/refused-workspace.js';
 
 const flat = resolve('test/fixtures/flat/tsconfig.json');
 let sup: Supervisor;
@@ -85,10 +87,13 @@ describe('Supervisor', () => {
     await expect(sup.request('ws_missing', { kind: 'ping' })).rejects.toThrowError(/not loaded/);
   });
 
-  it('a worker that cannot resolve a supported TypeScript fails spawn with an attributable error and is not left registered', async () => {
+  it('a worker that cannot resolve a supported TypeScript fails spawn with an attributable error and is not left registered', async ({ onTestFinished }) => {
     sup = new Supervisor();
-    // The repo root only has typescript@7, which the version ceiling refuses.
-    await expect(sup.spawn('ws_bad', resolve('tsconfig.json'))).rejects.toThrowError(/ws_bad/);
+    const refused = createRefusedWorkspace();
+    onTestFinished(() => rmSync(refused.root, { recursive: true, force: true }));
+    const spawn = sup.spawn('ws_bad', refused.tsconfigPath);
+    await expect(spawn).rejects.toThrowError(/^\[ws_bad\] typescript supported range/);
+    await expect(spawn).rejects.toThrowError(`; found ${REFUSED_TS_VERSION} (`);
     await expect(sup.request('ws_bad', { kind: 'ping' })).rejects.toThrowError(/not loaded/);
   });
 

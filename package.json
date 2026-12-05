@@ -40,9 +40,9 @@
     "url": "https://github.com/sight-picture/TSC-Backed-MCP/issues"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "diff": "^9.0.0",
-    "zod": "^4.6.5"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/diff": "^7.0.2",
