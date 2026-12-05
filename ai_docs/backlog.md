@@ -45,6 +45,7 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
+| `zod-validation-availability-advisory` | Critical | — | **Patch Zod validation memory exhaustion** — raise the direct Zod floor to a patched release and verify the audited lock and CI. [type: security] [source: ghsa-mrhx-c7xc-m3w5] | M | items/zod-validation-availability-advisory.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## High
