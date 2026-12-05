@@ -75,6 +75,7 @@
 | `matrix-install-typed-import` | Medium | — | **Type the imports of `test/matrix/install.mjs`** — two test files import it under `@ts-expect-error`; enable `allowJs` in `tsconfig.test.json` and drop both suppressions. [type: test] [source: retro-20260927] | S | items/matrix-install-typed-import.md |
 | `matrix-versions-single-source` | Medium | matrix-install-typed-import | **Give the version matrix one `VERSIONS` list** — `test/helpers/matrix.ts:4` repeats the installer's list, so a version added only to the installer is installed but never tested; re-export the installer's list. [type: test] [source: retro-20260927] | S | items/matrix-versions-single-source.md |
 | `hono-static-path-advisory` | Medium | — | **Hono static path advisory** — Upgrade the owning dependency and lock to resolve GHSA-5r4p-p66f-jhc7; verify the full matrix. [type: security] [source: validation-gate-20261020] | M | items/hono-static-path-advisory.md |
+| `docs-only-gate-guidance` | Medium | — | **Correct docs-only CI guidance** — Align the agent bootstrap gate-skip claim with the always-running workflow gate. [type: bug] [source: repo-search-pilot-20261121] | S | items/docs-only-gate-guidance.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
