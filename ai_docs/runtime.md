@@ -9,7 +9,7 @@
 | Build compiler | `typescript` `^7.0.2` (native Go port, no JS API) | root `devDependencies`; build-only, never bundled for workspace analysis |
 | Analysis compiler | resolved per-workspace, range `>=5.6.0 <7.0.0` | `src/compiler/resolve-typescript.ts`; each workspace analyzed with **its own** `typescript`, never the root's |
 | Test runner | `vitest` `^5.0.1` | |
-| MCP SDK | `@modelcontextprotocol/sdk` `^1.30.0` | |
+| MCP SDK | `@modelcontextprotocol/sdk` | Dependency range in `package.json`, resolved version in `package-lock.json` |
 
 ## Commands
 
