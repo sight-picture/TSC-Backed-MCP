@@ -1,6 +1,6 @@
 # Agent Guidelines
 
-TSC-Backed-MCP is a Node.js / TypeScript semantic-analysis and refactoring MCP server that analyses every workspace with **its own** `typescript` (5.6–6.x, never a bundled copy) in one forked worker process per workspace, private: 24 tools (below) — the 13-tool spine plus the S1 read surface; slices S2–S5 of the wider catalog are roadmapped in `ai_docs/design/2026-09-23-s1-read-surface-design.md`. This file is the bootstrap router: run **Session Start (Required)** before any task, then pull further context as its rule sources direct. Rules that hold in every repo live in the global layer (`~/.claude/CLAUDE.md`, mirrored to `~/.codex/AGENTS.md` and `~/.grok/AGENTS.md`); this file carries only this repo's facts.
+TSC-Backed-MCP is a public Node.js / TypeScript semantic-analysis and refactoring MCP server that analyses every workspace with **its own** `typescript` (5.6–6.x, never a bundled copy) in one forked worker process per workspace. It exposes 24 tools, covering the 13-tool spine and the S1 read surface. See `ai_docs/design/2026-09-23-s1-read-surface-design.md` for slices S2–S5. Run **Session Start (Required)** before any task, then follow the rule sources below. Global rules live in `~/.claude/CLAUDE.md` and its Codex and Grok mirrors.
 
 ## Standing Engineering Directives
 
@@ -41,7 +41,7 @@ The Standing Engineering Directives govern this chain, and repo documents are cl
 
 ## Breaking-change posture
 
-**Private repo** (`repo_class: private`): breaking changes and large refactors are the standing default when pursuing Directive #1 or #3; no external consumers; do not band-aid to avoid churn.
+**Public repo** (`repo_class: public`), contract-care. Record breaking changes in an ADR under `docs/adr/` and include a migration note in `CHANGELOG.md`. Respect SemVer and deprecation cycles.
 
 ## Validation runtime
 
