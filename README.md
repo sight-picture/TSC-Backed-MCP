@@ -8,7 +8,8 @@ This is the first cut: twenty-four tools — workspace loading, compiler-backed 
 
 | Tool | What you get |
 |---|---|
-| `server_info`, `workspace_load` | Server version and tool count; load a project from the absolute path of its root `tsconfig.json` (solution-style roots expand into their referenced projects) |
+| `server_info` | Server name, version, stdio transport, and supported workspace TypeScript range (`supportedTypeScriptRange`) |
+| `workspace_load` | Load a project from the absolute path of its root `tsconfig.json` (solution-style roots expand into their referenced projects) |
 | `workspace_list`, `workspace_status`, `workspace_close` | What is loaded, worker health, the TypeScript each workspace resolved to, projects that failed to parse; unload |
 | `document_symbols` | Top-level declarations of a file as `{name, kind, line, text}`; imports are counted in `importsOmitted` |
 | `find_references`, `find_implementations` | Compiler-accurate references (`only`: writes or type usages) and implementations, searched across every project that sees the file, grouped by file |
