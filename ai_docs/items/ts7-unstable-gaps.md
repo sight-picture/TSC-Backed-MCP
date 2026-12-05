@@ -7,9 +7,6 @@
 - (new) `src/lsp/unstable.ts`
 - (new) `src/lsp/handlers/hierarchy.ts`
 - (new) `src/lsp/handlers/structure.ts`
-- `src/lsp/handlers/navigation.ts`
-- `src/lsp/handlers/symbols.ts`
-- `src/lsp/workspace.ts`
 - (new) `test/lsp-unstable-gaps.test.ts`
 - `test/matrix/versions.test.ts:95-101`
 - `test/tool-contracts.ts`
@@ -41,3 +38,7 @@
 
 - 2026-09-28 (fourth cold-review fix pass): this supersedes the first sentence of Context. The row depends on `ts7-read-tools`, whose handlers it extends, and on `ts7-version-dispatch`, whose pins it flips and whose router it registers its groups in. `ts7-version-dispatch` still does not wait for this row.
 - Size L (6 production / 3 test files) is not forced. At execution, split it in two. Child (a) takes the `unstable/*` client with its version guard, plus `type_hierarchy`, `get_syntax_tree` and their registration (`unstable.ts`, `hierarchy.ts`, `structure.ts`, `workspace.ts`). Child (b) takes `symbol_info` and the `find_references` flags (`symbols.ts`, `navigation.ts`) and depends on (a). Each child comes out M: its production files plus `test/matrix/versions.test.ts`, `test/tool-contracts.ts` and its own test. After the split, the unsupported-error message names whichever child fills each tool, and the pins in `ts7-version-dispatch` and `ts7-matrix-tree` follow that naming.
+
+## Prerequisite paths
+
+- After the dependency rows merge, re-derive anchors for src/lsp/handlers/navigation.ts, src/lsp/handlers/symbols.ts and src/lsp/workspace.ts.
