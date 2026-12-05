@@ -1,0 +1,7 @@
+{
+  "name": "native-lsp-fixture",
+  "private": true,
+  "dependencies": {
+    "typescript": "7.1.1-rc"
+  }
+}
