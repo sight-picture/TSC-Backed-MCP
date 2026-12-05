@@ -19,7 +19,7 @@ const realProject = resolve('test/matrix', `ts-${MATRIX_VERSION}`);
 // A scratch dir with no node_modules anywhere above it: directly under the filesystem root where
 // that is writable (Windows), else under the OS temp dir (POSIX `/` needs root). The ancestor check
 // keeps the "unresolvable" premise honest whichever location is used.
-function scratchWithoutNodeModules(): string {
+function scratchWithoutNodeModules(onTestFinished: OnTestFinished): string {
   let dir: string;
   try {
     dir = mkdtempSync(join(parse(process.cwd()).root, 'tsc-mcp-noresolve-'));
@@ -28,6 +28,7 @@ function scratchWithoutNodeModules(): string {
     if (code !== 'EACCES' && code !== 'EPERM') throw e;
     dir = mkdtempSync(join(tmpdir(), 'tsc-mcp-noresolve-'));
   }
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   for (let p = dirname(dir); ; p = dirname(p)) {
     expect(existsSync(join(p, 'node_modules')), `${p}/node_modules would make typescript resolvable`).toBe(false);
     if (dirname(p) === p) break;
@@ -42,19 +43,15 @@ describe('resolveTypeScript', () => {
     expect(r.resolvedFrom.replace(/\\/g, '/')).toContain(`/ts-${MATRIX_VERSION}/node_modules/typescript/`);
   });
 
-  it('throws with the attempted chain when typescript is unresolvable', () => {
-    const dir = scratchWithoutNodeModules();
+  it('throws with the attempted chain when typescript is unresolvable', ({ onTestFinished }) => {
+    const dir = scratchWithoutNodeModules(onTestFinished);
+    expect(() => resolveTypeScript(dir)).toThrowError(TsResolutionError);
     try {
-      expect(() => resolveTypeScript(dir)).toThrowError(TsResolutionError);
-      try {
-        resolveTypeScript(dir);
-      } catch (e) {
-        expect((e as TsResolutionError).chain.length).toBeGreaterThan(0);
-        expect((e as TsResolutionError).message).toMatch(/npm install/);
-        expect((e as TsResolutionError).message).toContain(dir);
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+      resolveTypeScript(dir);
+    } catch (e) {
+      expect((e as TsResolutionError).chain.length).toBeGreaterThan(0);
+      expect((e as TsResolutionError).message).toMatch(/npm install/);
+      expect((e as TsResolutionError).message).toContain(dir);
     }
   });
 
