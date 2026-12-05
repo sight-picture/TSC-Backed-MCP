@@ -39,7 +39,7 @@
 - A nonexistent file path now fails with a coded `FileNotFound` error naming the resolved path, and a directory path is refused as not a file; neither is reported as `NoOwner`, and `project_diagnostics` no longer lists a typo path in `unchecked`.
 - `symbol_search` `includeDeclarations: true` now searches `node_modules` packages (including `@types`) and the compiler default lib, not only project `.d.ts` files (`useState`, `Array` and `Promise` previously returned 0).
 - Fixed: workspace-resolution failures (missing, ambiguous, unknown, or no workspace loaded) are now typed errors that carry a stable code (`WorkspaceIdRequired`, `AmbiguousWorkspace`, `UnknownWorkspace`, `NoWorkspaceLoaded`), rendered as `[Code]` like worker errors, and an unknown `workspaceId` now lists the loaded ids.
-- find_implementations now returns implementations declared with quoted or computed member names.
+- `find_implementations` keeps compiler-reported declaration-name spans, including quoted and numeric members. It keeps computed names when the compiler emits the corresponding implementing location.
 - callers_callees now points module-level callers at the call site and skips the cross-project scan when only callees are requested.
 - get_syntax_tree: the root reports line 1, the node cap is spent breadth-first so later statements are not starved, JSDoc lines resolve to their declaration, and a non-integer line is an InvalidArgument error.
 - enclosing_symbol steps over `using`/`await using` prefixes, anchors destructuring and `export default class` lines correctly, and no longer tokenizes the whole file per call.
