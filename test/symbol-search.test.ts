@@ -1,77 +1,21 @@
-import type { ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Supervisor } from '../src/host/supervisor.js';
+import { cleanupSupervisorFixtures, type ObservedWorker } from './helpers/supervisor-cleanup.js';
 
-const workers = vi.hoisted(() => [] as { child: ChildProcess; closed: boolean }[]);
+const workers = vi.hoisted(() => [] as ObservedWorker[]);
 vi.mock(import('node:child_process'), async (importOriginal) => {
   const actual = await importOriginal();
-  const fork = new Proxy(actual.fork, {
-    apply(original, receiver, args) {
-      const child = Reflect.apply(original, receiver, args) as ChildProcess;
-      const worker = { child, closed: false };
-      child.once('close', () => { worker.closed = true; });
-      workers.push(worker);
-      return child;
-    },
-  });
-  return { ...actual, fork };
+  const { observeWorkerFork } = await import('./helpers/supervisor-cleanup.js');
+  return { ...actual, fork: observeWorkerFork(actual.fork, workers) };
 });
 
 const oop = resolve('test/fixtures/oop/tsconfig.json');
 
 const supervisors: Supervisor[] = [];
 const scratch: string[] = [];
-afterEach(async () => {
-  const owned = workers.splice(0);
-  const fixtures = scratch.splice(0);
-  const failures: unknown[] = [];
-  for (const supervisor of supervisors.splice(0)) {
-    try {
-      supervisor.killAll();
-    } catch (error) {
-      failures.push(error);
-    }
-  }
-
-  // killAll signals the child. The close event also waits for its stdio to close.
-  const pending = () => owned.filter((worker) => !worker.closed);
-  const waitForClose = () => vi.waitFor(
-    () => expect(pending().length, 'Symbol-search workers awaiting close').toBe(0),
-    { timeout: 4_000 },
-  );
-  try {
-    await waitForClose();
-  } catch (error) {
-    failures.push(error);
-    // Reap only the captured handles even if normal teardown missed one.
-    for (const { child } of pending()) {
-      try {
-        if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
-      } catch (killError) {
-        failures.push(killError);
-      }
-    }
-    try {
-      await waitForClose();
-    } catch (reapError) {
-      failures.push(reapError);
-    }
-  }
-
-  if (pending().length === 0) {
-    for (const fixture of fixtures) {
-      try {
-        rmSync(fixture, { recursive: true, force: true });
-      } catch (error) {
-        failures.push(error);
-      }
-    }
-  }
-  if (failures.length === 1) throw failures[0];
-  if (failures.length > 1) throw new AggregateError(failures, 'Symbol-search teardown failed');
-});
+afterEach(() => cleanupSupervisorFixtures(supervisors.splice(0), workers.splice(0), scratch.splice(0)));
 
 type Item = { name: string; kind: string; container?: string; file: string; line: number };
 type Found = { items: Item[]; total: number; omitted: number; truncated: boolean; fetchLimited?: true; failed?: unknown[] };
