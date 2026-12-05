@@ -8,6 +8,7 @@ import { resolveTypeScript } from '../../src/compiler/resolve-typescript.js';
 import { buildProjects } from '../../src/compiler/project.js';
 import { normalizePath } from '../../src/core/paths.js';
 import { VERSIONS, matrixCopy } from '../helpers/matrix.js';
+import { VERSIONS as installerVersions } from './install.mjs';
 
 const scratch: string[] = [];
 let sup: Supervisor;
@@ -19,6 +20,10 @@ afterEach(() => {
 });
 
 const work = (version: string, fixture: 'flat' | 'solution'): string => matrixCopy(version, fixture, scratch);
+
+it('uses the installer version list for matrix coverage', () => {
+  expect(VERSIONS).toBe(installerVersions);
+});
 
 describe.each(VERSIONS)('TypeScript %s', (version) => {
   const tree = resolve('test/matrix', `ts-${version}`);

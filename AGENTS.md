@@ -100,7 +100,7 @@ Measured cost and wiring of every validation gate. Read a gate's row before runn
 
 ## Known limits
 
-Owner-only by design: `goto_definition`, `goto_type_definition`, `symbol_info`, `enclosing_symbol`, `get_syntax_tree`, callees and type supertypes, and rename's renameability check (`canRename`); usage-style tools cross every project that sees the file. Reads are not confined to `rootDir`; an external file is still answered, flagged via `queriedFileExternal`/`external` rather than refused. `type_hierarchy` skips heritage expressions that do not resolve to a named class/interface (mixins). The token resolver reads a regex literal directly after `)` or a block-closing `}` (`if (x) /re/.test(s)`) as division, so its letters read as code. No file operations (move/create/delete). Roadmap for the rest of the catalog: `ai_docs/design/2026-09-23-s1-read-surface-design.md` §Roadmap; tracked follow-ons: `ai_docs/backlog.md`.
+See [Known Gaps](ai_docs/architecture.md#known-gaps).
 
 ## Gotchas
 

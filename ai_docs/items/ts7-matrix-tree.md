@@ -1,6 +1,6 @@
 # ts7-matrix-tree — Run the version-matrix suites on a TypeScript 7 tree
 
-**row:** `ts7-matrix-tree` · **pri:** `High` · **size:** `L` · **deps:** `ts7-version-dispatch, matrix-versions-single-source`
+**row:** `ts7-matrix-tree` · **pri:** `High` · **size:** `L` · **deps:** `ts7-version-dispatch`
 
 ## Anchors
 
