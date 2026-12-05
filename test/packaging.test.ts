@@ -2,7 +2,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SERVER_VERSION } from '../src/tools/server-info.js';
-// @ts-expect-error -- plain .mjs script without a declaration file
 import { runNpm } from './matrix/install.mjs';
 
 // Publish metadata: the npm package and the Claude Code plugin manifests must agree with each other
@@ -72,7 +71,7 @@ describe('packaging: npm pack file list', () => {
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: PACK_TIMEOUT_MS,
     });
-    const paths: string[] = JSON.parse(out)[0].files.map((f: { path: string }) => f.path.replace(/\\/g, '/'));
+    const paths: string[] = JSON.parse(String(out))[0].files.map((f: { path: string }) => f.path.replace(/\\/g, '/'));
     const unexpected = paths.filter((p) => !p.startsWith('dist/') && !['README.md', 'LICENSE', 'package.json'].includes(p));
     expect(unexpected).toEqual([]);
     expect(paths).toEqual(expect.arrayContaining(['dist/host/cli.js', 'dist/worker/entry.js', 'LICENSE', 'package.json']));
