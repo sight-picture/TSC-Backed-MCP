@@ -32,6 +32,6 @@
 
 ## Context
 
-- Gates the TS 7 backend: `ts7-workspace-model` depends on it; `ts7-read-tools`, `ts7-rename-pipeline`, `ts7-unstable-gaps` and `ts7-version-dispatch` follow. Decision row: `publish-ts7-strategy`.
+- Gates the TS 7 backend: `ts7-workspace-model` depends on it; `ts7-read-tools`, `ts7-rename-pipeline`, `ts7-unstable-gaps` and `ts7-version-dispatch` follow. Decision: `docs/adr/0001-typescript-7-support.md`.
 - High: the server refuses every TS 7 workspace, including this repo's own (devDependency `typescript ^7.0.2`); 19 refusals across 4 sessions pushed agents to grep.
 - The spike driver `scripts/ts7-lsp-spike.mjs` is throwaway; lift its framing and lifecycle knowledge, not its code shape. Its defects are tracked in `ts7-spike-driver-defects`.

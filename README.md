@@ -31,7 +31,12 @@ Positions are `file` + `line` + `text` (the identifier on that line), not a char
 - **Undo does not clobber.** A revert refuses if a file has changed since the apply it would undo.
 - **Read-only mode.** With `TS_MCP_READONLY=1` the writing tools are not even listed, and any attempt to write is refused before a file is touched.
 - **One worker per workspace.** A compiler crash or out-of-memory in one workspace cannot take down the server or other workspaces; call `workspace_load` again to reload a crashed one.
-- **Its own compiler.** Supported TypeScript is `>=5.6.0 <7.0.0` (tested on 5.6.3, 5.9.3 and 6.0.3). TypeScript 7 (native, no JavaScript API) is refused with a clear message.
+
+## TypeScript compatibility
+
+**Current support** uses each workspace's own TypeScript in the range `>=5.6.0 <7.0.0`. The test matrix covers 5.6.3, 5.9.3 and 6.0.3. TypeScript 7 workspaces are refused because the native compiler lacks the JavaScript LanguageService API this server uses.
+
+**Planned TypeScript 7 support** will use the workspace's own `tsc --lsp` through a second backend. The available tools may differ between backends.
 
 ## Install and run
 
@@ -75,4 +80,4 @@ npx vitest run      # builds dist/, installs the TypeScript matrix on first run,
 npm run test:smoke  # read-only smoke against local real-world repositories (maintainer machine only)
 ```
 
-The suite includes a real end-to-end run of the built server over stdio and a version matrix against real compilers; the separate smoke lane exercises the server against local real-world repositories. See `AGENTS.md` for the architecture map and contributor rules, and `ai_docs/design/` for the design.
+The suite includes a real end-to-end run of the built server over stdio and a version matrix against real compilers; the separate smoke lane exercises the server against local real-world repositories. See `AGENTS.md` for the architecture map and contributor rules, `ai_docs/design/` for the design, and [Documentation](docs/README.md) for setup and architecture decisions.
