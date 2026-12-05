@@ -82,6 +82,13 @@ describe('structural: tool descriptions are budgeted', () => {
     expect(bare).toEqual([]);
   });
 
+  it('describes symbol search substring matching on the wire', async () => {
+    const tool = (await listedTools()).find((entry) => entry.name === 'symbol_search');
+    expect.soft(tool?.description).toContain('Substrings can match word starts or capitals.');
+    expect.soft(tool?.description).toContain('Query chunks with capitals can match midword in exact case.');
+    expect.soft(tool?.inputSchema.properties?.query).toHaveProperty('description', 'Name or pattern. See tool description.');
+  });
+
   it('tools/list carries no lossless overhead: no $schema, no safe-integer bounds, no execution', async () => {
     const wire = JSON.stringify(await listedTools());
     expect(wire).not.toContain('"$schema"');

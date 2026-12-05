@@ -3,7 +3,7 @@
 // the identity travels as this string union alongside the class name.
 //
 // Deliberately a central name -> code map rather than a `code` field on each error class:
-// the classes live in several modules, and a field on each would spread the change
+// the classes live in five different modules, and a field on each would spread the change
 // across them for no extra signal. `name` is already set by every class constructor.
 export type WorkerErrorCode =
   | 'NotRenameable'
@@ -22,12 +22,6 @@ export type WorkerErrorCode =
   | 'NoSymbol'
   | 'NotCallable'
   | 'NoDiagnostic'
-  | 'LspMethodNotFound'
-  | 'LspTimeout'
-  | 'LspTransportClosed'
-  | 'LspResponse'
-  | 'LspProtocol'
-  | 'UnsupportedOnBackend'
   | 'TsInternal'
   | 'Unknown';
 
@@ -49,12 +43,6 @@ const CODE_BY_ERROR_NAME: Readonly<Record<string, WorkerErrorCode>> = {
   NoSymbolError: 'NoSymbol', // core/request-errors.ts
   NotCallableError: 'NotCallable', // core/request-errors.ts
   NoDiagnosticError: 'NoDiagnostic', // core/request-errors.ts
-  LspMethodNotFoundError: 'LspMethodNotFound', // lsp/client.ts
-  LspTimeoutError: 'LspTimeout', // lsp/client.ts
-  LspTransportClosedError: 'LspTransportClosed', // lsp/client.ts
-  LspResponseError: 'LspResponse', // lsp/client.ts
-  LspProtocolError: 'LspProtocol', // lsp/client.ts
-  UnsupportedOnBackendError: 'UnsupportedOnBackend', // lsp/client.ts
 };
 
 /** Every error `name` with a mapped code — lets a test pin that each one is covered. */
