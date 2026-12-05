@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { fileField, workspaceIdField } from './schema.js';
-import { relativizer } from './shape.js';
+import { enclosingSymbolResult, type RawEnclosingSymbol } from './shape.js';
 import type { ToolDescriptor } from './types.js';
 
 export const enclosingSymbolTool = {
@@ -17,11 +17,7 @@ export const enclosingSymbolTool = {
     occurrence: z.number().int().min(1).optional().describe('Which match when `text` repeats on the line (default 1).'),
   },
   run: async (rt, args: { workspaceId?: string; file: string; line: number; text?: string; occurrence?: number }) => {
-    const { result, rootDir, file } = await rt.query<{ at: { line: number; character: number }; chain: unknown[] }>('enclosingSymbol', args);
-    return {
-      chain: result.chain,
-      at: result.at,
-      ...(file !== undefined && relativizer(rootDir)(file).external ? { queriedFileExternal: true as const } : {}),
-    };
+    const { result, rootDir, file } = await rt.query<RawEnclosingSymbol>('enclosingSymbol', args);
+    return enclosingSymbolResult(result, rootDir, file);
   },
 } satisfies ToolDescriptor & { workerKind: string };
