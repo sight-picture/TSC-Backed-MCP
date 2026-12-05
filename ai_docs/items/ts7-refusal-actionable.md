@@ -1,6 +1,6 @@
 # ts7-refusal-actionable — Make the TypeScript version refusal coded and actionable; publish the supported range
 
-**row:** `ts7-refusal-actionable` · **pri:** `High` · **size:** `M` · **deps:** `ts7-refused-fixture`
+**row:** `ts7-refusal-actionable` · **pri:** `High` · **size:** `M`
 
 ## Anchors
 
