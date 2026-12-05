@@ -6,6 +6,7 @@ import { Runtime, WorkspaceLoadError } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { WorkspaceIdRequiredError } from '../src/core/workspace-registry.js';
 import { PreconditionDriftError } from '../src/host/edit-store.js';
+import { createRefusedWorkspace, REFUSED_TS_VERSION } from './helpers/refused-workspace.js';
 
 let root: string;
 let rt: Runtime;
@@ -106,8 +107,12 @@ describe('Runtime workspace lifecycle', () => {
     expect(rt.list()).toHaveLength(2);
   });
 
-  it('a workspace whose TypeScript is refused (7.x) is NOT left registered', async () => {
-    await expect(rt.load(resolve('tsconfig.json'))).rejects.toThrowError(/supported range/);
+  it('a workspace whose TypeScript is refused is NOT left registered', async ({ onTestFinished }) => {
+    const refused = createRefusedWorkspace();
+    onTestFinished(() => rmSync(refused.root, { recursive: true, force: true }));
+    const load = rt.load(refused.tsconfigPath);
+    await expect(load).rejects.toThrowError(/supported range/);
+    await expect(load).rejects.toThrowError(`; found ${REFUSED_TS_VERSION} (`);
     expect(rt.list()).toEqual([]);
   });
 

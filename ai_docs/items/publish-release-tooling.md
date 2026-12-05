@@ -4,8 +4,8 @@
 
 ## Anchors
 
-- `.github/workflows/publish-npm.yml`
-- `.claude/skills/release-cut/SKILL.md`
+- (new) `.github/workflows/publish-npm.yml`
+- (new) `.claude/skills/release-cut/SKILL.md`
 - `package.json`
 - `CHANGELOG.md`
 
