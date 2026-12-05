@@ -52,15 +52,13 @@ export class LineIndex {
  * Identifier characters, as a regex character-class body. Non-ASCII is approximated as
  * `\u0080-\uffff` (surrogate halves included, so astral letters stay one token) MINUS the Unicode
  * whitespace code points ECMAScript treats as separators: U+00A0, U+1680, U+2000-U+200A,
- * U+2028/U+2029, U+202F, U+205F, U+3000 and U+FEFF. The one shared definition feeds the lexer and
- * `isIdentifierText`, so the two cannot drift.
+ * U+2028/U+2029, U+202F, U+205F, U+3000 and U+FEFF.
  */
 const ID_START_CLASS =
   'A-Za-z_$\\u0080-\\u009f\\u00a1-\\u167f\\u1681-\\u1fff\\u200b-\\u2027\\u202a-\\u202e' +
   '\\u2030-\\u205e\\u2060-\\u2fff\\u3001-\\ufefe\\uff00-\\uffff';
 const ID_START_RE = new RegExp(`[${ID_START_CLASS}]`);
 const ID_PART_RE = new RegExp(`[${ID_START_CLASS}0-9]`);
-const IDENTIFIER_TEXT_RE = new RegExp(`^#?[${ID_START_CLASS}][${ID_START_CLASS}0-9]*$`);
 const isIdStart = (c: string): boolean => ID_START_RE.test(c);
 const isIdPart = (c: string): boolean => ID_PART_RE.test(c);
 
@@ -317,9 +315,4 @@ export function describeSpan(
     for (let i = lowerBound(tokens, index.lineStart(line)); i <= at; i++) if (tokens[i]!.text === text) occ++;
   }
   return { line, character, text, occ };
-}
-
-/** True when `s` is exactly one identifier, keyword or `#private` name (no spaces, punctuation or expression). */
-export function isIdentifierText(s: string): boolean {
-  return IDENTIFIER_TEXT_RE.test(s);
 }
