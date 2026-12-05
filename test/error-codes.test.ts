@@ -17,14 +17,6 @@ import {
   SymbolNotOnLineError,
   UnknownRequestKindError,
 } from '../src/core/request-errors.js';
-import {
-  LspMethodNotFoundError,
-  LspProtocolError,
-  LspResponseError,
-  LspTimeoutError,
-  LspTransportClosedError,
-  UnsupportedOnBackendError,
-} from '../src/lsp/client.js';
 
 const change = (start: number, length: number) => ({ span: { start, length }, newText: '' });
 
@@ -47,12 +39,6 @@ const TABLE: ReadonlyArray<readonly [Error, WorkerErrorCode]> = [
   [new NoSymbolError('/a.ts', 1, 'x'), 'NoSymbol'],
   [new NotCallableError('/a.ts', 1, 'x'), 'NotCallable'],
   [new NoDiagnosticError('/a.ts', 1, 2304, []), 'NoDiagnostic'],
-  [new LspMethodNotFoundError('documentSymbol', 'Method not found'), 'LspMethodNotFound'],
-  [new LspTimeoutError('documentSymbol'), 'LspTimeout'],
-  [new LspTransportClosedError('pipe closed'), 'LspTransportClosed'],
-  [new LspResponseError('documentSymbol', -32602, 'Invalid params'), 'LspResponse'],
-  [new LspProtocolError('missing Content-Length'), 'LspProtocol'],
-  [new UnsupportedOnBackendError('find_references', '7.0.2', 'ts7-read-tools'), 'UnsupportedOnBackend'],
 ];
 
 describe('errorCodeOf', () => {
@@ -62,11 +48,6 @@ describe('errorCodeOf', () => {
 
   it('the table covers exactly the mapped error names', () => {
     expect(TABLE.map(([err]) => err.name).sort()).toEqual([...workerErrorNames()].sort());
-  });
-
-  it('attributes an unsupported tool to its workspace version and backlog row', () => {
-    const error = new UnsupportedOnBackendError('find_references', '7.0.2', 'ts7-read-tools');
-    expect(error.message).toMatch(/find_references.*7\.0\.2.*ts7-read-tools/);
   });
 
   it.each(['toString', 'constructor', 'valueOf', 'hasOwnProperty', '__proto__'])(
