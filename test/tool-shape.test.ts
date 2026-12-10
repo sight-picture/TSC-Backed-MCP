@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { resolve } from 'node:path';
 import { normalizePath } from '../src/core/paths.js';
 import { Runtime } from '../src/host/runtime.js';
+import { EditStore } from '../src/host/edit-store.js';
+import { commitEdit, commitEditWithVerify, type ApplyDeps } from '../src/host/apply.js';
+import { hashContent } from '../src/core/hash.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { enclosingSymbolTool } from '../src/tools/enclosing-symbol.js';
 import {
@@ -197,6 +200,54 @@ describe('enclosing_symbol', () => {
 describe('writerResult', () => {
   const diag = (file: string, line: number) => ({ file, code: 2451, message: "Cannot redeclare block-scoped variable 'x'.", start: 35, line, character: 14 });
 
+  it.each(['apply', 'verify clean', 'verify auto-revert'] as const)('renders the unchecked diagnostics warning after %s', async (mode) => {
+    const checked = normalizePath(resolve(root, 'src/checked.ts'));
+    const files: Record<string, string> = { [inside]: 'abc', [checked]: 'abc' };
+    const store = new EditStore('ws_shape');
+    store.stage({
+      editId: 'shape-edit',
+      workspaceId: 'ws_shape',
+      fileChanges: [inside, checked].map((fileName) => ({ fileName, textChanges: [{ span: { start: 0, length: 1 }, newText: 'Z' }] })),
+      diff: '',
+      affectedFiles: [inside, checked],
+      preconditions: { [inside]: hashContent('abc'), [checked]: hashContent('abc') },
+      diagnosticsBefore: [diag(inside, 2)],
+    });
+    const autoRevert = mode === 'verify auto-revert';
+    const deps: ApplyDeps = {
+      workspaceId: 'ws_shape',
+      store,
+      io: {
+        read: (file) => files[file]!,
+        write: (file, content) => { files[file] = content; },
+        isReadOnly: () => false,
+      },
+      supervisor: {
+        request: async <T,>(_id: string, request: Record<string, unknown>): Promise<T> => (
+          request.kind === 'diagnostics'
+            ? { diagnostics: autoRevert ? [diag(checked, 4)] : [], unchecked: [inside] }
+            : {}
+        ) as T,
+      },
+    };
+    const raw = await (mode === 'apply' ? commitEdit : commitEditWithVerify)(deps, 'shape-edit');
+    const result = writerResult(raw, root);
+    expect(result.files).toEqual(['src/index.ts', 'src/checked.ts']);
+    expect(Object.values(files)).toEqual(autoRevert ? ['abc', 'abc'] : ['Zbc', 'Zbc']);
+    if (autoRevert) {
+      expect(result.reverted).toBe(true);
+      expect(result).not.toHaveProperty('diagnosticsDelta');
+      expect(result.addedDiagnostics).toEqual([{ file: 'src/checked.ts', line: 4, character: 14, code: 2451, message: diag(checked, 4).message }]);
+    } else {
+      expect(result.diagnosticsDelta).toEqual({ added: [], removed: [] });
+      expect(result).not.toHaveProperty('addedDiagnostics');
+      if (mode === 'apply') expect(result).not.toHaveProperty('reverted');
+      else expect(result.reverted).toBe(false);
+    }
+    expect(result.warnings.every((warning) => typeof warning === 'string')).toBe(true);
+    expect(result.warnings).toEqual(['diagnosticsDelta excludes files that could not be checked (no healthy project owns them): src/index.ts']);
+  });
+
   it('relativizes files, lists out-of-root ones in external, and reshapes delta entries without start', () => {
     const r = writerResult(
       { sequence: 3, files: [inside, outside], warnings: ['w'], diagnosticsDelta: { added: [diag(inside, 4)], removed: [diag(outside, 2)] } },
@@ -211,6 +262,34 @@ describe('writerResult', () => {
         removed: [{ file: outside, line: 2, character: 14, code: 2451, message: "Cannot redeclare block-scoped variable 'x'." }],
       },
       external: [outside],
+    });
+  });
+
+  it('renders structured warning paths in order while preserving opaque strings and exact external identities', () => {
+    const comma = normalizePath(resolve(root, 'src/a,b.ts'));
+    const warningOnly = normalizePath(resolve(root, '../warning-only.ts'));
+    const caseDistinct = warningOnly.replace('warning-only.ts', 'WARNING-only.ts');
+    const opaque = `opaque warning containing ${inside}, ${outside}`;
+    const r = writerResult({
+      sequence: 4,
+      files: [inside, outside],
+      warnings: [
+        opaque,
+        { kind: 'unchecked-files', files: [comma.replace(/\//g, '\\'), outside.replace(/\//g, '\\'), warningOnly, warningOnly.replace(/\//g, '\\'), caseDistinct] },
+        'last warning',
+      ],
+      diagnosticsDelta: { added: [diag(outside, 4)], removed: [] },
+    }, root);
+    expect(r).toEqual({
+      sequence: 4,
+      files: ['src/index.ts', outside],
+      warnings: [
+        opaque,
+        `diagnosticsDelta excludes files that could not be checked (no healthy project owns them): src/a,b.ts, ${outside}, ${warningOnly}, ${warningOnly}, ${caseDistinct}`,
+        'last warning',
+      ],
+      diagnosticsDelta: { added: [{ file: outside, line: 4, character: 14, code: 2451, message: diag(outside, 4).message }], removed: [] },
+      external: [outside, warningOnly, caseDistinct],
     });
   });
 

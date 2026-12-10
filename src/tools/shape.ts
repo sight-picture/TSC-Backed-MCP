@@ -1,5 +1,6 @@
 import type { DiagnosticReport, Summary } from '../core/diagnostics-summary.js';
 import type { ChainLink } from '../core/enclosing.js';
+import type { ApplyWarning } from '../core/types.js';
 import { PathEscapeError, assertWithinRoot, normalizePath } from '../core/paths.js';
 import {
   groupUsage,
@@ -270,7 +271,7 @@ type RawWriterDiagnostic = { file: string; code: number; message: string; line?:
 export type RawWriterResult = {
   sequence: number;
   files: string[];
-  warnings: string[];
+  warnings: ApplyWarning[];
   diagnosticsDelta?: { added: RawWriterDiagnostic[]; removed: RawWriterDiagnostic[] } | null;
   reverted?: boolean;
   addedDiagnostics?: RawWriterDiagnostic[];
@@ -301,7 +302,9 @@ export function writerResult(raw: RawWriterResult, rootDir: string) {
   return {
     sequence: raw.sequence,
     files: raw.files.map(path),
-    warnings: raw.warnings,
+    warnings: raw.warnings.map((warning) => typeof warning === 'string'
+      ? warning
+      : `diagnosticsDelta excludes files that could not be checked (no healthy project owns them): ${warning.files.map(path).join(', ')}`),
     ...(raw.reverted !== undefined ? { reverted: raw.reverted } : {}),
     ...(delta === undefined ? {} : { diagnosticsDelta: delta === null ? null : { added: delta.added.map(diag), removed: delta.removed.map(diag) } }),
     ...(raw.addedDiagnostics ? { addedDiagnostics: raw.addedDiagnostics.map(diag) } : {}),
