@@ -48,6 +48,8 @@ type Registered = {
 export function createServer(runtime: Runtime = new Runtime(createApplyIo)): McpServer {
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { instructions: SERVER_INSTRUCTIONS });
   const registered = new Map<string, Registered>();
+  const accepted = new Set<Promise<CallToolResult>>();
+  let closing = false;
   for (const t of listTools()) {
     const invoke = async (args: unknown): Promise<CallToolResult> => {
       try {
@@ -91,23 +93,39 @@ export function createServer(runtime: Runtime = new Runtime(createApplyIo)): Mcp
   // `additionalProperties` (bytes the tools/list ceiling would pay on every tool).
   // setRequestHandler replaces the SDK handler; Server still re-validates the result. Task
   // augmentation, outputSchema and per-tool enable/disable are bypassed — no tool here uses them.
-  server.server.setRequestHandler(ProtocolCallToolRequestSchema, async (request) => {
-    const name = request.params.name;
-    const reg = registered.get(name);
-    if (!reg) throw new McpError(ErrorCode.InvalidParams, `Tool ${JSON.stringify(echo(name))} not found; call tools/list for available tools.`);
-    const raw: Record<string, unknown> = request.params.arguments ?? {};
-    const unknown = Object.keys(raw).filter((k) => !Object.hasOwn(reg.shape, k));
-    if (unknown.length > 0) {
-      return errorResult(`InvalidArgument: unknown argument(s) ${unknown.join(', ')} for ${name}; valid: ${Object.keys(reg.shape).join(', ')}`);
-    }
-    const parsed = await reg.schema.safeParseAsync(raw);
-    if (!parsed.success) {
-      return errorResult(`Input validation error: Invalid arguments for tool ${name}: ${getParseErrorMessage(parsed.error)}`);
-    }
-    return reg.invoke(parsed.data);
+  server.server.setRequestHandler(ProtocolCallToolRequestSchema, (request) => {
+    if (closing) throw new McpError(ErrorCode.InternalError, 'Server is closing.');
+    // Register before parsing or invocation can suspend. This promise owns the entire call,
+    // including apply verification/rollback and Runtime's final worker pin synchronization.
+    const operation = Promise.resolve().then(async (): Promise<CallToolResult> => {
+      const name = request.params.name;
+      const reg = registered.get(name);
+      if (!reg) throw new McpError(ErrorCode.InvalidParams, `Tool ${JSON.stringify(echo(name))} not found; call tools/list for available tools.`);
+      const raw: Record<string, unknown> = request.params.arguments ?? {};
+      const unknown = Object.keys(raw).filter((k) => !Object.hasOwn(reg.shape, k));
+      if (unknown.length > 0) {
+        return errorResult(`InvalidArgument: unknown argument(s) ${unknown.join(', ')} for ${name}; valid: ${Object.keys(reg.shape).join(', ')}`);
+      }
+      const parsed = await reg.schema.safeParseAsync(raw);
+      if (!parsed.success) {
+        return errorResult(`Input validation error: Invalid arguments for tool ${name}: ${getParseErrorMessage(parsed.error)}`);
+      }
+      return reg.invoke(parsed.data);
+    });
+    accepted.add(operation);
+    // Both branches fulfill: a rejected protocol call must not create an unhandled finally chain.
+    void operation.then(() => accepted.delete(operation), () => accepted.delete(operation));
+    return operation;
   });
 
-  server.server.onclose = () => runtime.dispose();
+  server.server.onclose = () => {
+    if (closing) return;
+    closing = true;
+    // SDK onclose is void; own the drain separately from server.close(), which cannot await it.
+    void Promise.allSettled([...accepted])
+      .then(() => runtime.dispose())
+      .catch((error: unknown) => console.error('Server shutdown failed:', error));
+  };
   return server;
 }
 
@@ -120,5 +138,14 @@ export async function main(): Promise<void> {
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
-  await server.connect(new StdioServerTransport());
+  const end = (): void => {
+    void server.close().catch((error: unknown) => console.error('Server EOF close failed:', error));
+  };
+  process.stdin.once('end', end);
+  try {
+    await server.connect(new StdioServerTransport());
+  } catch (error) {
+    process.stdin.removeListener('end', end);
+    throw error;
+  }
 }

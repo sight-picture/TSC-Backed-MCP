@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -54,6 +56,58 @@ afterEach(async () => {
 });
 
 describe('MCP server over stdio', () => {
+  it.each([false, true])('pure stdin EOF exits host and workers within five seconds (loaded=%s)', async (loaded) => {
+    const child = spawn(process.execPath, [CLI], { stdio: ['pipe', 'pipe', 'pipe'] });
+    const exited = new Promise<void>((resolve) => child.once('close', () => resolve()));
+    const lines = createInterface({ input: child.stdout });
+    let stderr = '';
+    child.stderr.on('data', (data) => { stderr += String(data); });
+    let sequence = 0;
+    const pending = new Map<number, (message: { result?: unknown; error?: unknown }) => void>();
+    lines.on('line', (line) => {
+      const message = JSON.parse(line) as { id?: number; result?: unknown; error?: unknown };
+      if (message.id !== undefined) pending.get(message.id)?.(message);
+    });
+    const request = (method: string, params: unknown) => new Promise<unknown>((resolve, reject) => {
+      const id = ++sequence;
+      const timeout = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error('Raw MCP request timed out: ' + method + '; ' + stderr));
+      }, 10_000);
+      pending.set(id, (message) => {
+        clearTimeout(timeout);
+        pending.delete(id);
+        if (message.error) reject(new Error(JSON.stringify(message.error)));
+        else resolve(message.result);
+      });
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+    });
+    let workers: number[] = [];
+    try {
+      await request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'eof', version: '1' } });
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
+      if (loaded) {
+        const result = await request('tools/call', { name: 'workspace_load', arguments: { path: join(root, 'tsconfig.json') } }) as Result;
+        expect(result.isError, JSON.stringify(result)).not.toBe(true);
+        workers = await workerPids(child.pid!);
+        expect(workers.length).toBeGreaterThan(0);
+      }
+      const deadline = Date.now() + 5_000;
+      child.stdin.end();
+      while ((child.exitCode === null || workers.some(pidAlive)) && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      expect(child.exitCode, stderr).toBe(0);
+      expect(workers.filter(pidAlive), 'workers surviving pure EOF').toEqual([]);
+    } finally {
+      // Only after the verdict: reap the exact children this test captured, never SDK close.
+      for (const pid of workers) if (pidAlive(pid)) process.kill(pid);
+      if (child.exitCode === null && child.signalCode === null) child.kill();
+      await exited;
+      lines.close();
+    }
+  }, 20_000);
+
   it('lists the spine surface with correct read-only/destructive annotations', async () => {
     client = await connect();
     const { tools } = await client.listTools();
@@ -331,10 +385,23 @@ describe('MCP server over stdio', () => {
 // workers concurrently, so never match by command line alone).
 async function workerPids(serverPid: number): Promise<number[]> {
   const { execFileSync } = await import('node:child_process');
+  if (process.platform !== 'win32') {
+    const out = execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' });
+    return out.trim().split('\n').map((line) => line.trim().split(/\s+/).map(Number))
+      .filter(([, ppid]) => ppid === serverPid).map(([pid]) => pid!);
+  }
   const out = execFileSync(
     'powershell',
     ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "ParentProcessId=${serverPid}" | Where-Object { $_.CommandLine -like '*worker*entry.js*' } | ForEach-Object { $_.ProcessId }`],
     { encoding: 'utf8' },
   );
   return out.split(/\s+/).filter(Boolean).map(Number);
+}
+
+function pidAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
+    throw error;
+  }
 }
