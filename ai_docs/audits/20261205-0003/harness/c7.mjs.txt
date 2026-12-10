@@ -1,0 +1,161 @@
+// C7 protocol probes: era, discover, version negotiation, list stability, schemas, cancel, progress, stdin EOF, secrets, confinement.
+import { startServer, S } from './rpc.mjs';
+import { createRequire } from 'node:module';
+import { writeFileSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const req = createRequire('D:/TSC-Backed-MCP/package.json');
+const Ajv2020 = req('ajv/dist/2020').default ?? req('ajv/dist/2020');
+const out = {};
+const MODERN = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
+const fw = (p) => p.replace(/\\/g, '/');
+const WS = join(S, 'ws');
+
+// ---- A. era probe on a fresh process, BEFORE initialize
+{
+  const s = startServer({ tag: 'era' });
+  out.discoverBeforeInit = await s.request('server/discover', { _meta: MODERN });
+  out.listBeforeInit = await s.request('tools/list', { _meta: MODERN });
+  out.initOld = await s.request('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'a', version: '1' } });
+  s.notify('notifications/initialized', {});
+  out.discoverAfterInit = await s.request('server/discover', { _meta: MODERN });
+  out.listModernMeta = await s.request('tools/list', { _meta: MODERN });
+  out.listNoMeta = await s.request('tools/list', {});
+  out.listGarbageCursor = await s.request('tools/list', { cursor: 'garbage' });
+  out.callNoName = await s.request('tools/call', { arguments: {} });
+  out.callUnknown = await s.request('tools/call', { name: 'nope_tool', arguments: {} });
+  out.callArgsString = await s.request('tools/call', { name: 'server_info', arguments: 'x' });
+  out.resourcesRead = await s.request('resources/read', { uri: 'file:///nope' });
+  out.setLevel = await s.request('logging/setLevel', { level: 'debug' });
+  out.ping = await s.request('ping', {});
+  out.badMethod = await s.request('nonsense/method', {});
+  out.notes = s.notes; out.stderr = s.stderr;
+  s.stop();
+}
+// ---- B. version negotiation
+for (const v of ['2026-07-28', '1900-01-01', '2025-03-26']) {
+  const s = startServer({ tag: 'neg' + v });
+  out['init_' + v] = await s.request('initialize', { protocolVersion: v, capabilities: {}, clientInfo: { name: 'a', version: '1' } });
+  s.stop();
+}
+// ---- C. list stability, schemas, across processes and after a mutation
+{
+  const names = [];
+  let schemas;
+  for (let i = 0; i < 2; i++) {
+    const s = startServer({ tag: 'ls' + i });
+    await s.init();
+    const a = await s.request('tools/list', {}); const b = await s.request('tools/list', {}); const c = await s.request('tools/list', {});
+    names.push(a.result.tools.map((t) => t.name).join(','), b.result.tools.map((t) => t.name).join(','), c.result.tools.map((t) => t.name).join(','));
+    if (i === 0) {
+      schemas = a.result.tools;
+      out.nextCursor = a.result.nextCursor ?? null;
+      out.listResultKeys = Object.keys(a.result);
+      // mutate then re-list
+      const L = await s.call('load', 'workspace_load', { path: fw(join(WS, 'oop', 'tsconfig.json')) });
+      const pv = await s.call('pv', 'rename_preview', { workspaceId: L.json.workspaceId, file: 'src/use.ts', line: 3, text: 'use', newName: 'useZ' });
+      await s.call('ap', 'rename_apply', { workspaceId: L.json.workspaceId, editId: pv.json.editId });
+      await s.call('rv', 'revert_last_apply', { workspaceId: L.json.workspaceId });
+      const d = await s.request('tools/list', {});
+      names.push(d.result.tools.map((t) => t.name).join(','));
+      out.listAfterMutationEqual = JSON.stringify(d.result.tools) === JSON.stringify(a.result.tools);
+      out.callResultKeys = Object.keys((await s.request('tools/call', { name: 'server_info', arguments: {} })).result);
+      out.structuredContentSeen = s.log.some((r) => r.structuredContent !== undefined);
+      out.callsNotes = s.notes;
+    }
+    s.stop();
+  }
+  out.listOrderStable = new Set(names).size === 1;
+  const ajv = new Ajv2020({ strict: false });
+  out.schemaCheck = schemas.map((t) => {
+    let valid = true, err;
+    try { ajv.compile(t.inputSchema); } catch (e) { valid = false; err = String(e.message); }
+    const props = Object.keys(t.inputSchema.properties ?? {});
+    return { name: t.name, valid, err, type: t.inputSchema.type, noArg: props.length === 0, additionalProperties: t.inputSchema.additionalProperties, nameOk: /^[A-Za-z0-9_.-]{1,128}$/.test(t.name), xmcp: JSON.stringify(t.inputSchema).includes('x-mcp-header'), hasOutputSchema: !!t.outputSchema, ann: t.annotations };
+  });
+  out.toolNamesUnique = new Set(schemas.map((t) => t.name)).size === schemas.length;
+}
+// ---- D. cancel / progress on the full-size copy (cold workspace_diagnostics ~14 s)
+{
+  const s = startServer({ tag: 'cancel' });
+  await s.init();
+  const L = await s.call('load big', 'workspace_load', { path: fw(join(S, 'big', 'frontend', 'tsconfig.json')) }, 600000);
+  const wid = L.json.workspaceId;
+  const t0 = performance.now();
+  const stamp = () => Math.round(performance.now() - t0);
+  const p = s.request('tools/call', { name: 'workspace_diagnostics', arguments: { workspaceId: wid }, _meta: { progressToken: 'tok1' } }, 25000);
+  await new Promise((r) => setTimeout(r, 1500));
+  // id of in-flight request = last id used; harness ids increment, the call above is id-1 relative to next
+  const inflightId = (s.log.length ? 0 : 0);
+  out.cancelNotes = {};
+  // find the request id by sending nothing: request ids are 1..n; the pending one is the highest so far
+  // (init=1, load=2, p=3)
+  s.notify('notifications/cancelled', { requestId: 3, reason: 'audit' });
+  s.notify('notifications/cancelled', { requestId: 99999, reason: 'bogus' });
+  s.notify('notifications/cancelled', { requestId: 'zzz' });
+  s.notify('notifications/cancelled', {});
+  const res = await p;
+  out.cancelCallResult = { ms: res.ms, timeout: res.timeout, isError: res.result?.isError, text: String(JSON.stringify(res.result ?? res.error ?? 'NO RESPONSE (timeout)')).slice(0, 200), at: stamp() };
+  out.afterCancelAlive = (await s.request('tools/call', { name: 'workspace_status', arguments: { workspaceId: wid } }, 30000)).result?.isError !== true;
+  // cancelling an already-finished id
+  s.notify('notifications/cancelled', { requestId: 3, reason: 'late' });
+  out.afterLateCancelAlive = (await s.request('tools/call', { name: 'server_info', arguments: {} })).result?.isError !== true;
+  out.progressNotes = s.notes.filter((n) => n.method);
+  out.nonJsonStdout = s.notes.filter((n) => n.nonJson);
+  out.cancelStderr = s.stderr.slice(0, 1500);
+  // Is the worker still busy after cancel? time a follow-up diag
+  const t1 = performance.now();
+  await s.request('tools/call', { name: 'workspace_diagnostics', arguments: { workspaceId: wid } }, 120000);
+  out.diagAfterCancelMs = Math.round(performance.now() - t1);
+  s.stop();
+}
+// ---- E. stdin EOF exit time + orphaned worker
+{
+  const s = startServer({ tag: 'eof' });
+  await s.init();
+  const L = await s.call('load', 'workspace_load', { path: fw(join(WS, 'oop', 'tsconfig.json')) });
+  const workerPid = (await s.call('st', 'workspace_status', { workspaceId: L.json.workspaceId })).json?.pid;
+  out.workerPid = workerPid;
+  const t0 = performance.now();
+  const exited = new Promise((r) => s.child.on('exit', (code, sig) => r({ code, sig, ms: Math.round(performance.now() - t0) })));
+  s.child.stdin.end();
+  out.eofExit = await Promise.race([exited, new Promise((r) => setTimeout(() => r({ timeout: true }), 20000))]);
+  await new Promise((r) => setTimeout(r, 1500));
+  if (workerPid) { try { process.kill(workerPid, 0); out.workerAliveAfterEof = true; } catch { out.workerAliveAfterEof = false; } }
+  try { s.child.kill(); } catch {}
+}
+// ---- F. secret canary
+{
+  const canary = 'CANARY-s3cr3t-7781-token';
+  const s = startServer({ tag: 'canary', env: { GITHUB_PERSONAL_ACCESS_TOKEN: canary, TSC_AUDIT_API_KEY: canary } });
+  await s.init();
+  await s.call('l', 'workspace_load', { path: 'C:/nope/tsconfig.json' });
+  await s.call('l2', 'workspace_load', { path: fw(join(WS, 'oop', 'tsconfig.json')) });
+  await s.call('e', 'find_references', { file: 'src/use.ts', line: 3, text: 'zzz' });
+  await s.call('si', 'server_info', {});
+  const all = JSON.stringify(s.log) + s.stderr + JSON.stringify(s.notes);
+  out.canaryLeak = all.includes(canary);
+  out.serverInfo = s.log.find((r) => r.tool === 'server_info')?.json;
+  s.stop();
+}
+writeFileSync(join(S, 'raw', 'c7.json'), JSON.stringify(out, null, 1));
+console.log(JSON.stringify({
+  discoverBeforeInit: out.discoverBeforeInit, discoverAfterInit: out.discoverAfterInit,
+  listBeforeInit: JSON.stringify(out.listBeforeInit).slice(0, 200),
+  initOld: JSON.stringify(out.initOld.result?.protocolVersion ?? out.initOld.error),
+  init2026: out['init_2026-07-28'].result?.protocolVersion ?? out['init_2026-07-28'].error,
+  init1900: out['init_1900-01-01'].result?.protocolVersion ?? out['init_1900-01-01'].error,
+  init2025_03: out['init_2025-03-26'].result?.protocolVersion ?? out['init_2025-03-26'].error,
+  listModernMetaKeys: Object.keys(out.listModernMeta.result ?? {}), listNoMetaKeys: Object.keys(out.listNoMeta.result ?? {}),
+  garbageCursor: JSON.stringify(out.listGarbageCursor).slice(0, 200),
+  callNoName: JSON.stringify(out.callNoName).slice(0, 250), callUnknown: JSON.stringify(out.callUnknown).slice(0, 250), callArgsString: JSON.stringify(out.callArgsString).slice(0, 250),
+  resourcesRead: JSON.stringify(out.resourcesRead).slice(0, 200), setLevel: JSON.stringify(out.setLevel).slice(0, 200), ping: JSON.stringify(out.ping), badMethod: JSON.stringify(out.badMethod).slice(0, 200),
+  nextCursor: out.nextCursor, listResultKeys: out.listResultKeys, listOrderStable: out.listOrderStable, listAfterMutationEqual: out.listAfterMutationEqual, callResultKeys: out.callResultKeys, structuredContentSeen: out.structuredContentSeen,
+  invalidSchemas: out.schemaCheck.filter((x) => !x.valid), nonObject: out.schemaCheck.filter((x) => x.type !== 'object').map((x) => x.name),
+  noArg: out.schemaCheck.filter((x) => x.noArg).map((x) => [x.name, x.additionalProperties]), badNames: out.schemaCheck.filter((x) => !x.nameOk).map((x) => x.name), xmcp: out.schemaCheck.filter((x) => x.xmcp).map((x) => x.name), outSchemas: out.schemaCheck.filter((x) => x.hasOutputSchema).map((x) => x.name),
+  unique: out.toolNamesUnique,
+  cancelCallResult: out.cancelCallResult, afterCancelAlive: out.afterCancelAlive, afterLateCancelAlive: out.afterLateCancelAlive, progressNotes: out.progressNotes, nonJsonStdout: out.nonJsonStdout, diagAfterCancelMs: out.diagAfterCancelMs, cancelStderr: out.cancelStderr,
+  eofExit: out.eofExit, workerPid: out.workerPid, workerAliveAfterEof: out.workerAliveAfterEof, canaryLeak: out.canaryLeak, serverInfo: out.serverInfo,
+  eraNotes: out.notes, eraStderr: out.stderr,
+}, null, 1));

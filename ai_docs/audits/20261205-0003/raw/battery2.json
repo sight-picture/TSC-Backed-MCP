@@ -1,0 +1,3124 @@
+{
+ "tag": "battery2",
+ "calls": [
+  {
+   "label": "load oop",
+   "tool": "workspace_load",
+   "args": {
+    "path": "<scratch>/ws/oop/tsconfig.json"
+   },
+   "ms": 321,
+   "bytes": 388,
+   "isError": false,
+   "json": {
+    "workspaceId": "ws_1",
+    "configPath": "<scratch>/ws/oop/tsconfig.json",
+    "rootDir": "<scratch>/ws/oop",
+    "running": true,
+    "version": "5.9.3",
+    "projects": [
+     {
+      "path": "<scratch>/ws/oop/tsconfig.json",
+      "fileCount": 5
+     }
+    ]
+   }
+  },
+  {
+   "label": "find_refs keyword export",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/use.ts",
+    "line": 3,
+    "text": "export"
+   },
+   "ms": 338,
+   "bytes": 133,
+   "isError": true,
+   "text": "SymbolNotOnLineError: [ws_1] \"export\" is a reserved word, not a symbol; identifiers on line 3: use, b, Base, string [SymbolNotOnLine]"
+  },
+  {
+   "label": "find_refs keyword string",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/use.ts",
+    "line": 3,
+    "text": "string"
+   },
+   "ms": 212,
+   "bytes": 7708,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/hier.ts": [
+      {
+       "line": 11,
+       "text": "string",
+       "src": "export class Multi extends Generic<string> implements A, B {"
+      }
+     ],
+     "src/shapes.ts": [
+      {
+       "line": 7,
+       "text": "string",
+       "src": "bare: string | undefined;"
+      },
+      {
+       "line": 11,
+       "text": "string",
+       "src": "greet(): string {"
+      },
+      {
+       "line": 17,
+       "text": "string",
+       "src": "greet(): string {"
+      }
+     ],
+     "src/use.ts": [
+      {
+       "line": 3,
+       "text": "string",
+       "src": "export function use(b: Base): string {"
+      },
+      {
+       "line": 5,
+       "text": "string",
+       "src": "const n: string = b.name;"
+      },
+      {
+       "line": 9,
+       "text": "string",
+       "src": "export function outer(): string {"
+      }
+     ],
+     "<scratch>/ws/node_modules/typescript/lib/lib.decorators.d.ts": [
+      {
+       "line": 51,
+       "text": "string",
+       "src": "readonly name: string | undefined;"
+      },
+      {
+       "line": 89,
+       "text": "string",
+       "src": "readonly name: string | symbol;"
+      },
+      {
+       "line": 155,
+       "text": "string",
+       "src": "readonly name: string | symbol;"
+      },
+      {
+       "line": 202,
+       "text": "string",
+       "src": "readonly name: string | symbol;"
+      },
+      {
+       "line": 249,
+       "text": "string",
+       "src": "readonly name: string | symbol;"
+      },
+      {
+       "line": 351,
+       "text": "string",
+       "src": "readonly name: string | symbol;"
+      }
+     ],
+     "<scratch>/ws/node_modules/typescript/lib/lib.decorators.legacy.d.ts": [
+      {
+       "line": 20,
+       "text": "string",
+       "src": "declare type PropertyDecorator = (target: Object, propertyKey: string | symbol) => void;"
+      },
+      {
+       "line": 21,
+       "text": "string",
+       "src": "declare type MethodDecorator = <T>(target: Object, propertyKey: string | symbol, descriptor: TypedPropertyDescriptor<T>) => TypedPropertyDescriptor<T> | void;"
+      },
+      {
+       "line": 22,
+       "text": "string",
+       "src": "declare type ParameterDecorator = (target: Object, propertyKey: string | symbol | undefined, parameterIndex: number) => void;"
+      }
+     ],
+     "<scratch>/ws/node_modules/typescript/lib/lib.dom.asynciterable.d.ts": [
+      {
+       "line": 28,
+       "text": "string",
+       "src": "[Symbol.asyncIterator](): FileSystemDirectoryHandleAsyncIterator<[string, FileSystemHandle]>;"
+      },
+      {
+       "line": 29,
+       "text": "string",
+       "src": "entries(): FileSystemDirectoryHandleAsyncIterator<[string, FileSystemHandle]>;"
+      },
+      {
+       "line": 30,
+       "text": "string",
+       "src": "keys(): FileSystemDirectoryHandleAsyncIterator<string>;"
+      }
+     ],
+     "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts": [
+      {
+       "line": 30,
+       "text": "string",
+       "src": "addressLine?: string;"
+      },
+      {
+       "line": 31,
+       "text": "string",
+       "src": "city?: string;"
+      },
+      {
+       "line": 32,
+       "text": "string",
+       "src": "country?: string;"
+      },
+      {
+       "line": 33,
+       "text": "string",
+       "src": "dependentLocality?: string;"
+      },
+      {
+       "line": 34,
+       "text": "string",
+       "src": "organization?: string;"
+      },
+      {
+       "line": 35,
+       "text": "string",
+       "src": "phone?: string;"
+      },
+      {
+       "line": 36,
+       "text": "string",
+       "src": "postalCode?: string;"
+      },
+      {
+       "line": 37,
+       "text": "string",
+       "src": "recipient?: string;"
+      },
+      {
+       "line": 38,
+       "text": "string",
+       "src": "region?: string;"
+      },
+      {
+       "line": 39,
+       "text": "string",
+       "src": "sortingCode?: string;"
+      },
+      {
+       "line": 70,
+       "text": "string",
+       "src": "name: string;"
+      },
+      {
+       "line": 81,
+       "text": "string",
+       "src": "animationName?: string;"
+      },
+      {
+       "line": 83,
+       "text": "string",
+       "src": "pseudoElement?: string;"
+      },
+      {
+       "line": 112,
+       "text": "string",
+       "src": "channels?: string;"
+      },
+      {
+       "line": 113,
+       "text": "string",
+       "src": "contentType: string;"
+      },
+      {
+       "line": 141,
+       "text": "string",
+       "src": "codec: string;"
+      },
+      {
+       "line": 160,
+       "text": "string",
+       "src": "codec: string;"
+      },
+      {
+       "line": 197,
+       "text": "string",
+       "src": "parameterData?: Record<string, number>;"
+      },
+      {
+       "line": 202,
+       "text": "string",
+       "src": "appid?: string;"
+      },
+      {
+       "line": 204,
+       "text": "string",
+       "src": "credentialProtectionPolicy?: string;"
+      },
+      {
+       "line": 213,
+       "text": "string",
+       "src": "appid?: string;"
+      },
+      {
+       "line": 229,
+       "text": "string",
+       "src": "support?: string;"
+      },
+      {
+       "line": 235,
+       "text": "string",
+       "src": "support?: string;"
+      },
+      {
+       "line": 247,
+       "text": "string",
+       "src": "evalByCredential?: Record<string, AuthenticationExtensionsPRFValues>;"
+      },
+      {
+       "line": 252,
+       "text": "string",
+       "src": "evalByCredential?: Record<string, AuthenticationExtensionsPRFValuesJSON>;"
+      },
+      {
+       "line": 296,
+       "text": "string",
+       "src": "type?: string;"
+      },
+      {
+       "line": 315,
+       "text": "string",
+       "src": "baseURL?: string;"
+      },
+      {
+       "line": 317,
+       "text": "string",
+       "src": "media?: MediaList | string;"
+      },
+      {
+       "line": 368,
+       "text": "string",
+       "src": "reason?: string;"
+      },
+      {
+       "line": 373,
+       "text": "string",
+       "src": "data?: string;"
+      },
+      {
+       "line": 388,
+       "text": "string",
+       "src": "easing: string;"
+      },
+      {
+       "line": 390,
+       "text": "string",
+       "src": "[property: string]: string | number | null | undefined;"
+      },
+      {
+       "line": 390,
+       "text": "string",
+       "src": "[property: string]: string | number | null | undefined;",
+       "occ": 2
+      },
+      {
+       "line": 403,
+       "text": "string",
+       "src": "exact?: string | string[];"
+      },
+      {
+       "line": 403,
+       "text": "string",
+       "src": "exact?: string | string[];",
+       "occ": 2
+      },
+      {
+       "line": 404,
+       "text": "string",
+       "src": "ideal?: string | string[];"
+      },
+      {
+       "line": 404,
+       "text": "string",
+       "src": "ideal?: string | string[];",
+       "occ": 2
+      },
+      {
+       "line": 432,
+       "text": "string",
+       "src": "domain?: string | null;"
+      },
+      {
+       "line": 434,
+       "text": "string",
+       "src": "name: string;"
+      },
+      {
+       "line": 436,
+       "text": "string",
+       "src": "path?: string;"
+      },
+      {
+       "line": 438,
+       "text": "string",
+       "src": "value: string;"
+      },
+      {
+       "line": 442,
+       "text": "string",
+       "src": "name?: string;"
+      },
+      {
+       "line": 443,
+       "text": "string",
+       "src": "value?: string;"
+      },
+      {
+       "line": 447,
+       "text": "string",
+       "src": "domain?: string | null;"
+      },
+      {
+       "line": 448,
+       "text": "string",
+       "src": "name: string;"
+      },
+      {
+       "line": 450,
+       "text": "string",
+       "src": "path?: string;"
+      },
+      {
+       "line": 454,
+       "text": "string",
+       "src": "name?: string;"
+      },
+      {
+       "line": 455,
+       "text": "string",
+       "src": "url?: string;"
+      },
+      {
+       "line": 612,
+       "text": "string",
+       "src": "duration?: number | CSSNumericValue | string;"
+      },
+      {
+       "line": 613,
+       "text": "string",
+       "src": "easing?: string;"
+      },
+      {
+       "line": 623,
+       "text": "string",
+       "src": "is?: string;"
+      },
+      {
+       "line": 627,
+       "text": "string",
+       "src": "extends?: string;"
+      },
+      {
+       "line": 656,
+       "text": "string",
+       "src": "filename?: string;"
+      },
+      {
+       "line": 658,
+       "text": "string",
+       "src": "message?: string;"
+      },
+      {
+       "line": 726,
+       "text": "string",
+       "src": "ascentOverride?: string;"
+      },
+      {
+       "line": 727,
+       "text": "string",
+       "src": "descentOverride?: string;"
+      },
+      {
+       "line": 729,
+       "text": "string",
+       "src": "featureSettings?: string;"
+      },
+      {
+       "line": 730,
+       "text": "string",
+       "src": "lineGapOverride?: string;"
+      },
+      {
+       "line": 731,
+       "text": "string",
+       "src": "stretch?: string;"
+      },
+      {
+       "line": 732,
+       "text": "string",
+       "src": "style?: string;"
+      },
+      {
+       "line": 733,
+       "text": "string",
+       "src": "unicodeRange?: string;"
+      },
+      {
+       "line": 734,
+       "text": "string",
+       "src": "weight?: string;"
+      },
+      {
+       "line": 780,
+       "text": "string",
+       "src": "tag?: string;"
+      },
+      {
+       "line": 788,
+       "text": "string",
+       "src": "newURL?: string;"
+      },
+      {
+       "line": 789,
+       "text": "string",
+       "src": "oldURL?: string;"
+      },
+      {
+       "line": 814,
+       "text": "string",
+       "src": "name?: string;"
+      },
+      {
+       "line": 825,
+       "text": "string",
+       "src": "keyPath?: string | string[] | null;"
+      },
+      {
+       "line": 825,
+       "text": "string",
+       "src": "keyPath?: string | string[] | null;",
+       "occ": 2
+      },
+      {
+       "line": 880,
+       "text": "string",
+       "src": "type: string;"
+      },
+      {
+       "line": 885,
+       "text": "string",
+       "src": "type?: string;"
+      },
+      {
+       "line": 894,
+       "text": "string",
+       "src": "data?: string | null;"
+      },
+      {
+       "line": 896,
+       "text": "string",
+       "src": "inputType?: string;"
+      },
+      {
+       "line": 903,
+       "text": "string",
+       "src": "rootMargin?: string;"
+      },
+      {
+       "line": 908,
+       "text": "string",
+       "src": "alg?: string;"
+      },
+      {
+       "line": 909,
+       "text": "string",
+       "src": "crv?: string;"
+      },
+      {
+       "line": 910,
+       "text": "string",
+       "src": "d?: string;"
+      },
+      {
+       "line": 911,
+       "text": "string",
+       "src": "dp?: string;"
+      },
+      {
+       "line": 912,
+       "text": "string",
+       "src": "dq?: string;"
+      },
+      {
+       "line": 913,
+       "text": "string",
+       "src": "e?: string;"
+      },
+      {
+       "line": 915,
+       "text": "string",
+       "src": "k?: string;"
+      },
+      {
+       "line": 916,
+       "text": "string",
+       "src": "key_ops?: string[];"
+      }
+     ]
+    },
+    "total": 3231,
+    "omitted": 3131,
+    "truncated": true,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "external": [
+     "<scratch>/ws/node_modules/typescript/lib/lib.decorators.d.ts",
+     "<scratch>/ws/node_modules/typescript/lib/lib.decorators.legacy.d.ts",
+     "<scratch>/ws/node_modules/typescript/lib/lib.dom.asynciterable.d.ts",
+     "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts"
+    ],
+    "at": {
+     "line": 3,
+     "character": 31
+    }
+   }
+  },
+  {
+   "label": "goto_def keyword return",
+   "tool": "goto_definition",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/use.ts",
+    "line": 6,
+    "text": "return"
+   },
+   "ms": 3,
+   "bytes": 124,
+   "isError": true,
+   "text": "SymbolNotOnLineError: [ws_1] \"return\" is a reserved word, not a symbol; identifiers on line 6: b, greet, n [SymbolNotOnLine]"
+  },
+  {
+   "label": "symbol_info keyword function",
+   "tool": "symbol_info",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/use.ts",
+    "line": 3,
+    "text": "function"
+   },
+   "ms": 3,
+   "bytes": 135,
+   "isError": true,
+   "text": "SymbolNotOnLineError: [ws_1] \"function\" is a reserved word, not a symbol; identifiers on line 3: use, b, Base, string [SymbolNotOnLine]"
+  },
+  {
+   "label": "rename_preview keyword export",
+   "tool": "rename_preview",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/use.ts",
+    "line": 3,
+    "text": "export",
+    "newName": "zzz"
+   },
+   "ms": 3,
+   "bytes": 133,
+   "isError": true,
+   "text": "SymbolNotOnLineError: [ws_1] \"export\" is a reserved word, not a symbol; identifiers on line 3: use, b, Base, string [SymbolNotOnLine]"
+  },
+  {
+   "label": "symbol_search e (no kinds)",
+   "tool": "symbol_search",
+   "args": {
+    "workspaceId": "ws_1",
+    "query": "e"
+   },
+   "ms": 6,
+   "bytes": 113,
+   "isError": false,
+   "json": {
+    "results": [
+     {
+      "name": "el",
+      "kind": "const",
+      "file": "src/view.tsx",
+      "line": 2
+     }
+    ],
+    "total": 1,
+    "omitted": 0,
+    "truncated": false
+   }
+  },
+  {
+   "label": "symbol_search rived (mid-word substring)",
+   "tool": "symbol_search",
+   "args": {
+    "workspaceId": "ws_1",
+    "query": "rived"
+   },
+   "ms": 3,
+   "bytes": 54,
+   "isError": false,
+   "json": {
+    "results": [],
+    "total": 0,
+    "omitted": 0,
+    "truncated": false
+   }
+  },
+  {
+   "label": "symbol_search greet",
+   "tool": "symbol_search",
+   "args": {
+    "workspaceId": "ws_1",
+    "query": "greet"
+   },
+   "ms": 11,
+   "bytes": 226,
+   "isError": false,
+   "json": {
+    "results": [
+     {
+      "name": "greet",
+      "kind": "method",
+      "container": "Base",
+      "file": "src/shapes.ts",
+      "line": 11
+     },
+     {
+      "name": "greet",
+      "kind": "method",
+      "container": "Derived",
+      "file": "src/shapes.ts",
+      "line": 17
+     }
+    ],
+    "total": 2,
+    "omitted": 0,
+    "truncated": false
+   }
+  },
+  {
+   "label": "symbol_search Array incDecl",
+   "tool": "symbol_search",
+   "args": {
+    "workspaceId": "ws_1",
+    "query": "Array",
+    "includeDeclarations": true
+   },
+   "ms": 111,
+   "bytes": 21069,
+   "isError": false,
+   "json": {
+    "results": [
+     {
+      "name": "Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1325,
+      "external": true
+     },
+     {
+      "name": "Array",
+      "kind": "var",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1524,
+      "external": true
+     },
+     {
+      "name": "Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.core.d.ts",
+      "line": 19,
+      "external": true
+     },
+     {
+      "name": "Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.iterable.d.ts",
+      "line": 76,
+      "external": true
+     },
+     {
+      "name": "Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.symbol.wellknown.d.ts",
+      "line": 92,
+      "external": true
+     },
+     {
+      "name": "Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2016.array.include.d.ts",
+      "line": 19,
+      "external": true
+     },
+     {
+      "name": "Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2019.array.d.ts",
+      "line": 53,
+      "external": true
+     },
+     {
+      "name": "Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2022.array.d.ts",
+      "line": 19,
+      "external": true
+     },
+     {
+      "name": "ArrayBuffer",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1702,
+      "external": true
+     },
+     {
+      "name": "ArrayBuffer",
+      "kind": "property",
+      "container": "ArrayBufferTypes",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1718,
+      "external": true
+     },
+     {
+      "name": "ArrayBuffer",
+      "kind": "var",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1727,
+      "external": true
+     },
+     {
+      "name": "ArrayBuffer",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.symbol.wellknown.d.ts",
+      "line": 271,
+      "external": true
+     },
+     {
+      "name": "ArrayBufferConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1722,
+      "external": true
+     },
+     {
+      "name": "ArrayBufferConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.symbol.wellknown.d.ts",
+      "line": 324,
+      "external": true
+     },
+     {
+      "name": "ArrayBufferConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2017.arraybuffer.d.ts",
+      "line": 19,
+      "external": true
+     },
+     {
+      "name": "ArrayBufferLike",
+      "kind": "type",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1720,
+      "external": true
+     },
+     {
+      "name": "ArrayBufferTypes",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1717,
+      "external": true
+     },
+     {
+      "name": "ArrayBufferTypes",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2017.sharedmemory.d.ts",
+      "line": 42,
+      "external": true
+     },
+     {
+      "name": "ArrayBufferView",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1729,
+      "external": true
+     },
+     {
+      "name": "ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1513,
+      "external": true
+     },
+     {
+      "name": "ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.core.d.ts",
+      "line": 67,
+      "external": true
+     },
+     {
+      "name": "ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.iterable.d.ts",
+      "line": 96,
+      "external": true
+     },
+     {
+      "name": "ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.symbol.wellknown.d.ts",
+      "line": 315,
+      "external": true
+     },
+     {
+      "name": "ArrayIterator",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.iterable.d.ts",
+      "line": 72,
+      "external": true
+     },
+     {
+      "name": "ArrayLike",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1577,
+      "external": true
+     },
+     {
+      "name": "ARRAY_BUFFER",
+      "kind": "property",
+      "container": "WebGLRenderingContextBase",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 35615,
+      "external": true
+     },
+     {
+      "name": "ARRAY_BUFFER_BINDING",
+      "kind": "property",
+      "container": "WebGLRenderingContextBase",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 35617,
+      "external": true
+     },
+     {
+      "name": "arrayBuffer",
+      "kind": "method",
+      "container": "Blob",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 4409,
+      "external": true
+     },
+     {
+      "name": "arrayBuffer",
+      "kind": "method",
+      "container": "Body",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 4472,
+      "external": true
+     },
+     {
+      "name": "BigInt64Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2020.bigint.d.ts",
+      "line": 149,
+      "external": true
+     },
+     {
+      "name": "BigInt64Array",
+      "kind": "var",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2020.bigint.d.ts",
+      "line": 434,
+      "external": true
+     },
+     {
+      "name": "BigInt64Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2022.array.d.ts",
+      "line": 107,
+      "external": true
+     },
+     {
+      "name": "BigInt64ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2020.bigint.d.ts",
+      "line": 389,
+      "external": true
+     },
+     {
+      "name": "BigUint64Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2020.bigint.d.ts",
+      "line": 440,
+      "external": true
+     },
+     {
+      "name": "BigUint64Array",
+      "kind": "var",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2020.bigint.d.ts",
+      "line": 725,
+      "external": true
+     },
+     {
+      "name": "BigUint64Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2022.array.d.ts",
+      "line": 115,
+      "external": true
+     },
+     {
+      "name": "BigUint64ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2020.bigint.d.ts",
+      "line": 680,
+      "external": true
+     },
+     {
+      "name": "bindVertexArray",
+      "kind": "method",
+      "container": "WebGL2RenderingContextBase",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 34385,
+      "external": true
+     },
+     {
+      "name": "bindVertexArrayOES",
+      "kind": "method",
+      "container": "OES_vertex_array_object",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 22250,
+      "external": true
+     },
+     {
+      "name": "ConcatArray",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1318,
+      "external": true
+     },
+     {
+      "name": "createVertexArray",
+      "kind": "method",
+      "container": "WebGL2RenderingContextBase",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 34415,
+      "external": true
+     },
+     {
+      "name": "createVertexArrayOES",
+      "kind": "method",
+      "container": "OES_vertex_array_object",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 22256,
+      "external": true
+     },
+     {
+      "name": "CSSNumericArray",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 5324,
+      "external": true
+     },
+     {
+      "name": "CSSNumericArray",
+      "kind": "var",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 5335,
+      "external": true
+     },
+     {
+      "name": "CSSNumericArray",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.iterable.d.ts",
+      "line": 54,
+      "external": true
+     },
+     {
+      "name": "deleteVertexArray",
+      "kind": "method",
+      "container": "WebGL2RenderingContextBase",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 34425,
+      "external": true
+     },
+     {
+      "name": "deleteVertexArrayOES",
+      "kind": "method",
+      "container": "OES_vertex_array_object",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 22262,
+      "external": true
+     },
+     {
+      "name": "disableVertexAttribArray",
+      "kind": "method",
+      "container": "WebGLRenderingContextBase",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 35388,
+      "external": true
+     },
+     {
+      "name": "drawArrays",
+      "kind": "method",
+      "container": "WebGLRenderingContextBase",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 35390,
+      "external": true
+     },
+     {
+      "name": "drawArraysInstanced",
+      "kind": "method",
+      "container": "WebGL2RenderingContextBase",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 34427,
+      "external": true
+     },
+     {
+      "name": "drawArraysInstancedANGLE",
+      "kind": "method",
+      "container": "ANGLE_instanced_arrays",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 2589,
+      "external": true
+     },
+     {
+      "name": "enableVertexAttribArray",
+      "kind": "method",
+      "container": "WebGLRenderingContextBase",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 35396,
+      "external": true
+     },
+     {
+      "name": "FlatArray",
+      "kind": "type",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2019.array.d.ts",
+      "line": 19,
+      "external": true
+     },
+     {
+      "name": "Float32Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 3854,
+      "external": true
+     },
+     {
+      "name": "Float32Array",
+      "kind": "var",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 4130,
+      "external": true
+     },
+     {
+      "name": "Float32Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.core.d.ts",
+      "line": 591,
+      "external": true
+     },
+     {
+      "name": "Float32Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.iterable.d.ts",
+      "line": 533,
+      "external": true
+     },
+     {
+      "name": "Float32Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.symbol.wellknown.d.ts",
+      "line": 307,
+      "external": true
+     },
+     {
+      "name": "Float32Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2016.array.include.d.ts",
+      "line": 100,
+      "external": true
+     },
+     {
+      "name": "Float32Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2022.array.d.ts",
+      "line": 91,
+      "external": true
+     },
+     {
+      "name": "Float32ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 4097,
+      "external": true
+     },
+     {
+      "name": "Float32ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.iterable.d.ts",
+      "line": 552,
+      "external": true
+     },
+     {
+      "name": "Float32ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2017.typedarrays.d.ts",
+      "line": 47,
+      "external": true
+     },
+     {
+      "name": "Float64Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 4136,
+      "external": true
+     },
+     {
+      "name": "Float64Array",
+      "kind": "var",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 4412,
+      "external": true
+     },
+     {
+      "name": "Float64Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.core.d.ts",
+      "line": 595,
+      "external": true
+     },
+     {
+      "name": "Float64Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.iterable.d.ts",
+      "line": 570,
+      "external": true
+     },
+     {
+      "name": "Float64Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.symbol.wellknown.d.ts",
+      "line": 311,
+      "external": true
+     },
+     {
+      "name": "Float64Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2016.array.include.d.ts",
+      "line": 109,
+      "external": true
+     },
+     {
+      "name": "Float64Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2022.array.d.ts",
+      "line": 99,
+      "external": true
+     },
+     {
+      "name": "Float64ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 4379,
+      "external": true
+     },
+     {
+      "name": "Float64ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.iterable.d.ts",
+      "line": 589,
+      "external": true
+     },
+     {
+      "name": "Float64ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2017.typedarrays.d.ts",
+      "line": 51,
+      "external": true
+     },
+     {
+      "name": "ImageDataArray",
+      "kind": "type",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 39207,
+      "external": true
+     },
+     {
+      "name": "Int8Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1883,
+      "external": true
+     },
+     {
+      "name": "Int8Array",
+      "kind": "var",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 2159,
+      "external": true
+     },
+     {
+      "name": "Int8Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.core.d.ts",
+      "line": 563,
+      "external": true
+     },
+     {
+      "name": "Int8Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.iterable.d.ts",
+      "line": 275,
+      "external": true
+     },
+     {
+      "name": "Int8Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.symbol.wellknown.d.ts",
+      "line": 279,
+      "external": true
+     },
+     {
+      "name": "Int8Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2016.array.include.d.ts",
+      "line": 37,
+      "external": true
+     },
+     {
+      "name": "Int8Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2022.array.d.ts",
+      "line": 35,
+      "external": true
+     },
+     {
+      "name": "Int8ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 2126,
+      "external": true
+     },
+     {
+      "name": "Int8ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.iterable.d.ts",
+      "line": 294,
+      "external": true
+     },
+     {
+      "name": "Int8ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2017.typedarrays.d.ts",
+      "line": 19,
+      "external": true
+     },
+     {
+      "name": "Int16Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 2729,
+      "external": true
+     },
+     {
+      "name": "Int16Array",
+      "kind": "var",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 3004,
+      "external": true
+     },
+     {
+      "name": "Int16Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.core.d.ts",
+      "line": 575,
+      "external": true
+     },
+     {
+      "name": "Int16Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.iterable.d.ts",
+      "line": 386,
+      "external": true
+     },
+     {
+      "name": "Int16Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.symbol.wellknown.d.ts",
+      "line": 291,
+      "external": true
+     },
+     {
+      "name": "Int16Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2016.array.include.d.ts",
+      "line": 64,
+      "external": true
+     },
+     {
+      "name": "Int16Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2022.array.d.ts",
+      "line": 59,
+      "external": true
+     },
+     {
+      "name": "Int16ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 2971,
+      "external": true
+     },
+     {
+      "name": "Int16ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.iterable.d.ts",
+      "line": 404,
+      "external": true
+     },
+     {
+      "name": "Int16ArrayConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2017.typedarrays.d.ts",
+      "line": 31,
+      "external": true
+     },
+     {
+      "name": "Int32Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 3291,
+      "external": true
+     },
+     {
+      "name": "Int32Array",
+      "kind": "var",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 3567,
+      "external": true
+     },
+     {
+      "name": "Int32Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.core.d.ts",
+      "line": 583,
+      "external": true
+     },
+     {
+      "name": "Int32Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.iterable.d.ts",
+      "line": 459,
+      "external": true
+     },
+     {
+      "name": "Int32Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.symbol.wellknown.d.ts",
+      "line": 299,
+      "external": true
+     },
+     {
+      "name": "Int32Array",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2016.array.include.d.ts",
+      "line": 82,
+      "external": true
+     }
+    ],
+    "total": 212,
+    "omitted": 112,
+    "truncated": true
+   }
+  },
+  {
+   "label": "symbol_search Promise incDecl",
+   "tool": "symbol_search",
+   "args": {
+    "workspaceId": "ws_1",
+    "query": "Promise",
+    "includeDeclarations": true
+   },
+   "ms": 55,
+   "bytes": 4243,
+   "isError": false,
+   "json": {
+    "results": [
+     {
+      "name": "Promise",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1550,
+      "external": true
+     },
+     {
+      "name": "Promise",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.iterable.d.ts",
+      "line": 246,
+      "external": true
+     },
+     {
+      "name": "Promise",
+      "kind": "var",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.promise.d.ts",
+      "line": 81,
+      "external": true
+     },
+     {
+      "name": "Promise",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.symbol.wellknown.d.ts",
+      "line": 175,
+      "external": true
+     },
+     {
+      "name": "Promise",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2018.promise.d.ts",
+      "line": 22,
+      "external": true
+     },
+     {
+      "name": "promise",
+      "kind": "property",
+      "container": "PromiseRejectionEventInit",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 1506,
+      "external": true
+     },
+     {
+      "name": "promise",
+      "kind": "property",
+      "container": "PromiseRejectionEvent",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 24215,
+      "external": true
+     },
+     {
+      "name": "PromiseConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.iterable.d.ts",
+      "line": 248,
+      "external": true
+     },
+     {
+      "name": "PromiseConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.promise.d.ts",
+      "line": 19,
+      "external": true
+     },
+     {
+      "name": "PromiseConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2015.symbol.wellknown.d.ts",
+      "line": 179,
+      "external": true
+     },
+     {
+      "name": "PromiseConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2020.promise.d.ts",
+      "line": 31,
+      "external": true
+     },
+     {
+      "name": "PromiseConstructor",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2021.promise.d.ts",
+      "line": 34,
+      "external": true
+     },
+     {
+      "name": "PromiseConstructorLike",
+      "kind": "type",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1535,
+      "external": true
+     },
+     {
+      "name": "PromiseFulfilledResult",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2020.promise.d.ts",
+      "line": 19,
+      "external": true
+     },
+     {
+      "name": "PromiseLike",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es5.d.ts",
+      "line": 1537,
+      "external": true
+     },
+     {
+      "name": "PromiseRejectedResult",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2020.promise.d.ts",
+      "line": 24,
+      "external": true
+     },
+     {
+      "name": "PromiseRejectionEvent",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 24209,
+      "external": true
+     },
+     {
+      "name": "PromiseRejectionEvent",
+      "kind": "var",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 24224,
+      "external": true
+     },
+     {
+      "name": "PromiseRejectionEventInit",
+      "kind": "interface",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.dom.d.ts",
+      "line": 1505,
+      "external": true
+     },
+     {
+      "name": "PromiseSettledResult",
+      "kind": "type",
+      "file": "<scratch>/ws/node_modules/typescript/lib/lib.es2020.promise.d.ts",
+      "line": 29,
+      "external": true
+     }
+    ],
+    "total": 20,
+    "omitted": 0,
+    "truncated": false
+   }
+  },
+  {
+   "label": "symbol_search kinds [] ",
+   "tool": "symbol_search",
+   "args": {
+    "workspaceId": "ws_1",
+    "query": "Base",
+    "kinds": []
+   },
+   "ms": 4,
+   "bytes": 116,
+   "isError": false,
+   "json": {
+    "results": [
+     {
+      "name": "Base",
+      "kind": "class",
+      "file": "src/shapes.ts",
+      "line": 5
+     }
+    ],
+    "total": 1,
+    "omitted": 0,
+    "truncated": false
+   }
+  },
+  {
+   "label": "symbol_search kind enum member",
+   "tool": "symbol_search",
+   "args": {
+    "workspaceId": "ws_1",
+    "query": "a",
+    "kinds": [
+     "method"
+    ]
+   },
+   "ms": 4,
+   "bytes": 375,
+   "isError": false,
+   "json": {
+    "results": [
+     {
+      "name": "a",
+      "kind": "method",
+      "container": "A",
+      "file": "src/hier.ts",
+      "line": 2
+     },
+     {
+      "name": "a",
+      "kind": "method",
+      "container": "Multi",
+      "file": "src/hier.ts",
+      "line": 12
+     },
+     {
+      "name": "area",
+      "kind": "method",
+      "container": "Shape",
+      "file": "src/shapes.ts",
+      "line": 2
+     },
+     {
+      "name": "area",
+      "kind": "method",
+      "container": "Base",
+      "file": "src/shapes.ts",
+      "line": 8
+     }
+    ],
+    "total": 4,
+    "omitted": 0,
+    "truncated": false
+   }
+  },
+  {
+   "label": "rename_preview name->bare",
+   "tool": "rename_preview",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 6,
+    "text": "name",
+    "newName": "bare"
+   },
+   "ms": 35,
+   "bytes": 1065,
+   "isError": false,
+   "json": {
+    "editId": "4a4dc386-35d7-47dd-8ad3-637f46156728",
+    "workspaceId": "ws_1",
+    "totalFiles": 2,
+    "totalLocations": 3,
+    "files": [
+     {
+      "fileName": "src/shapes.ts",
+      "changes": 1
+     },
+     {
+      "fileName": "src/use.ts",
+      "changes": 2
+     }
+    ],
+    "truncated": false,
+    "diff": "Index: src/shapes.ts\n===================================================================\n--- src/shapes.ts\n+++ src/shapes.ts\n@@ -2,9 +2,9 @@\n   area(): number;\r\n }\r\n \r\n export class Base implements Shape {\r\n-  name = 'base';\r\n+  bare = 'base';\r\n   bare: string | undefined;\r\n   area(): number {\r\n     return 1;\r\n   }\r\nIndex: src/use.ts\n===================================================================\n--- src/use.ts\n+++ src/use.ts\n@@ -1,9 +1,9 @@\n import { Base, Derived, type Shape } from './shapes';\r\n \r\n export function use(b: Base): string {\r\n-  b.name = 'renamed';\r\n-  const n: string = b.name;\r\n+  b.bare = 'renamed';\r\n+  const n: string = b.bare;\r\n   return b.greet() + n;\r\n }\r\n \r\n export function outer(): string {\r\n",
+    "diffTruncated": false,
+    "diffChars": 727,
+    "diagnosticsBeforeCount": 0
+   }
+  },
+  {
+   "label": "apply_with_verify collide",
+   "tool": "apply_with_verify",
+   "args": {
+    "workspaceId": "ws_1",
+    "editId": "4a4dc386-35d7-47dd-8ad3-637f46156728"
+   },
+   "ms": 43,
+   "bytes": 576,
+   "isError": false,
+   "json": {
+    "sequence": 5,
+    "files": [
+     "src/shapes.ts",
+     "src/use.ts"
+    ],
+    "warnings": [],
+    "reverted": true,
+    "addedDiagnostics": [
+     {
+      "file": "src/shapes.ts",
+      "line": 7,
+      "character": 3,
+      "code": 2300,
+      "message": "Duplicate identifier 'bare'."
+     },
+     {
+      "file": "src/shapes.ts",
+      "line": 7,
+      "character": 3,
+      "code": 2564,
+      "message": "Property 'bare' has no initializer and is not definitely assigned in the constructor."
+     },
+     {
+      "file": "src/shapes.ts",
+      "line": 7,
+      "character": 3,
+      "code": 2717,
+      "message": "Subsequent property declarations must have the same type.  Property 'bare' must be of type 'string', but here has type 'string | undefined'."
+     }
+    ]
+   }
+  },
+  {
+   "label": "revert_last after auto-revert",
+   "tool": "revert_last_apply",
+   "args": {
+    "workspaceId": "ws_1"
+   },
+   "ms": 1,
+   "bytes": 25,
+   "isError": true,
+   "text": "Error: Nothing to revert."
+  },
+  {
+   "label": "workspace_status",
+   "tool": "workspace_status",
+   "args": {
+    "workspaceId": "ws_1"
+   },
+   "ms": 4,
+   "bytes": 558,
+   "isError": false,
+   "json": {
+    "workspaceId": "ws_1",
+    "configPath": "<scratch>/ws/oop/tsconfig.json",
+    "rootDir": "<scratch>/ws/oop",
+    "running": true,
+    "pendingRequests": 0,
+    "version": "5.9.3",
+    "resolvedFrom": "<scratch>\\ws\\node_modules\\typescript\\lib\\typescript.js",
+    "projects": [
+     {
+      "path": "<scratch>/ws/oop/tsconfig.json",
+      "fileCount": 5
+     }
+    ]
+   }
+  },
+  {
+   "label": "parallel #0",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 5,
+    "text": "Base"
+   },
+   "ms": 24,
+   "bytes": 542,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/shapes.ts": [
+      {
+       "line": 5,
+       "text": "Base",
+       "src": "export class Base implements Shape {",
+       "w": true
+      },
+      {
+       "line": 16,
+       "text": "Base",
+       "src": "export class Derived extends Base {"
+      }
+     ],
+     "src/use.ts": [
+      {
+       "line": 1,
+       "text": "Base",
+       "src": "import { Base, Derived, type Shape } from './shapes';",
+       "w": true
+      },
+      {
+       "line": 3,
+       "text": "Base",
+       "src": "export function use(b: Base): string {"
+      },
+      {
+       "line": 13,
+       "text": "Base",
+       "src": "export const shapes: Shape[] = [new Base()];"
+      }
+     ]
+    },
+    "total": 5,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "at": {
+     "line": 5,
+     "character": 14
+    }
+   }
+  },
+  {
+   "label": "parallel #1",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 5,
+    "text": "Base"
+   },
+   "ms": 29,
+   "bytes": 542,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/shapes.ts": [
+      {
+       "line": 5,
+       "text": "Base",
+       "src": "export class Base implements Shape {",
+       "w": true
+      },
+      {
+       "line": 16,
+       "text": "Base",
+       "src": "export class Derived extends Base {"
+      }
+     ],
+     "src/use.ts": [
+      {
+       "line": 1,
+       "text": "Base",
+       "src": "import { Base, Derived, type Shape } from './shapes';",
+       "w": true
+      },
+      {
+       "line": 3,
+       "text": "Base",
+       "src": "export function use(b: Base): string {"
+      },
+      {
+       "line": 13,
+       "text": "Base",
+       "src": "export const shapes: Shape[] = [new Base()];"
+      }
+     ]
+    },
+    "total": 5,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "at": {
+     "line": 5,
+     "character": 14
+    }
+   }
+  },
+  {
+   "label": "parallel #2",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 5,
+    "text": "Base"
+   },
+   "ms": 32,
+   "bytes": 542,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/shapes.ts": [
+      {
+       "line": 5,
+       "text": "Base",
+       "src": "export class Base implements Shape {",
+       "w": true
+      },
+      {
+       "line": 16,
+       "text": "Base",
+       "src": "export class Derived extends Base {"
+      }
+     ],
+     "src/use.ts": [
+      {
+       "line": 1,
+       "text": "Base",
+       "src": "import { Base, Derived, type Shape } from './shapes';",
+       "w": true
+      },
+      {
+       "line": 3,
+       "text": "Base",
+       "src": "export function use(b: Base): string {"
+      },
+      {
+       "line": 13,
+       "text": "Base",
+       "src": "export const shapes: Shape[] = [new Base()];"
+      }
+     ]
+    },
+    "total": 5,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "at": {
+     "line": 5,
+     "character": 14
+    }
+   }
+  },
+  {
+   "label": "parallel #3",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 5,
+    "text": "Base"
+   },
+   "ms": 35,
+   "bytes": 542,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/shapes.ts": [
+      {
+       "line": 5,
+       "text": "Base",
+       "src": "export class Base implements Shape {",
+       "w": true
+      },
+      {
+       "line": 16,
+       "text": "Base",
+       "src": "export class Derived extends Base {"
+      }
+     ],
+     "src/use.ts": [
+      {
+       "line": 1,
+       "text": "Base",
+       "src": "import { Base, Derived, type Shape } from './shapes';",
+       "w": true
+      },
+      {
+       "line": 3,
+       "text": "Base",
+       "src": "export function use(b: Base): string {"
+      },
+      {
+       "line": 13,
+       "text": "Base",
+       "src": "export const shapes: Shape[] = [new Base()];"
+      }
+     ]
+    },
+    "total": 5,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "at": {
+     "line": 5,
+     "character": 14
+    }
+   }
+  },
+  {
+   "label": "parallel #4",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 5,
+    "text": "Base"
+   },
+   "ms": 37,
+   "bytes": 542,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/shapes.ts": [
+      {
+       "line": 5,
+       "text": "Base",
+       "src": "export class Base implements Shape {",
+       "w": true
+      },
+      {
+       "line": 16,
+       "text": "Base",
+       "src": "export class Derived extends Base {"
+      }
+     ],
+     "src/use.ts": [
+      {
+       "line": 1,
+       "text": "Base",
+       "src": "import { Base, Derived, type Shape } from './shapes';",
+       "w": true
+      },
+      {
+       "line": 3,
+       "text": "Base",
+       "src": "export function use(b: Base): string {"
+      },
+      {
+       "line": 13,
+       "text": "Base",
+       "src": "export const shapes: Shape[] = [new Base()];"
+      }
+     ]
+    },
+    "total": 5,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "at": {
+     "line": 5,
+     "character": 14
+    }
+   }
+  },
+  {
+   "label": "parallel #5",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 5,
+    "text": "Base"
+   },
+   "ms": 39,
+   "bytes": 542,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/shapes.ts": [
+      {
+       "line": 5,
+       "text": "Base",
+       "src": "export class Base implements Shape {",
+       "w": true
+      },
+      {
+       "line": 16,
+       "text": "Base",
+       "src": "export class Derived extends Base {"
+      }
+     ],
+     "src/use.ts": [
+      {
+       "line": 1,
+       "text": "Base",
+       "src": "import { Base, Derived, type Shape } from './shapes';",
+       "w": true
+      },
+      {
+       "line": 3,
+       "text": "Base",
+       "src": "export function use(b: Base): string {"
+      },
+      {
+       "line": 13,
+       "text": "Base",
+       "src": "export const shapes: Shape[] = [new Base()];"
+      }
+     ]
+    },
+    "total": 5,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "at": {
+     "line": 5,
+     "character": 14
+    }
+   }
+  },
+  {
+   "label": "parallel #6",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 5,
+    "text": "Base"
+   },
+   "ms": 42,
+   "bytes": 542,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/shapes.ts": [
+      {
+       "line": 5,
+       "text": "Base",
+       "src": "export class Base implements Shape {",
+       "w": true
+      },
+      {
+       "line": 16,
+       "text": "Base",
+       "src": "export class Derived extends Base {"
+      }
+     ],
+     "src/use.ts": [
+      {
+       "line": 1,
+       "text": "Base",
+       "src": "import { Base, Derived, type Shape } from './shapes';",
+       "w": true
+      },
+      {
+       "line": 3,
+       "text": "Base",
+       "src": "export function use(b: Base): string {"
+      },
+      {
+       "line": 13,
+       "text": "Base",
+       "src": "export const shapes: Shape[] = [new Base()];"
+      }
+     ]
+    },
+    "total": 5,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "at": {
+     "line": 5,
+     "character": 14
+    }
+   }
+  },
+  {
+   "label": "parallel #7",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 5,
+    "text": "Base"
+   },
+   "ms": 44,
+   "bytes": 542,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/shapes.ts": [
+      {
+       "line": 5,
+       "text": "Base",
+       "src": "export class Base implements Shape {",
+       "w": true
+      },
+      {
+       "line": 16,
+       "text": "Base",
+       "src": "export class Derived extends Base {"
+      }
+     ],
+     "src/use.ts": [
+      {
+       "line": 1,
+       "text": "Base",
+       "src": "import { Base, Derived, type Shape } from './shapes';",
+       "w": true
+      },
+      {
+       "line": 3,
+       "text": "Base",
+       "src": "export function use(b: Base): string {"
+      },
+      {
+       "line": 13,
+       "text": "Base",
+       "src": "export const shapes: Shape[] = [new Base()];"
+      }
+     ]
+    },
+    "total": 5,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "at": {
+     "line": 5,
+     "character": 14
+    }
+   }
+  },
+  {
+   "label": "parallel #8",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 5,
+    "text": "Base"
+   },
+   "ms": 46,
+   "bytes": 542,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/shapes.ts": [
+      {
+       "line": 5,
+       "text": "Base",
+       "src": "export class Base implements Shape {",
+       "w": true
+      },
+      {
+       "line": 16,
+       "text": "Base",
+       "src": "export class Derived extends Base {"
+      }
+     ],
+     "src/use.ts": [
+      {
+       "line": 1,
+       "text": "Base",
+       "src": "import { Base, Derived, type Shape } from './shapes';",
+       "w": true
+      },
+      {
+       "line": 3,
+       "text": "Base",
+       "src": "export function use(b: Base): string {"
+      },
+      {
+       "line": 13,
+       "text": "Base",
+       "src": "export const shapes: Shape[] = [new Base()];"
+      }
+     ]
+    },
+    "total": 5,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "at": {
+     "line": 5,
+     "character": 14
+    }
+   }
+  },
+  {
+   "label": "parallel #9",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 5,
+    "text": "Base"
+   },
+   "ms": 49,
+   "bytes": 542,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/shapes.ts": [
+      {
+       "line": 5,
+       "text": "Base",
+       "src": "export class Base implements Shape {",
+       "w": true
+      },
+      {
+       "line": 16,
+       "text": "Base",
+       "src": "export class Derived extends Base {"
+      }
+     ],
+     "src/use.ts": [
+      {
+       "line": 1,
+       "text": "Base",
+       "src": "import { Base, Derived, type Shape } from './shapes';",
+       "w": true
+      },
+      {
+       "line": 3,
+       "text": "Base",
+       "src": "export function use(b: Base): string {"
+      },
+      {
+       "line": 13,
+       "text": "Base",
+       "src": "export const shapes: Shape[] = [new Base()];"
+      }
+     ]
+    },
+    "total": 5,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "at": {
+     "line": 5,
+     "character": 14
+    }
+   }
+  },
+  {
+   "label": "parallel #10",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 5,
+    "text": "Base"
+   },
+   "ms": 51,
+   "bytes": 542,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/shapes.ts": [
+      {
+       "line": 5,
+       "text": "Base",
+       "src": "export class Base implements Shape {",
+       "w": true
+      },
+      {
+       "line": 16,
+       "text": "Base",
+       "src": "export class Derived extends Base {"
+      }
+     ],
+     "src/use.ts": [
+      {
+       "line": 1,
+       "text": "Base",
+       "src": "import { Base, Derived, type Shape } from './shapes';",
+       "w": true
+      },
+      {
+       "line": 3,
+       "text": "Base",
+       "src": "export function use(b: Base): string {"
+      },
+      {
+       "line": 13,
+       "text": "Base",
+       "src": "export const shapes: Shape[] = [new Base()];"
+      }
+     ]
+    },
+    "total": 5,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "at": {
+     "line": 5,
+     "character": 14
+    }
+   }
+  },
+  {
+   "label": "parallel #11",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 5,
+    "text": "Base"
+   },
+   "ms": 53,
+   "bytes": 542,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/shapes.ts": [
+      {
+       "line": 5,
+       "text": "Base",
+       "src": "export class Base implements Shape {",
+       "w": true
+      },
+      {
+       "line": 16,
+       "text": "Base",
+       "src": "export class Derived extends Base {"
+      }
+     ],
+     "src/use.ts": [
+      {
+       "line": 1,
+       "text": "Base",
+       "src": "import { Base, Derived, type Shape } from './shapes';",
+       "w": true
+      },
+      {
+       "line": 3,
+       "text": "Base",
+       "src": "export function use(b: Base): string {"
+      },
+      {
+       "line": 13,
+       "text": "Base",
+       "src": "export const shapes: Shape[] = [new Base()];"
+      }
+     ]
+    },
+    "total": 5,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "at": {
+     "line": 5,
+     "character": 14
+    }
+   }
+  },
+  {
+   "label": "call after worker killed",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 5,
+    "text": "Base"
+   },
+   "ms": 1,
+   "bytes": 190,
+   "isError": true,
+   "text": "Error: The worker for ws_1 is not running (it may have crashed). Call workspace_load again with <scratch>/ws/oop/tsconfig.json."
+  },
+  {
+   "label": "status after worker killed",
+   "tool": "workspace_status",
+   "args": {
+    "workspaceId": "ws_1"
+   },
+   "ms": 0,
+   "bytes": 239,
+   "isError": false,
+   "json": {
+    "workspaceId": "ws_1",
+    "configPath": "<scratch>/ws/oop/tsconfig.json",
+    "rootDir": "<scratch>/ws/oop",
+    "running": false
+   }
+  },
+  {
+   "label": "reload respawns",
+   "tool": "workspace_load",
+   "args": {
+    "path": "<scratch>/ws/oop/tsconfig.json"
+   },
+   "ms": 234,
+   "bytes": 388,
+   "isError": false,
+   "json": {
+    "workspaceId": "ws_1",
+    "configPath": "<scratch>/ws/oop/tsconfig.json",
+    "rootDir": "<scratch>/ws/oop",
+    "running": true,
+    "version": "5.9.3",
+    "projects": [
+     {
+      "path": "<scratch>/ws/oop/tsconfig.json",
+      "fileCount": 5
+     }
+    ]
+   }
+  },
+  {
+   "label": "call after respawn",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_1",
+    "file": "src/shapes.ts",
+    "line": 5,
+    "text": "Base"
+   },
+   "ms": 305,
+   "bytes": 542,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/shapes.ts": [
+      {
+       "line": 5,
+       "text": "Base",
+       "src": "export class Base implements Shape {",
+       "w": true
+      },
+      {
+       "line": 16,
+       "text": "Base",
+       "src": "export class Derived extends Base {"
+      }
+     ],
+     "src/use.ts": [
+      {
+       "line": 1,
+       "text": "Base",
+       "src": "import { Base, Derived, type Shape } from './shapes';",
+       "w": true
+      },
+      {
+       "line": 3,
+       "text": "Base",
+       "src": "export function use(b: Base): string {"
+      },
+      {
+       "line": 13,
+       "text": "Base",
+       "src": "export const shapes: Shape[] = [new Base()];"
+      }
+     ]
+    },
+    "total": 5,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "at": {
+     "line": 5,
+     "character": 14
+    }
+   }
+  },
+  {
+   "label": "load solution",
+   "tool": "workspace_load",
+   "args": {
+    "path": "<scratch>/ws/solution/tsconfig.json"
+   },
+   "ms": 271,
+   "bytes": 536,
+   "isError": false,
+   "json": {
+    "workspaceId": "ws_2",
+    "configPath": "<scratch>/ws/solution/tsconfig.json",
+    "rootDir": "<scratch>/ws/solution",
+    "running": true,
+    "version": "5.9.3",
+    "projects": [
+     {
+      "path": "<scratch>/ws/solution/tsconfig.app.json",
+      "fileCount": 2
+     },
+     {
+      "path": "<scratch>/ws/solution/tsconfig.node.json",
+      "fileCount": 1
+     }
+    ]
+   }
+  },
+  {
+   "label": "read w/o workspaceId (2 loaded)",
+   "tool": "find_references",
+   "args": {
+    "file": "src/app.ts",
+    "line": 1,
+    "text": "appName"
+   },
+   "ms": 1,
+   "bytes": 107,
+   "isError": true,
+   "text": "AmbiguousWorkspaceError: 2 workspaces loaded; pass workspaceId. Candidates: ws_1, ws_2 [AmbiguousWorkspace]"
+  },
+  {
+   "label": "solution refs appName",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_2",
+    "file": "src/app.ts",
+    "line": 1,
+    "text": "appName"
+   },
+   "ms": 470,
+   "bytes": 393,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/aliased.ts": [
+      {
+       "line": 1,
+       "text": "appName",
+       "src": "import { appName } from '@/app';",
+       "w": true
+      },
+      {
+       "line": 2,
+       "text": "appName",
+       "src": "export const aliased: string = appName;"
+      }
+     ],
+     "src/app.ts": [
+      {
+       "line": 1,
+       "text": "appName",
+       "src": "export const appName = 'solution-fixture';",
+       "w": true
+      }
+     ]
+    },
+    "total": 3,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.app.json"
+    ],
+    "at": {
+     "line": 1,
+     "character": 14
+    }
+   }
+  },
+  {
+   "label": "solution goto_def alias import",
+   "tool": "goto_definition",
+   "args": {
+    "workspaceId": "ws_2",
+    "file": "src/aliased.ts",
+    "line": 1,
+    "text": "appName"
+   },
+   "ms": 8,
+   "bytes": 226,
+   "isError": false,
+   "json": {
+    "results": {
+     "src/app.ts": [
+      {
+       "line": 1,
+       "text": "appName",
+       "src": "export const appName = 'solution-fixture';",
+       "kind": "const"
+      }
+     ]
+    },
+    "total": 1,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.app.json"
+    ],
+    "at": {
+     "line": 1,
+     "character": 10
+    }
+   }
+  },
+  {
+   "label": "solution project_diagnostics",
+   "tool": "project_diagnostics",
+   "args": {
+    "workspaceId": "ws_2"
+   },
+   "ms": 17,
+   "bytes": 104,
+   "isError": false,
+   "json": {
+    "results": {},
+    "total": 0,
+    "omitted": 0,
+    "truncated": false,
+    "summary": {
+     "total": 0,
+     "bySeverity": {},
+     "byCode": []
+    }
+   }
+  },
+  {
+   "label": "solution project_diagnostics tsconfig.json root",
+   "tool": "project_diagnostics",
+   "args": {
+    "workspaceId": "ws_2",
+    "project": "tsconfig.json"
+   },
+   "ms": 1,
+   "bytes": 387,
+   "isError": true,
+   "text": "InvalidArgumentError: [ws_2] unknown project <scratch>/ws/solution/tsconfig.json; loaded projects: <scratch>/ws/solution/tsconfig.app.json, <scratch>/ws/solution/tsconfig.node.json [InvalidArgument]"
+  },
+  {
+   "label": "solution project_diagnostics vite",
+   "tool": "project_diagnostics",
+   "args": {
+    "workspaceId": "ws_2",
+    "files": [
+     "vite.config.ts"
+    ]
+   },
+   "ms": 2,
+   "bytes": 104,
+   "isError": false,
+   "json": {
+    "results": {},
+    "total": 0,
+    "omitted": 0,
+    "truncated": false,
+    "summary": {
+     "total": 0,
+     "bySeverity": {},
+     "byCode": []
+    }
+   }
+  },
+  {
+   "label": "solution workspace_diagnostics",
+   "tool": "workspace_diagnostics",
+   "args": {
+    "workspaceId": "ws_2"
+   },
+   "ms": 3,
+   "bytes": 120,
+   "isError": false,
+   "json": {
+    "summary": {
+     "total": 0,
+     "bySeverity": {},
+     "byCode": []
+    },
+    "topFiles": [],
+    "filesChecked": 3,
+    "filesWithDiagnostics": 0,
+    "projects": 2
+   }
+  },
+  {
+   "label": "solution symbol_search",
+   "tool": "symbol_search",
+   "args": {
+    "workspaceId": "ws_2",
+    "query": "app"
+   },
+   "ms": 5,
+   "bytes": 116,
+   "isError": false,
+   "json": {
+    "results": [
+     {
+      "name": "appName",
+      "kind": "const",
+      "file": "src/app.ts",
+      "line": 1
+     }
+    ],
+    "total": 1,
+    "omitted": 0,
+    "truncated": false
+   }
+  },
+  {
+   "label": "solution rename appName",
+   "tool": "rename_preview",
+   "args": {
+    "workspaceId": "ws_2",
+    "file": "src/app.ts",
+    "line": 1,
+    "text": "appName",
+    "newName": "appTitle"
+   },
+   "ms": 9,
+   "bytes": 832,
+   "isError": false,
+   "json": {
+    "editId": "2b658de0-fe4a-4274-ad0d-9fa3028ff960",
+    "workspaceId": "ws_2",
+    "totalFiles": 2,
+    "totalLocations": 3,
+    "files": [
+     {
+      "fileName": "src/app.ts",
+      "changes": 1
+     },
+     {
+      "fileName": "src/aliased.ts",
+      "changes": 2
+     }
+    ],
+    "truncated": false,
+    "diff": "Index: src/app.ts\n===================================================================\n--- src/app.ts\n+++ src/app.ts\n@@ -1,1 +1,1 @@\n-export const appName = 'solution-fixture';\r\n+export const appTitle = 'solution-fixture';\r\nIndex: src/aliased.ts\n===================================================================\n--- src/aliased.ts\n+++ src/aliased.ts\n@@ -1,2 +1,2 @@\n-import { appName } from '@/app';\r\n-export const aliased: string = appName;\r\n+import { appTitle } from '@/app';\r\n+export const aliased: string = appTitle;\r\n",
+    "diffTruncated": false,
+    "diffChars": 523,
+    "diagnosticsBeforeCount": 0
+   }
+  },
+  {
+   "label": "solution status",
+   "tool": "workspace_status",
+   "args": {
+    "workspaceId": "ws_2"
+   },
+   "ms": 1,
+   "bytes": 706,
+   "isError": false,
+   "json": {
+    "workspaceId": "ws_2",
+    "configPath": "<scratch>/ws/solution/tsconfig.json",
+    "rootDir": "<scratch>/ws/solution",
+    "running": true,
+    "pendingRequests": 0,
+    "version": "5.9.3",
+    "resolvedFrom": "<scratch>\\ws\\node_modules\\typescript\\lib\\typescript.js",
+    "projects": [
+     {
+      "path": "<scratch>/ws/solution/tsconfig.app.json",
+      "fileCount": 2
+     },
+     {
+      "path": "<scratch>/ws/solution/tsconfig.node.json",
+      "fileCount": 1
+     }
+    ]
+   }
+  },
+  {
+   "label": "rename_apply cross-workspace editId",
+   "tool": "rename_apply",
+   "args": {
+    "workspaceId": "ws_2",
+    "editId": "4a4dc386-35d7-47dd-8ad3-637f46156728"
+   },
+   "ms": 1,
+   "bytes": 172,
+   "isError": true,
+   "text": "UnknownEditIdError: unknown editId: 4a4dc386-35d7-47dd-8ad3-637f46156728 (never issued by this workspace, or too old to remember). Re-run rename_preview for a fresh editId."
+  },
+  {
+   "label": "load imports",
+   "tool": "workspace_load",
+   "args": {
+    "path": "<scratch>/ws/imports/tsconfig.json"
+   },
+   "ms": 215,
+   "bytes": 400,
+   "isError": false,
+   "json": {
+    "workspaceId": "ws_3",
+    "configPath": "<scratch>/ws/imports/tsconfig.json",
+    "rootDir": "<scratch>/ws/imports",
+    "running": true,
+    "version": "5.9.3",
+    "projects": [
+     {
+      "path": "<scratch>/ws/imports/tsconfig.json",
+      "fileCount": 1
+     }
+    ]
+   }
+  },
+  {
+   "label": "imports refs helper in import-only lib",
+   "tool": "find_references",
+   "args": {
+    "workspaceId": "ws_3",
+    "file": "lib/util.ts",
+    "line": 1,
+    "text": "helper"
+   },
+   "ms": 261,
+   "bytes": 370,
+   "isError": false,
+   "json": {
+    "results": {
+     "lib/util.ts": [
+      {
+       "line": 1,
+       "text": "helper",
+       "src": "export function helper(): number {",
+       "w": true
+      }
+     ],
+     "src/main.ts": [
+      {
+       "line": 1,
+       "text": "helper",
+       "src": "import { helper } from '../lib/util';",
+       "w": true
+      },
+      {
+       "line": 2,
+       "text": "helper",
+       "src": "export const out = helper();"
+      }
+     ]
+    },
+    "total": 3,
+    "omitted": 0,
+    "truncated": false,
+    "projects": [
+     "tsconfig.json"
+    ],
+    "at": {
+     "line": 1,
+     "character": 17
+    }
+   }
+  },
+  {
+   "label": "imports rename helper from lib (unowned)",
+   "tool": "rename_preview",
+   "args": {
+    "workspaceId": "ws_3",
+    "file": "lib/util.ts",
+    "line": 1,
+    "text": "helper",
+    "newName": "h2"
+   },
+   "ms": 2,
+   "bytes": 264,
+   "isError": true,
+   "text": "NoOwnerError: [ws_3] No registered project owns <scratch>/ws/imports/lib/util.ts. Registered: <scratch>/ws/imports/tsconfig.json [NoOwner]"
+  },
+  {
+   "label": "imports rename helper from main",
+   "tool": "rename_preview",
+   "args": {
+    "workspaceId": "ws_3",
+    "file": "src/main.ts",
+    "line": 1,
+    "text": "helper",
+    "newName": "h2"
+   },
+   "ms": 22,
+   "bytes": 538,
+   "isError": false,
+   "json": {
+    "editId": "1238d3ea-6dd7-4276-9bfe-69ff58966a2f",
+    "workspaceId": "ws_3",
+    "totalFiles": 1,
+    "totalLocations": 2,
+    "files": [
+     {
+      "fileName": "src/main.ts",
+      "changes": 2
+     }
+    ],
+    "truncated": false,
+    "diff": "Index: src/main.ts\n===================================================================\n--- src/main.ts\n+++ src/main.ts\n@@ -1,2 +1,2 @@\n-import { helper } from '../lib/util';\r\n-export const out = helper();\r\n+import { helper as h2 } from '../lib/util';\r\n+export const out = h2();\r\n",
+    "diffTruncated": false,
+    "diffChars": 279,
+    "diagnosticsBeforeCount": 0
+   }
+  },
+  {
+   "label": "imports diag lib/util",
+   "tool": "project_diagnostics",
+   "args": {
+    "workspaceId": "ws_3",
+    "files": [
+     "lib/util.ts"
+    ]
+   },
+   "ms": 2,
+   "bytes": 132,
+   "isError": false,
+   "json": {
+    "results": {},
+    "total": 0,
+    "omitted": 0,
+    "truncated": false,
+    "summary": {
+     "total": 0,
+     "bySeverity": {},
+     "byCode": []
+    },
+    "unchecked": [
+     "lib/util.ts"
+    ]
+   }
+  },
+  {
+   "label": "imports diagnostic_details on lib",
+   "tool": "diagnostic_details",
+   "args": {
+    "workspaceId": "ws_3",
+    "file": "lib/util.ts",
+    "line": 1,
+    "code": 1
+   },
+   "ms": 1,
+   "bytes": 264,
+   "isError": true,
+   "text": "NoOwnerError: [ws_3] No registered project owns <scratch>/ws/imports/lib/util.ts. Registered: <scratch>/ws/imports/tsconfig.json [NoOwner]"
+  },
+  {
+   "label": "load TS7 workspace",
+   "tool": "workspace_load",
+   "args": {
+    "path": "<scratch>/ts7ws/tsconfig.json"
+   },
+   "ms": 94,
+   "bytes": 186,
+   "isError": true,
+   "text": "TsResolutionError: [ws_4] Cannot resolve 'typescript' from <scratch>/ts7ws. Run npm install in that project. [TsResolution]"
+  },
+  {
+   "label": "load no-typescript workspace",
+   "tool": "workspace_load",
+   "args": {
+    "path": "<scratch>/nots/tsconfig.json"
+   },
+   "ms": 95,
+   "bytes": 185,
+   "isError": true,
+   "text": "TsResolutionError: [ws_5] Cannot resolve 'typescript' from <scratch>/nots. Run npm install in that project. [TsResolution]"
+  },
+  {
+   "label": "load broken tsconfig",
+   "tool": "workspace_load",
+   "args": {
+    "path": "<scratch>/ws/broken/tsconfig.json"
+   },
+   "ms": 216,
+   "bytes": 175,
+   "isError": true,
+   "text": "InvalidTsconfigError: [ws_6] Invalid tsconfig <scratch>/ws/broken/tsconfig.json: '}' expected. [InvalidTsconfig]"
+  },
+  {
+   "label": "workspace_list",
+   "tool": "workspace_list",
+   "args": {},
+   "ms": 1,
+   "bytes": 751,
+   "isError": false,
+   "json": {
+    "workspaces": [
+     {
+      "workspaceId": "ws_1",
+      "configPath": "<scratch>/ws/oop/tsconfig.json",
+      "rootDir": "<scratch>/ws/oop",
+      "running": true
+     },
+     {
+      "workspaceId": "ws_2",
+      "configPath": "<scratch>/ws/solution/tsconfig.json",
+      "rootDir": "<scratch>/ws/solution",
+      "running": true
+     },
+     {
+      "workspaceId": "ws_3",
+      "configPath": "<scratch>/ws/imports/tsconfig.json",
+      "rootDir": "<scratch>/ws/imports",
+      "running": true
+     }
+    ]
+   }
+  }
+ ],
+ "stderr": "",
+ "notes": []
+}

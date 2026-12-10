@@ -1,0 +1,185 @@
+// C1 battery: valid-args, missing/wrong-type, unknown args, edge inputs, idempotency, mutations.
+import { startServer, short, S } from './rpc.mjs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync, writeFileSync, appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const WS = join(S, 'ws');
+function hashTree(dir) {
+  const h = {};
+  const walk = (d) => { for (const e of readdirSync(d)) { if (e === 'node_modules') continue; const p = join(d, e); const st = statSync(p); if (st.isDirectory()) walk(p); else h[p.slice(dir.length)] = createHash('sha256').update(readFileSync(p)).digest('hex').slice(0, 12); } };
+  walk(dir);
+  return h;
+}
+const diffHash = (a, b) => Object.keys({ ...a, ...b }).filter((k) => a[k] !== b[k]);
+
+const s = startServer({ tag: 'battery' });
+await s.init();
+const P = (r) => console.log(short(r));
+const oop = join(WS, 'oop', 'tsconfig.json').replace(/\\/g, '/');
+const before = hashTree(WS);
+
+// --- workspace lifecycle
+P(await s.call('server_info', 'server_info', {}));
+P(await s.call('workspace_list empty', 'workspace_list', {}));
+P(await s.call('workspace_status none loaded', 'workspace_status', {}));
+P(await s.call('find_refs none loaded', 'find_references', { file: 'src/use.ts', line: 3, text: 'use' }));
+P(await s.call('load relative path', 'workspace_load', { path: 'oop/tsconfig.json' }));
+P(await s.call('load nonexistent', 'workspace_load', { path: 'C:/nope/tsconfig.json' }));
+P(await s.call('load package.json', 'workspace_load', { path: join(WS, 'oop', 'tsconfig.json').replace('tsconfig.json', '../../../node_modules/zod/package.json') }));
+P(await s.call('load empty string', 'workspace_load', { path: '' }));
+P(await s.call('load missing arg', 'workspace_load', {}));
+P(await s.call('load wrong type', 'workspace_load', { path: 42 }));
+const L = await s.call('load oop', 'workspace_load', { path: oop }); P(L);
+const wid = L.json?.workspaceId;
+P(await s.call('load oop again (reuse)', 'workspace_load', { path: oop }));
+P(await s.call('load oop dir form', 'workspace_load', { path: join(WS, 'oop') }));
+P(await s.call('workspace_list', 'workspace_list', {}));
+P(await s.call('workspace_status', 'workspace_status', {}));
+P(await s.call('workspace_status bad id', 'workspace_status', { workspaceId: 'ws-nope' }));
+
+// --- read tools, valid args
+const pos = (file, line, text, extra = {}) => ({ file, line, text, ...extra });
+P(await s.call('document_symbols', 'document_symbols', { file: 'src/shapes.ts' }));
+P(await s.call('document_symbols abs path', 'document_symbols', { file: join(WS, 'oop', 'src', 'shapes.ts') }));
+P(await s.call('find_references Base', 'find_references', pos('src/shapes.ts', 5, 'Base')));
+P(await s.call('find_references name writes', 'find_references', pos('src/shapes.ts', 6, 'name', { only: 'writes' })));
+P(await s.call('find_references type-positions', 'find_references', pos('src/shapes.ts', 5, 'Base', { only: 'type-positions' })));
+P(await s.call('find_references cap 1', 'find_references', pos('src/shapes.ts', 5, 'Base', { cap: 1 })));
+P(await s.call('goto_definition greet', 'goto_definition', pos('src/use.ts', 6, 'greet')));
+P(await s.call('goto_type_definition b', 'goto_type_definition', pos('src/use.ts', 3, 'b')));
+P(await s.call('find_implementations Shape', 'find_implementations', pos('src/shapes.ts', 1, 'Shape')));
+P(await s.call('type_hierarchy Derived', 'type_hierarchy', pos('src/shapes.ts', 16, 'Derived')));
+P(await s.call('type_hierarchy Multi', 'type_hierarchy', pos('src/hier.ts', 11, 'Multi')));
+P(await s.call('callers_callees use', 'callers_callees', pos('src/use.ts', 3, 'use')));
+P(await s.call('symbol_info greet', 'symbol_info', pos('src/use.ts', 6, 'greet')));
+P(await s.call('symbol_info Base import', 'symbol_info', pos('src/use.ts', 1, 'Base')));
+P(await s.call('enclosing_symbol line 5', 'enclosing_symbol', { file: 'src/use.ts', line: 5 }));
+P(await s.call('symbol_search Base', 'symbol_search', { query: 'Base' }));
+P(await s.call('symbol_search kinds class', 'symbol_search', { query: 'e', kinds: ['class'] }));
+P(await s.call('symbol_search declarations', 'symbol_search', { query: 'Array', includeDeclarations: true, cap: 3 }));
+P(await s.call('project_diagnostics', 'project_diagnostics', {}));
+P(await s.call('project_diagnostics files', 'project_diagnostics', { files: ['src/bad.ts'] }));
+P(await s.call('project_diagnostics project', 'project_diagnostics', { project: 'tsconfig.json', severity: 'error' }));
+P(await s.call('workspace_diagnostics', 'workspace_diagnostics', {}));
+P(await s.call('diagnostic_details', 'diagnostic_details', { file: 'src/bad.ts', line: 1, code: 2322 }));
+P(await s.call('get_syntax_tree', 'get_syntax_tree', { file: 'src/use.ts', line: 3, endLine: 4, depth: 2 }));
+P(await s.call('get_syntax_tree whole', 'get_syntax_tree', { file: 'src/hier.ts' }));
+
+// --- idempotency of reads
+const i1 = await s.call('idem find_references #1', 'find_references', pos('src/shapes.ts', 5, 'Base'));
+const i2 = await s.call('idem find_references #2', 'find_references', pos('src/shapes.ts', 5, 'Base'));
+console.log('IDEMPOTENT find_references:', JSON.stringify(i1.json) === JSON.stringify(i2.json));
+const d1 = await s.call('idem project_diagnostics #1', 'project_diagnostics', {});
+const d2 = await s.call('idem project_diagnostics #2', 'project_diagnostics', {});
+console.log('IDEMPOTENT project_diagnostics:', JSON.stringify(d1.json) === JSON.stringify(d2.json));
+
+// --- missing required / wrong type / unknown args
+P(await s.call('find_refs missing text', 'find_references', { file: 'src/use.ts', line: 3 }));
+P(await s.call('find_refs line string', 'find_references', { file: 'src/use.ts', line: '3', text: 'use' }));
+P(await s.call('find_refs line 0', 'find_references', { file: 'src/use.ts', line: 0, text: 'use' }));
+P(await s.call('find_refs line -1', 'find_references', { file: 'src/use.ts', line: -1, text: 'use' }));
+P(await s.call('find_refs line 1.5', 'find_references', { file: 'src/use.ts', line: 1.5, text: 'use' }));
+P(await s.call('find_refs unknown arg limit', 'find_references', { file: 'src/use.ts', line: 3, text: 'use', limit: 1 }));
+P(await s.call('find_refs misspelled only', 'find_references', { file: 'src/use.ts', line: 3, text: 'use', filter: 'writes' }));
+P(await s.call('find_refs bad only enum', 'find_references', { file: 'src/use.ts', line: 3, text: 'use', only: 'reads' }));
+P(await s.call('find_refs null text', 'find_references', { file: 'src/use.ts', line: 3, text: null }));
+P(await s.call('find_refs cap 0', 'find_references', { file: 'src/use.ts', line: 3, text: 'use', cap: 0 }));
+P(await s.call('find_refs text not on line', 'find_references', pos('src/use.ts', 3, 'nope')));
+P(await s.call('find_refs text in comment/str', 'find_references', pos('src/shapes.ts', 6, 'base')));
+P(await s.call('find_refs line out of range', 'find_references', pos('src/use.ts', 9999, 'use')));
+P(await s.call('find_refs nonexistent file', 'find_references', pos('src/nope.ts', 1, 'x')));
+P(await s.call('find_refs empty file', 'find_references', pos('', 1, 'x')));
+P(await s.call('find_refs traversal file', 'find_references', pos('../../../../../Windows/win.ini', 1, 'x')));
+P(await s.call('find_refs unicode text', 'find_references', pos('src/use.ts', 3, 'ü漢字')));
+P(await s.call('find_refs long text', 'find_references', pos('src/use.ts', 3, 'x'.repeat(100000))));
+P(await s.call('find_refs occurrence 5', 'find_references', pos('src/use.ts', 3, 'use', { occurrence: 5 })));
+P(await s.call('find_refs keyword text', 'find_references', pos('src/use.ts', 3, 'function')));
+P(await s.call('find_refs partial token', 'find_references', pos('src/use.ts', 3, 'us')));
+P(await s.call('find_refs bad workspaceId', 'find_references', pos('src/use.ts', 3, 'use', { workspaceId: 'nope' })));
+P(await s.call('find_refs deep nesting', 'find_references', { file: { a: { b: { c: [1, [2, [3]]] } } }, line: 3, text: 'use' }));
+P(await s.call('symbol_search empty query', 'symbol_search', { query: '' }));
+P(await s.call('symbol_search bad kind', 'symbol_search', { query: 'Base', kinds: ['klass'] }));
+P(await s.call('symbol_search regex chars', 'symbol_search', { query: '.*(' }));
+P(await s.call('project_diagnostics files []', 'project_diagnostics', { files: [] }));
+P(await s.call('project_diagnostics bad project', 'project_diagnostics', { project: 'nope.json' }));
+P(await s.call('project_diagnostics nonexistent file', 'project_diagnostics', { files: ['src/nope.ts'] }));
+P(await s.call('project_diagnostics bad severity', 'project_diagnostics', { severity: 'fatal' }));
+P(await s.call('diagnostic_details wrong code', 'diagnostic_details', { file: 'src/bad.ts', line: 1, code: 9999 }));
+P(await s.call('diagnostic_details clean line', 'diagnostic_details', { file: 'src/use.ts', line: 3, code: 2322 }));
+P(await s.call('get_syntax_tree endLine<line', 'get_syntax_tree', { file: 'src/use.ts', line: 5, endLine: 2 }));
+P(await s.call('get_syntax_tree line OOR', 'get_syntax_tree', { file: 'src/use.ts', line: 999 }));
+P(await s.call('get_syntax_tree depth 21', 'get_syntax_tree', { file: 'src/use.ts', depth: 21 }));
+P(await s.call('enclosing_symbol line OOR', 'enclosing_symbol', { file: 'src/use.ts', line: 999 }));
+P(await s.call('enclosing_symbol top level', 'enclosing_symbol', { file: 'src/use.ts', line: 1 }));
+P(await s.call('callers_callees bad direction', 'callers_callees', pos('src/use.ts', 3, 'use', { direction: 'up' })));
+P(await s.call('callers_callees on variable', 'callers_callees', pos('src/use.ts', 13, 'shapes')));
+P(await s.call('type_hierarchy on function', 'type_hierarchy', pos('src/use.ts', 3, 'use')));
+P(await s.call('find_implementations on class', 'find_implementations', pos('src/shapes.ts', 24, 'Abs')));
+P(await s.call('goto_definition on keyword', 'goto_definition', pos('src/use.ts', 4, 'b')));
+P(await s.call('document_symbols dir', 'document_symbols', { file: 'src' }));
+P(await s.call('document_symbols tsx', 'document_symbols', { file: 'src/view.tsx' }));
+P(await s.call('document_symbols lib.d.ts', 'document_symbols', { file: join(WS, 'node_modules/typescript/lib/lib.es5.d.ts'), cap: 3 }));
+P(await s.call('rename_preview missing newName', 'rename_preview', pos('src/use.ts', 9, 'outer')));
+P(await s.call('rename_preview invalid newName', 'rename_preview', pos('src/use.ts', 9, 'outer', { newName: '1bad name' })));
+P(await s.call('rename_preview empty newName', 'rename_preview', pos('src/use.ts', 9, 'outer', { newName: '' })));
+P(await s.call('rename_preview same name', 'rename_preview', pos('src/use.ts', 9, 'outer', { newName: 'outer' })));
+P(await s.call('rename_preview keyword newName', 'rename_preview', pos('src/use.ts', 9, 'outer', { newName: 'class' })));
+P(await s.call('rename_preview lib symbol', 'rename_preview', pos('src/use.ts', 6, 'greet', { newName: 'hi' })));
+P(await s.call('rename_preview lib toString', 'rename_preview', pos('src/hier.ts', 1, 'A', { newName: 'AA', diffLimit: 0, cap: 1 })));
+P(await s.call('rename_apply no workspaceId', 'rename_apply', { editId: 'x' }));
+P(await s.call('rename_apply bad editId', 'rename_apply', { workspaceId: wid, editId: 'nope' }));
+P(await s.call('revert_last nothing', 'revert_last_apply', { workspaceId: wid }));
+P(await s.call('revert_by_seq 99', 'revert_apply_by_sequence', { workspaceId: wid, sequence: 99 }));
+P(await s.call('revert_by_seq 0', 'revert_apply_by_sequence', { workspaceId: wid, sequence: 0 }));
+
+const midHash = hashTree(WS);
+console.log('READ-PHASE CHANGED FILES:', JSON.stringify(diffHash(before, midHash)));
+
+// --- mutating: preview -> apply -> verify -> revert
+const useFile = join(WS, 'oop', 'src', 'use.ts');
+const useBefore = readFileSync(useFile, 'utf8');
+const pv = await s.call('rename_preview outer->outerX', 'rename_preview', pos('src/use.ts', 9, 'outer', { newName: 'outerX' })); P(pv);
+console.log('DIFF:\n' + pv.json?.diff);
+const afterPreview = hashTree(WS);
+console.log('PREVIEW CHANGED FILES:', JSON.stringify(diffHash(midHash, afterPreview)));
+const ap = await s.call('rename_apply outerX', 'rename_apply', { workspaceId: wid, editId: pv.json?.editId }); P(ap);
+const afterApply = hashTree(WS);
+console.log('APPLY CHANGED FILES:', JSON.stringify(diffHash(afterPreview, afterApply)));
+console.log('use.ts now:', JSON.stringify(readFileSync(useFile, 'utf8')));
+P(await s.call('rename_apply same editId twice', 'rename_apply', { workspaceId: wid, editId: pv.json?.editId }));
+P(await s.call('find_refs after apply (fresh?)', 'find_references', pos('src/use.ts', 9, 'outerX')));
+const rv = await s.call('revert_last_apply', 'revert_last_apply', { workspaceId: wid }); P(rv);
+console.log('REVERT RESTORED:', readFileSync(useFile, 'utf8') === useBefore, JSON.stringify(diffHash(afterPreview, hashTree(WS))));
+P(await s.call('revert_last again', 'revert_last_apply', { workspaceId: wid }));
+
+// stale preview: preview, then edit file on disk, then apply
+const pv2 = await s.call('rename_preview use->useIt', 'rename_preview', pos('src/use.ts', 3, 'use', { newName: 'useIt' })); P(pv2);
+writeFileSync(useFile, useBefore + '\n// touched\n');
+P(await s.call('rename_apply stale', 'rename_apply', { workspaceId: wid, editId: pv2.json?.editId }));
+writeFileSync(useFile, useBefore);
+
+// apply_with_verify: collision rename introduces an error -> reverted
+const pv3 = await s.call('rename_preview name->bare (collide)', 'rename_preview', pos('src/shapes.ts', 6, 'name', { newName: 'bare' })); P(pv3);
+const h3 = hashTree(WS);
+const av = await s.call('apply_with_verify collide', 'apply_with_verify', { workspaceId: wid, editId: pv3.json?.editId }); P(av);
+console.log('AVW (collide) CHANGED FILES vs pre:', JSON.stringify(diffHash(h3, hashTree(WS))));
+// apply_with_verify: clean
+const pv4 = await s.call('rename_preview greet->hail', 'rename_preview', pos('src/shapes.ts', 11, 'greet', { newName: 'hail' })); P(pv4);
+const h4 = hashTree(WS);
+const av2 = await s.call('apply_with_verify clean', 'apply_with_verify', { workspaceId: wid, editId: pv4.json?.editId }); P(av2);
+console.log('AVW (clean) CHANGED FILES:', JSON.stringify(diffHash(h4, hashTree(WS))));
+P(await s.call('workspace_status after applies', 'workspace_status', { workspaceId: wid }));
+const seq = av2.json?.sequence ?? av2.json?.applied?.sequence;
+P(await s.call('revert_by_seq clean', 'revert_apply_by_sequence', { workspaceId: wid, sequence: seq ?? 1 }));
+console.log('AFTER REVERT vs pre-clean:', JSON.stringify(diffHash(h4, hashTree(WS))));
+console.log('TOTAL vs START:', JSON.stringify(diffHash(before, hashTree(WS))));
+
+// --- close
+P(await s.call('workspace_close', 'workspace_close', { workspaceId: wid }));
+P(await s.call('workspace_close again', 'workspace_close', { workspaceId: wid }));
+P(await s.call('workspace_close missing', 'workspace_close', {}));
+P(await s.call('read after close', 'find_references', pos('src/use.ts', 3, 'use', { workspaceId: wid })));
+s.save('battery.json');
+console.log('--- STDERR ---\n' + s.stderr.slice(0, 4000));
+s.stop();

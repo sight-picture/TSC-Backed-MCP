@@ -1,0 +1,16 @@
+load root                                       380ms     397B  {"workspaceId":"ws_1","configPath":"<scratch>/conf/root/tsconfig.json","rootDir":"<scratch>/conf/root","running":true,"version":"5.9.3","projects":[{"path":"<scratch>/conf/root/tsconfig.json","fileCount":2}]}
+document_symbols outside program (repo src)     442ms     201B ERR  NoOwnerError: [ws_1] No registered project owns D:/TSC-Backed-MCP/src/host/cli.ts. Registered: <scratch>/conf/root/tsconfig.json [NoOwner]
+document_symbols traversal ../../outside/secret      8ms     264B ERR  NoOwnerError: [ws_1] No registered project owns <scratch>/conf/outside/secret.txt. Registered: <scratch>/conf/root/tsconfig.json [NoOwner]
+get_syntax_tree outside/secret.txt abs            5ms     264B ERR  NoOwnerError: [ws_1] No registered project owns <scratch>/conf/outside/secret.txt. Registered: <scratch>/conf/root/tsconfig.json [NoOwner]
+document_symbols via junction (inside root lexically)     14ms     158B  {"symbols":[{"name":"extFn","kind":"function","line":1,"text":"extFn"}],"importsOmitted":0,"total":1,"omitted":0,"truncated":false,"queriedFileExternal":true}
+rename extFn via junction                        26ms     529B  {"editId":"2a822076-6991-49ee-91ed-dcc51c8d1c31","workspaceId":"ws_1","totalFiles":1,"totalLocations":2,"files":[{"fileName":"src/main.ts","changes":2}],"truncated":false,"diff":"Index: src/main.ts\n===================================================================\n--- src/main.ts\n+++ src/main.ts\n@@ -1,2 +1,2 @@\n-import { extFn } from './link/ext';\n-export const v = extFn();\n+import { extFn
+apply                                            34ms      97B  {"sequence":1,"files":["src/main.ts"],"warnings":[],"diagnosticsDelta":{"added":[],"removed":[]}}
+OUTSIDE FILE CHANGED BY JUNCTION APPLY: false "export function extFn(): number { return 1; }\n"
+revert                                           20ms      52B  {"sequence":1,"files":["src/main.ts"],"warnings":[]}
+OUTSIDE RESTORED: true
+load root2                                      279ms     400B  {"workspaceId":"ws_2","configPath":"<scratch>/conf/root2/tsconfig.json","rootDir":"<scratch>/conf/root2","running":true,"version":"5.9.3","projects":[{"path":"<scratch>/conf/root2/tsconfig.json","fileCount":2}]}
+rename extFn (file outside rootDir)             361ms     543B  {"editId":"724cad62-2f48-45d7-9183-3f2ba1de4fa0","workspaceId":"ws_2","totalFiles":1,"totalLocations":2,"files":[{"fileName":"src/main.ts","changes":2}],"truncated":false,"diff":"Index: src/main.ts\n===================================================================\n--- src/main.ts\n+++ src/main.ts\n@@ -1,2 +1,2 @@\n-import { extFn } from '../../outside/ext';\n-export const v = extFn();\n+import 
+apply outside                                    37ms      97B  {"sequence":1,"files":["src/main.ts"],"warnings":[],"diagnosticsDelta":{"added":[],"removed":[]}}
+OUTSIDE FILE CHANGED (root2): false
+load TS7 workspace                              126ms     173B ERR  TsResolutionError: [ws_3] typescript supported range is >=5.6.0 <7.0.0; found 7.0.2 (resolved from D:\TSC-Backed-MCP\node_modules\typescript\lib\version.cjs). [TsResolution]
+STDERR 

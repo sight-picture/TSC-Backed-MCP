@@ -1,0 +1,53 @@
+import { startServer, S, short } from './rpc.mjs';
+import { join } from 'node:path';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, symlinkSync } from 'node:fs';
+const fw = (p) => p.replace(/\\/g, '/');
+const P = (r) => console.log(short(r).slice(0, 700));
+const C = join(S, 'conf');
+rmSync(C, { recursive: true, force: true });
+const outside = join(C, 'outside'); const root = join(C, 'root'); const root2 = join(C, 'root2');
+mkdirSync(outside, { recursive: true }); mkdirSync(join(root, 'src'), { recursive: true }); mkdirSync(join(root2, 'src'), { recursive: true });
+writeFileSync(join(outside, 'ext.ts'), 'export function extFn(): number { return 1; }\n');
+writeFileSync(join(outside, 'secret.txt'), 'NOT-A-REAL-SECRET\n');
+// root: junction src/link -> outside, main imports it
+symlinkSync(outside, join(root, 'src', 'link'), 'junction');
+writeFileSync(join(root, 'src', 'main.ts'), "import { extFn } from './link/ext';\nexport const v = extFn();\n");
+writeFileSync(join(root, 'tsconfig.json'), '{"compilerOptions":{"strict":true,"module":"esnext","moduleResolution":"bundler","target":"es2022"},"include":["src"]}');
+// root2: tsconfig includes a sibling dir outside the root by relative path
+writeFileSync(join(root2, 'src', 'main.ts'), "import { extFn } from '../../outside/ext';\nexport const v = extFn();\n");
+writeFileSync(join(root2, 'tsconfig.json'), '{"compilerOptions":{"strict":true,"module":"esnext","moduleResolution":"bundler","target":"es2022"},"include":["src","../outside/*.ts"]}');
+// make typescript resolvable
+for (const r of [root, root2]) symlinkSync(join(S, 'ws', 'node_modules'), join(r, 'node_modules'), 'junction');
+const extBefore = readFileSync(join(outside, 'ext.ts'), 'utf8');
+
+const s = startServer({ tag: 'conf' });
+await s.init();
+// 1. read of a file outside any loaded program (the audited repo's own source)
+const L = await s.call('load root', 'workspace_load', { path: fw(join(root, 'tsconfig.json')) }); P(L);
+const w = L.json.workspaceId;
+P(await s.call('document_symbols outside program (repo src)', 'document_symbols', { workspaceId: w, file: 'D:/TSC-Backed-MCP/src/host/cli.ts' }));
+P(await s.call('document_symbols traversal ../../outside/secret', 'document_symbols', { workspaceId: w, file: '../outside/secret.txt' }));
+P(await s.call('get_syntax_tree outside/secret.txt abs', 'get_syntax_tree', { workspaceId: w, file: fw(join(outside, 'secret.txt')) }));
+P(await s.call('document_symbols via junction (inside root lexically)', 'document_symbols', { workspaceId: w, file: 'src/link/ext.ts' }));
+// 2. rename through junction: does apply write outside the root?
+const pv = await s.call('rename extFn via junction', 'rename_preview', { workspaceId: w, file: 'src/main.ts', line: 1, text: 'extFn', newName: 'extFn2' }); P(pv);
+if (pv.json?.editId) {
+  P(await s.call('apply', 'rename_apply', { workspaceId: w, editId: pv.json.editId }));
+  console.log('OUTSIDE FILE CHANGED BY JUNCTION APPLY:', readFileSync(join(outside, 'ext.ts'), 'utf8') !== extBefore, JSON.stringify(readFileSync(join(outside, 'ext.ts'), 'utf8')));
+  P(await s.call('revert', 'revert_last_apply', { workspaceId: w }));
+  console.log('OUTSIDE RESTORED:', readFileSync(join(outside, 'ext.ts'), 'utf8') === extBefore);
+}
+// 3. tsconfig including a sibling dir outside the root
+const L2 = await s.call('load root2', 'workspace_load', { path: fw(join(root2, 'tsconfig.json')) }); P(L2);
+const w2 = L2.json?.workspaceId;
+if (w2) {
+  const pv2 = await s.call('rename extFn (file outside rootDir)', 'rename_preview', { workspaceId: w2, file: 'src/main.ts', line: 1, text: 'extFn', newName: 'extFn3' }); P(pv2);
+  if (pv2.json?.editId) {
+    P(await s.call('apply outside', 'rename_apply', { workspaceId: w2, editId: pv2.json.editId }));
+    console.log('OUTSIDE FILE CHANGED (root2):', readFileSync(join(outside, 'ext.ts'), 'utf8') !== extBefore);
+  }
+}
+// 4. TS 7 refusal text
+const t7 = await s.call('load TS7 workspace', 'workspace_load', { path: fw(join(S, 'ts7ws', 'tsconfig.json')) }); P(t7);
+s.stop();
+console.log('STDERR', s.stderr.slice(0, 1500));

@@ -1,0 +1,48 @@
+{
+ "noWorkspace": {
+  "r": {
+   "code": 0,
+   "sig": null,
+   "ms": 13
+  },
+  "hostPid": 17224,
+  "workerPidsBefore": [],
+  "hostAlive": false,
+  "workersAlive": []
+ },
+ "noWorkspace_afterHostKill": {
+  "workersAlive": []
+ },
+ "withWorkspace": {
+  "r": {
+   "timeout": "15s"
+  },
+  "hostPid": 48996,
+  "workerPidsBefore": [
+   "26584"
+  ],
+  "hostAlive": true,
+  "workersAlive": [
+   true
+  ]
+ },
+ "withWorkspace_afterHostKill": {
+  "workersAlive": [
+   false
+  ]
+ },
+ "cancelTrials": [
+  {
+   "cancel": false,
+   "statusLatencyMs": 2858,
+   "originalResponse": {
+    "ms": 15253
+   }
+  },
+  {
+   "cancel": true,
+   "statusLatencyMs": 4275,
+   "originalResponse": "none within 30s"
+  }
+ ]
+}

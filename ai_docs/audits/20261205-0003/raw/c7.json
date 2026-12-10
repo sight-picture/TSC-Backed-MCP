@@ -1,0 +1,3999 @@
+{
+ "discoverBeforeInit": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "error": {
+   "code": -32601,
+   "message": "Method not found"
+  },
+  "ms": 579
+ },
+ "listBeforeInit": {
+  "result": {
+   "tools": [
+    {
+     "name": "server_info",
+     "description": "Server name, version and transport.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {}
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_load",
+     "description": "Load a workspace from an ABSOLUTE path to its root tsconfig.json (solution-style roots expand to their referenced projects). Uses the TypeScript installed in that workspace. Repeating the call with the same path reuses the workspace and respawns a crashed worker.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string",
+        "description": "Absolute root tsconfig.json path, or its directory. Non-config files (package.json) are refused."
+       }
+      },
+      "required": [
+       "path"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_list",
+     "description": "List loaded workspaces and whether each one's worker is running.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {}
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_status",
+     "description": "Workspace health in one call: worker liveness, queued requests, the TypeScript version and where it was resolved from, and the file-bearing projects (fileCount is refreshed; projects whose tsconfig stopped parsing are listed in `failed`).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_close",
+     "description": "Unload a workspace and stop its worker. Staged, un-applied previews (editIds) are discarded. The undo history of already-applied edits is NOT: it persists in the undo scratchpad keyed by the tsconfig path, so loading that same tsconfig again restores it (under a newly issued workspaceId, since ids are never reused).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       }
+      },
+      "required": [
+       "workspaceId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "diagnostic_details",
+     "description": "Available code fixes for one diagnostic: pass `file`, `line` and `code` as project_diagnostics reported them. Returns the diagnostic, {fixName, fixId?, description} per fix (empty when none) and related information. Several same-code diagnostics on the line: leftmost unless `text` picks one; `matches` counts them. NoDiagnostic lists the codes on that line.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line of the diagnostic."
+       },
+       "code": {
+        "type": "integer",
+        "description": "Diagnostic code, e.g. 2552."
+       },
+       "text": {
+        "description": "Exact text of the diagnostic span, to pick between several diagnostics with the same code on the line.",
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "code"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "document_symbols",
+     "description": "Top-level declarations of a file as {name, kind, line, text}, in source order; each is directly usable as a line+text position. Imports and re-exports are omitted and counted in importsOmitted. Capped (default 100): total is the true count.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "find_references",
+     "description": "References to the symbol at file:line (identifier `text`), across every project that can see the file. Grouped by file as {line, text, src}. w:true marks TypeScript write accesses: assignments, ++/+=, and also declarations, initializers, import/export specifiers. `only` filters to those or to type usages; `total` counts after filtering. `projects` lists those consulted.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "only": {
+        "description": "\"writes\": only w:true hits, i.e. TypeScript write accesses, which include declarations, initializers and import/export specifiers, not just assignments. \"type-positions\": only type usages (annotation, extends/implements, type argument, new, as/satisfies). total/omitted/truncated are computed after the filter.",
+        "type": "string",
+        "enum": [
+         "writes",
+         "type-positions"
+        ]
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "get_syntax_tree",
+     "description": "Compact syntax tree of a file or a line region: nested {kind, line, endLine, children, text (identifiers)}, root SourceFile. Kind names are canonical (EqualsToken, not FirstAssignment). Bounded by `depth` (default 3) and `cap` nodes (default 300); `more` on a node counts children left out, truncated:true says the cap was hit. Narrow with line/endLine.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "description": "First line of a region (1-based).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "endLine": {
+        "description": "Last line of the region (default: line).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "depth": {
+        "description": "Levels below the root (default 3).",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 20
+       },
+       "cap": {
+        "description": "Maximum nodes returned (default 300).",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 5000
+       }
+      },
+      "required": [
+       "file"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "goto_definition",
+     "description": "Definition location(s) of the symbol at file:line, addressed by its identifier `text`. Results are grouped by file as {line, text, src}; `at` echoes the resolved position. Files outside the workspace root are answered and listed in `external`.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "find_implementations",
+     "description": "Implementations of the interface, abstract member, class or method at file:line (`text`): implementing/extending classes, extending interfaces and overriding members, searched across every project that sees the file. The queried declaration and non-declaration hits are excluded. Grouped by file as {line, text, src, kind}.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "goto_type_definition",
+     "description": "Declaration of the TYPE of the value at file:line (`text`): from a variable, parameter or property to its class/interface/alias. Grouped by file as {line, text, src, kind}; `at` echoes the resolved position.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "symbol_info",
+     "description": "The symbol at file:line (`text`): {name, kind, type, signatures (call, or `new (...)`), doc, declaredAt {file, line, text}}. Omits empty fields and an overload set's `type`. Reserved word: SymbolNotOnLine; no symbol: NoSymbol.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "symbol_search",
+     "description": "Find declarations by name across the whole workspace (all projects, deduped, ranked: exact, prefix, substring, camelCase). Returns {name, kind, container, file, line}; `name` is usable as the `text` of a position tool on that line. Libraries excluded unless includeDeclarations. fetchLimited: total is a lower bound, narrow the query.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "query": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Symbol name or prefix (camelCase abbreviations work)."
+       },
+       "kinds": {
+        "description": "Keep only these compiler kinds: class, interface, type, enum, \"enum member\", function, const, let, var, method, property, alias, module. Any other string matches nothing.",
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "includeDeclarations": {
+        "description": "Also search .d.ts, node_modules, default lib.",
+        "type": "boolean"
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "query"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "type_hierarchy",
+     "description": "Ancestors and descendants of the class/interface at file:line (`text`). supers: transitive extends/implements chain, nearest first, each once, with rel and depth. subs: every derived/implementing type across projects that see the file (queried type excluded); `cap` bounds subs.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "callers_callees",
+     "description": "Call hierarchy of the function, method or class at file:line (`text`). callers: functions that call it (across projects that see the file); callees: what it calls (library targets appear as external). Each side is a grouped envelope of declaration-name hits; top-level code is kind module with empty text. `direction` defaults to both.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "direction": {
+        "description": "Which side to return (default both).",
+        "type": "string",
+        "enum": [
+         "callers",
+         "callees",
+         "both"
+        ]
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "enclosing_symbol",
+     "description": "The declarations containing file:line, outermost first, as {name, kind, line, endLine}: which function/class/method a line is in. Without `text` the chain is taken at the line's first non-whitespace column; with `text` at that token (use it on one-line multi-symbol lines).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "description": "Identifier on that line to take the chain at (optional).",
+        "type": "string",
+        "minLength": 1
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "project_diagnostics",
+     "description": "Compiler errors/warnings by file as {line, character, code, severity, message}, with a summary of counts by code and severity (true counts even when capped). `files` checks just those (use after an edit); `project` restricts to one tsconfig; default: every project. Unowned files go to `unchecked`; a missing path fails FileNotFound.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "project": {
+        "description": "Workspace-relative or absolute tsconfig path of one project: checks the files it owns (a file listed by several projects belongs to the first). Ignored when `files` is set.",
+        "type": "string"
+       },
+       "files": {
+        "description": "Workspace-relative or absolute files to check (each by its owning project).",
+        "minItems": 1,
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "severity": {
+        "description": "Keep only this severity.",
+        "type": "string",
+        "enum": [
+         "error",
+         "warning",
+         "suggestion",
+         "message"
+        ]
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_diagnostics",
+     "description": "Health of the whole workspace in one small answer: diagnostic counts by code and severity, the worst files, and how many files were checked. Never lists individual diagnostics: follow up with project_diagnostics(files=[...]).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "severity": {
+        "description": "Count only this severity.",
+        "type": "string",
+        "enum": [
+         "error",
+         "warning",
+         "suggestion",
+         "message"
+        ]
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "rename_preview",
+     "description": "Compute a rename of the identifier at file:line (`text`) without writing. Returns an editId plus a SUMMARY: true file/location totals, the first files (cap default 50), the start of the unified diff (diffLimit chars, default 20000), both workspace-relative, and the pre-existing diagnostic count. The full edit stays staged: rename_apply applies every file regardless of the caps.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "newName": {
+        "type": "string",
+        "description": "The new identifier."
+       },
+       "cap": {
+        "description": "Maximum files listed in the summary (default 50). Does not limit what apply writes.",
+        "type": "integer",
+        "minimum": 1
+       },
+       "diffLimit": {
+        "description": "Maximum diff characters returned (default 20000). Does not limit what apply writes.",
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text",
+       "newName"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "rename_apply",
+     "description": "Apply a previewed rename by editId, or refuse cleanly if a guarded file changed; a failed write restores all. files: workspace-relative, out-of-root in external; diagnosticsDelta {added, removed} items are {file, line, character, code, message} for diagnostic_details.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       },
+       "editId": {
+        "type": "string",
+        "description": "From rename_preview."
+       }
+      },
+      "required": [
+       "workspaceId",
+       "editId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "apply_with_verify",
+     "description": "rename_apply, then revert if it added a diagnostic (reverted:true + addedDiagnostics); else reverted:false (+ warning if unverifiable). files and diagnostics as in rename_apply (relative paths; line/character).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       },
+       "editId": {
+        "type": "string",
+        "description": "From rename_preview."
+       }
+      },
+      "required": [
+       "workspaceId",
+       "editId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "revert_last_apply",
+     "description": "Undo the latest apply; refuses (writes nothing) if an affected file changed since. files: workspace-relative, out-of-root in external.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       }
+      },
+      "required": [
+       "workspaceId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "revert_apply_by_sequence",
+     "description": "Undo apply #sequence; refuses (writes nothing) if an affected file changed since, even by a later apply. files: workspace-relative, out-of-root in external.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       },
+       "sequence": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "An apply result's `sequence`."
+       }
+      },
+      "required": [
+       "workspaceId",
+       "sequence"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    }
+   ]
+  },
+  "jsonrpc": "2.0",
+  "id": 2,
+  "ms": 11
+ },
+ "initOld": {
+  "result": {
+   "protocolVersion": "2025-11-25",
+   "capabilities": {
+    "tools": {
+     "listChanged": true
+    }
+   },
+   "serverInfo": {
+    "name": "tsc-backed-mcp",
+    "version": "0.1.0"
+   },
+   "instructions": "TypeScript semantic analysis and guarded renames, using each workspace's own typescript.\n- workspace_load takes an ABSOLUTE path to the root tsconfig.json; call workspace_close when done.\n- workspaceId: read tools may omit it only when exactly one workspace is loaded; mutating tools always require it.\n- Edits: rename_preview -> rename_apply or apply_with_verify (editId) -> revert_last_apply / revert_apply_by_sequence to undo (undo history persists across restarts).\n- Structural (non-semantic) search is out of scope: use ast-grep."
+  },
+  "jsonrpc": "2.0",
+  "id": 3,
+  "ms": 3
+ },
+ "discoverAfterInit": {
+  "jsonrpc": "2.0",
+  "id": 4,
+  "error": {
+   "code": -32601,
+   "message": "Method not found"
+  },
+  "ms": 3
+ },
+ "listModernMeta": {
+  "result": {
+   "tools": [
+    {
+     "name": "server_info",
+     "description": "Server name, version and transport.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {}
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_load",
+     "description": "Load a workspace from an ABSOLUTE path to its root tsconfig.json (solution-style roots expand to their referenced projects). Uses the TypeScript installed in that workspace. Repeating the call with the same path reuses the workspace and respawns a crashed worker.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string",
+        "description": "Absolute root tsconfig.json path, or its directory. Non-config files (package.json) are refused."
+       }
+      },
+      "required": [
+       "path"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_list",
+     "description": "List loaded workspaces and whether each one's worker is running.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {}
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_status",
+     "description": "Workspace health in one call: worker liveness, queued requests, the TypeScript version and where it was resolved from, and the file-bearing projects (fileCount is refreshed; projects whose tsconfig stopped parsing are listed in `failed`).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_close",
+     "description": "Unload a workspace and stop its worker. Staged, un-applied previews (editIds) are discarded. The undo history of already-applied edits is NOT: it persists in the undo scratchpad keyed by the tsconfig path, so loading that same tsconfig again restores it (under a newly issued workspaceId, since ids are never reused).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       }
+      },
+      "required": [
+       "workspaceId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "diagnostic_details",
+     "description": "Available code fixes for one diagnostic: pass `file`, `line` and `code` as project_diagnostics reported them. Returns the diagnostic, {fixName, fixId?, description} per fix (empty when none) and related information. Several same-code diagnostics on the line: leftmost unless `text` picks one; `matches` counts them. NoDiagnostic lists the codes on that line.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line of the diagnostic."
+       },
+       "code": {
+        "type": "integer",
+        "description": "Diagnostic code, e.g. 2552."
+       },
+       "text": {
+        "description": "Exact text of the diagnostic span, to pick between several diagnostics with the same code on the line.",
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "code"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "document_symbols",
+     "description": "Top-level declarations of a file as {name, kind, line, text}, in source order; each is directly usable as a line+text position. Imports and re-exports are omitted and counted in importsOmitted. Capped (default 100): total is the true count.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "find_references",
+     "description": "References to the symbol at file:line (identifier `text`), across every project that can see the file. Grouped by file as {line, text, src}. w:true marks TypeScript write accesses: assignments, ++/+=, and also declarations, initializers, import/export specifiers. `only` filters to those or to type usages; `total` counts after filtering. `projects` lists those consulted.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "only": {
+        "description": "\"writes\": only w:true hits, i.e. TypeScript write accesses, which include declarations, initializers and import/export specifiers, not just assignments. \"type-positions\": only type usages (annotation, extends/implements, type argument, new, as/satisfies). total/omitted/truncated are computed after the filter.",
+        "type": "string",
+        "enum": [
+         "writes",
+         "type-positions"
+        ]
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "get_syntax_tree",
+     "description": "Compact syntax tree of a file or a line region: nested {kind, line, endLine, children, text (identifiers)}, root SourceFile. Kind names are canonical (EqualsToken, not FirstAssignment). Bounded by `depth` (default 3) and `cap` nodes (default 300); `more` on a node counts children left out, truncated:true says the cap was hit. Narrow with line/endLine.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "description": "First line of a region (1-based).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "endLine": {
+        "description": "Last line of the region (default: line).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "depth": {
+        "description": "Levels below the root (default 3).",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 20
+       },
+       "cap": {
+        "description": "Maximum nodes returned (default 300).",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 5000
+       }
+      },
+      "required": [
+       "file"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "goto_definition",
+     "description": "Definition location(s) of the symbol at file:line, addressed by its identifier `text`. Results are grouped by file as {line, text, src}; `at` echoes the resolved position. Files outside the workspace root are answered and listed in `external`.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "find_implementations",
+     "description": "Implementations of the interface, abstract member, class or method at file:line (`text`): implementing/extending classes, extending interfaces and overriding members, searched across every project that sees the file. The queried declaration and non-declaration hits are excluded. Grouped by file as {line, text, src, kind}.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "goto_type_definition",
+     "description": "Declaration of the TYPE of the value at file:line (`text`): from a variable, parameter or property to its class/interface/alias. Grouped by file as {line, text, src, kind}; `at` echoes the resolved position.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "symbol_info",
+     "description": "The symbol at file:line (`text`): {name, kind, type, signatures (call, or `new (...)`), doc, declaredAt {file, line, text}}. Omits empty fields and an overload set's `type`. Reserved word: SymbolNotOnLine; no symbol: NoSymbol.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "symbol_search",
+     "description": "Find declarations by name across the whole workspace (all projects, deduped, ranked: exact, prefix, substring, camelCase). Returns {name, kind, container, file, line}; `name` is usable as the `text` of a position tool on that line. Libraries excluded unless includeDeclarations. fetchLimited: total is a lower bound, narrow the query.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "query": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Symbol name or prefix (camelCase abbreviations work)."
+       },
+       "kinds": {
+        "description": "Keep only these compiler kinds: class, interface, type, enum, \"enum member\", function, const, let, var, method, property, alias, module. Any other string matches nothing.",
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "includeDeclarations": {
+        "description": "Also search .d.ts, node_modules, default lib.",
+        "type": "boolean"
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "query"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "type_hierarchy",
+     "description": "Ancestors and descendants of the class/interface at file:line (`text`). supers: transitive extends/implements chain, nearest first, each once, with rel and depth. subs: every derived/implementing type across projects that see the file (queried type excluded); `cap` bounds subs.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "callers_callees",
+     "description": "Call hierarchy of the function, method or class at file:line (`text`). callers: functions that call it (across projects that see the file); callees: what it calls (library targets appear as external). Each side is a grouped envelope of declaration-name hits; top-level code is kind module with empty text. `direction` defaults to both.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "direction": {
+        "description": "Which side to return (default both).",
+        "type": "string",
+        "enum": [
+         "callers",
+         "callees",
+         "both"
+        ]
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "enclosing_symbol",
+     "description": "The declarations containing file:line, outermost first, as {name, kind, line, endLine}: which function/class/method a line is in. Without `text` the chain is taken at the line's first non-whitespace column; with `text` at that token (use it on one-line multi-symbol lines).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "description": "Identifier on that line to take the chain at (optional).",
+        "type": "string",
+        "minLength": 1
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "project_diagnostics",
+     "description": "Compiler errors/warnings by file as {line, character, code, severity, message}, with a summary of counts by code and severity (true counts even when capped). `files` checks just those (use after an edit); `project` restricts to one tsconfig; default: every project. Unowned files go to `unchecked`; a missing path fails FileNotFound.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "project": {
+        "description": "Workspace-relative or absolute tsconfig path of one project: checks the files it owns (a file listed by several projects belongs to the first). Ignored when `files` is set.",
+        "type": "string"
+       },
+       "files": {
+        "description": "Workspace-relative or absolute files to check (each by its owning project).",
+        "minItems": 1,
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "severity": {
+        "description": "Keep only this severity.",
+        "type": "string",
+        "enum": [
+         "error",
+         "warning",
+         "suggestion",
+         "message"
+        ]
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_diagnostics",
+     "description": "Health of the whole workspace in one small answer: diagnostic counts by code and severity, the worst files, and how many files were checked. Never lists individual diagnostics: follow up with project_diagnostics(files=[...]).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "severity": {
+        "description": "Count only this severity.",
+        "type": "string",
+        "enum": [
+         "error",
+         "warning",
+         "suggestion",
+         "message"
+        ]
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "rename_preview",
+     "description": "Compute a rename of the identifier at file:line (`text`) without writing. Returns an editId plus a SUMMARY: true file/location totals, the first files (cap default 50), the start of the unified diff (diffLimit chars, default 20000), both workspace-relative, and the pre-existing diagnostic count. The full edit stays staged: rename_apply applies every file regardless of the caps.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "newName": {
+        "type": "string",
+        "description": "The new identifier."
+       },
+       "cap": {
+        "description": "Maximum files listed in the summary (default 50). Does not limit what apply writes.",
+        "type": "integer",
+        "minimum": 1
+       },
+       "diffLimit": {
+        "description": "Maximum diff characters returned (default 20000). Does not limit what apply writes.",
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text",
+       "newName"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "rename_apply",
+     "description": "Apply a previewed rename by editId, or refuse cleanly if a guarded file changed; a failed write restores all. files: workspace-relative, out-of-root in external; diagnosticsDelta {added, removed} items are {file, line, character, code, message} for diagnostic_details.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       },
+       "editId": {
+        "type": "string",
+        "description": "From rename_preview."
+       }
+      },
+      "required": [
+       "workspaceId",
+       "editId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "apply_with_verify",
+     "description": "rename_apply, then revert if it added a diagnostic (reverted:true + addedDiagnostics); else reverted:false (+ warning if unverifiable). files and diagnostics as in rename_apply (relative paths; line/character).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       },
+       "editId": {
+        "type": "string",
+        "description": "From rename_preview."
+       }
+      },
+      "required": [
+       "workspaceId",
+       "editId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "revert_last_apply",
+     "description": "Undo the latest apply; refuses (writes nothing) if an affected file changed since. files: workspace-relative, out-of-root in external.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       }
+      },
+      "required": [
+       "workspaceId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "revert_apply_by_sequence",
+     "description": "Undo apply #sequence; refuses (writes nothing) if an affected file changed since, even by a later apply. files: workspace-relative, out-of-root in external.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       },
+       "sequence": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "An apply result's `sequence`."
+       }
+      },
+      "required": [
+       "workspaceId",
+       "sequence"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    }
+   ]
+  },
+  "jsonrpc": "2.0",
+  "id": 5,
+  "ms": 1
+ },
+ "listNoMeta": {
+  "result": {
+   "tools": [
+    {
+     "name": "server_info",
+     "description": "Server name, version and transport.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {}
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_load",
+     "description": "Load a workspace from an ABSOLUTE path to its root tsconfig.json (solution-style roots expand to their referenced projects). Uses the TypeScript installed in that workspace. Repeating the call with the same path reuses the workspace and respawns a crashed worker.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string",
+        "description": "Absolute root tsconfig.json path, or its directory. Non-config files (package.json) are refused."
+       }
+      },
+      "required": [
+       "path"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_list",
+     "description": "List loaded workspaces and whether each one's worker is running.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {}
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_status",
+     "description": "Workspace health in one call: worker liveness, queued requests, the TypeScript version and where it was resolved from, and the file-bearing projects (fileCount is refreshed; projects whose tsconfig stopped parsing are listed in `failed`).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_close",
+     "description": "Unload a workspace and stop its worker. Staged, un-applied previews (editIds) are discarded. The undo history of already-applied edits is NOT: it persists in the undo scratchpad keyed by the tsconfig path, so loading that same tsconfig again restores it (under a newly issued workspaceId, since ids are never reused).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       }
+      },
+      "required": [
+       "workspaceId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "diagnostic_details",
+     "description": "Available code fixes for one diagnostic: pass `file`, `line` and `code` as project_diagnostics reported them. Returns the diagnostic, {fixName, fixId?, description} per fix (empty when none) and related information. Several same-code diagnostics on the line: leftmost unless `text` picks one; `matches` counts them. NoDiagnostic lists the codes on that line.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line of the diagnostic."
+       },
+       "code": {
+        "type": "integer",
+        "description": "Diagnostic code, e.g. 2552."
+       },
+       "text": {
+        "description": "Exact text of the diagnostic span, to pick between several diagnostics with the same code on the line.",
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "code"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "document_symbols",
+     "description": "Top-level declarations of a file as {name, kind, line, text}, in source order; each is directly usable as a line+text position. Imports and re-exports are omitted and counted in importsOmitted. Capped (default 100): total is the true count.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "find_references",
+     "description": "References to the symbol at file:line (identifier `text`), across every project that can see the file. Grouped by file as {line, text, src}. w:true marks TypeScript write accesses: assignments, ++/+=, and also declarations, initializers, import/export specifiers. `only` filters to those or to type usages; `total` counts after filtering. `projects` lists those consulted.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "only": {
+        "description": "\"writes\": only w:true hits, i.e. TypeScript write accesses, which include declarations, initializers and import/export specifiers, not just assignments. \"type-positions\": only type usages (annotation, extends/implements, type argument, new, as/satisfies). total/omitted/truncated are computed after the filter.",
+        "type": "string",
+        "enum": [
+         "writes",
+         "type-positions"
+        ]
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "get_syntax_tree",
+     "description": "Compact syntax tree of a file or a line region: nested {kind, line, endLine, children, text (identifiers)}, root SourceFile. Kind names are canonical (EqualsToken, not FirstAssignment). Bounded by `depth` (default 3) and `cap` nodes (default 300); `more` on a node counts children left out, truncated:true says the cap was hit. Narrow with line/endLine.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "description": "First line of a region (1-based).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "endLine": {
+        "description": "Last line of the region (default: line).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "depth": {
+        "description": "Levels below the root (default 3).",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 20
+       },
+       "cap": {
+        "description": "Maximum nodes returned (default 300).",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 5000
+       }
+      },
+      "required": [
+       "file"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "goto_definition",
+     "description": "Definition location(s) of the symbol at file:line, addressed by its identifier `text`. Results are grouped by file as {line, text, src}; `at` echoes the resolved position. Files outside the workspace root are answered and listed in `external`.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "find_implementations",
+     "description": "Implementations of the interface, abstract member, class or method at file:line (`text`): implementing/extending classes, extending interfaces and overriding members, searched across every project that sees the file. The queried declaration and non-declaration hits are excluded. Grouped by file as {line, text, src, kind}.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "goto_type_definition",
+     "description": "Declaration of the TYPE of the value at file:line (`text`): from a variable, parameter or property to its class/interface/alias. Grouped by file as {line, text, src, kind}; `at` echoes the resolved position.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "symbol_info",
+     "description": "The symbol at file:line (`text`): {name, kind, type, signatures (call, or `new (...)`), doc, declaredAt {file, line, text}}. Omits empty fields and an overload set's `type`. Reserved word: SymbolNotOnLine; no symbol: NoSymbol.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "symbol_search",
+     "description": "Find declarations by name across the whole workspace (all projects, deduped, ranked: exact, prefix, substring, camelCase). Returns {name, kind, container, file, line}; `name` is usable as the `text` of a position tool on that line. Libraries excluded unless includeDeclarations. fetchLimited: total is a lower bound, narrow the query.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "query": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Symbol name or prefix (camelCase abbreviations work)."
+       },
+       "kinds": {
+        "description": "Keep only these compiler kinds: class, interface, type, enum, \"enum member\", function, const, let, var, method, property, alias, module. Any other string matches nothing.",
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "includeDeclarations": {
+        "description": "Also search .d.ts, node_modules, default lib.",
+        "type": "boolean"
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "query"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "type_hierarchy",
+     "description": "Ancestors and descendants of the class/interface at file:line (`text`). supers: transitive extends/implements chain, nearest first, each once, with rel and depth. subs: every derived/implementing type across projects that see the file (queried type excluded); `cap` bounds subs.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "callers_callees",
+     "description": "Call hierarchy of the function, method or class at file:line (`text`). callers: functions that call it (across projects that see the file); callees: what it calls (library targets appear as external). Each side is a grouped envelope of declaration-name hits; top-level code is kind module with empty text. `direction` defaults to both.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "direction": {
+        "description": "Which side to return (default both).",
+        "type": "string",
+        "enum": [
+         "callers",
+         "callees",
+         "both"
+        ]
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "enclosing_symbol",
+     "description": "The declarations containing file:line, outermost first, as {name, kind, line, endLine}: which function/class/method a line is in. Without `text` the chain is taken at the line's first non-whitespace column; with `text` at that token (use it on one-line multi-symbol lines).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "description": "Identifier on that line to take the chain at (optional).",
+        "type": "string",
+        "minLength": 1
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "project_diagnostics",
+     "description": "Compiler errors/warnings by file as {line, character, code, severity, message}, with a summary of counts by code and severity (true counts even when capped). `files` checks just those (use after an edit); `project` restricts to one tsconfig; default: every project. Unowned files go to `unchecked`; a missing path fails FileNotFound.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "project": {
+        "description": "Workspace-relative or absolute tsconfig path of one project: checks the files it owns (a file listed by several projects belongs to the first). Ignored when `files` is set.",
+        "type": "string"
+       },
+       "files": {
+        "description": "Workspace-relative or absolute files to check (each by its owning project).",
+        "minItems": 1,
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "severity": {
+        "description": "Keep only this severity.",
+        "type": "string",
+        "enum": [
+         "error",
+         "warning",
+         "suggestion",
+         "message"
+        ]
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_diagnostics",
+     "description": "Health of the whole workspace in one small answer: diagnostic counts by code and severity, the worst files, and how many files were checked. Never lists individual diagnostics: follow up with project_diagnostics(files=[...]).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "severity": {
+        "description": "Count only this severity.",
+        "type": "string",
+        "enum": [
+         "error",
+         "warning",
+         "suggestion",
+         "message"
+        ]
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "rename_preview",
+     "description": "Compute a rename of the identifier at file:line (`text`) without writing. Returns an editId plus a SUMMARY: true file/location totals, the first files (cap default 50), the start of the unified diff (diffLimit chars, default 20000), both workspace-relative, and the pre-existing diagnostic count. The full edit stays staged: rename_apply applies every file regardless of the caps.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "newName": {
+        "type": "string",
+        "description": "The new identifier."
+       },
+       "cap": {
+        "description": "Maximum files listed in the summary (default 50). Does not limit what apply writes.",
+        "type": "integer",
+        "minimum": 1
+       },
+       "diffLimit": {
+        "description": "Maximum diff characters returned (default 20000). Does not limit what apply writes.",
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text",
+       "newName"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "rename_apply",
+     "description": "Apply a previewed rename by editId, or refuse cleanly if a guarded file changed; a failed write restores all. files: workspace-relative, out-of-root in external; diagnosticsDelta {added, removed} items are {file, line, character, code, message} for diagnostic_details.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       },
+       "editId": {
+        "type": "string",
+        "description": "From rename_preview."
+       }
+      },
+      "required": [
+       "workspaceId",
+       "editId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "apply_with_verify",
+     "description": "rename_apply, then revert if it added a diagnostic (reverted:true + addedDiagnostics); else reverted:false (+ warning if unverifiable). files and diagnostics as in rename_apply (relative paths; line/character).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       },
+       "editId": {
+        "type": "string",
+        "description": "From rename_preview."
+       }
+      },
+      "required": [
+       "workspaceId",
+       "editId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "revert_last_apply",
+     "description": "Undo the latest apply; refuses (writes nothing) if an affected file changed since. files: workspace-relative, out-of-root in external.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       }
+      },
+      "required": [
+       "workspaceId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "revert_apply_by_sequence",
+     "description": "Undo apply #sequence; refuses (writes nothing) if an affected file changed since, even by a later apply. files: workspace-relative, out-of-root in external.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       },
+       "sequence": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "An apply result's `sequence`."
+       }
+      },
+      "required": [
+       "workspaceId",
+       "sequence"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    }
+   ]
+  },
+  "jsonrpc": "2.0",
+  "id": 6,
+  "ms": 3
+ },
+ "listGarbageCursor": {
+  "result": {
+   "tools": [
+    {
+     "name": "server_info",
+     "description": "Server name, version and transport.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {}
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_load",
+     "description": "Load a workspace from an ABSOLUTE path to its root tsconfig.json (solution-style roots expand to their referenced projects). Uses the TypeScript installed in that workspace. Repeating the call with the same path reuses the workspace and respawns a crashed worker.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "type": "string",
+        "description": "Absolute root tsconfig.json path, or its directory. Non-config files (package.json) are refused."
+       }
+      },
+      "required": [
+       "path"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_list",
+     "description": "List loaded workspaces and whether each one's worker is running.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {}
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_status",
+     "description": "Workspace health in one call: worker liveness, queued requests, the TypeScript version and where it was resolved from, and the file-bearing projects (fileCount is refreshed; projects whose tsconfig stopped parsing are listed in `failed`).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_close",
+     "description": "Unload a workspace and stop its worker. Staged, un-applied previews (editIds) are discarded. The undo history of already-applied edits is NOT: it persists in the undo scratchpad keyed by the tsconfig path, so loading that same tsconfig again restores it (under a newly issued workspaceId, since ids are never reused).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       }
+      },
+      "required": [
+       "workspaceId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "diagnostic_details",
+     "description": "Available code fixes for one diagnostic: pass `file`, `line` and `code` as project_diagnostics reported them. Returns the diagnostic, {fixName, fixId?, description} per fix (empty when none) and related information. Several same-code diagnostics on the line: leftmost unless `text` picks one; `matches` counts them. NoDiagnostic lists the codes on that line.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line of the diagnostic."
+       },
+       "code": {
+        "type": "integer",
+        "description": "Diagnostic code, e.g. 2552."
+       },
+       "text": {
+        "description": "Exact text of the diagnostic span, to pick between several diagnostics with the same code on the line.",
+        "type": "string",
+        "minLength": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "code"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "document_symbols",
+     "description": "Top-level declarations of a file as {name, kind, line, text}, in source order; each is directly usable as a line+text position. Imports and re-exports are omitted and counted in importsOmitted. Capped (default 100): total is the true count.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "find_references",
+     "description": "References to the symbol at file:line (identifier `text`), across every project that can see the file. Grouped by file as {line, text, src}. w:true marks TypeScript write accesses: assignments, ++/+=, and also declarations, initializers, import/export specifiers. `only` filters to those or to type usages; `total` counts after filtering. `projects` lists those consulted.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "only": {
+        "description": "\"writes\": only w:true hits, i.e. TypeScript write accesses, which include declarations, initializers and import/export specifiers, not just assignments. \"type-positions\": only type usages (annotation, extends/implements, type argument, new, as/satisfies). total/omitted/truncated are computed after the filter.",
+        "type": "string",
+        "enum": [
+         "writes",
+         "type-positions"
+        ]
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "get_syntax_tree",
+     "description": "Compact syntax tree of a file or a line region: nested {kind, line, endLine, children, text (identifiers)}, root SourceFile. Kind names are canonical (EqualsToken, not FirstAssignment). Bounded by `depth` (default 3) and `cap` nodes (default 300); `more` on a node counts children left out, truncated:true says the cap was hit. Narrow with line/endLine.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "description": "First line of a region (1-based).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "endLine": {
+        "description": "Last line of the region (default: line).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "depth": {
+        "description": "Levels below the root (default 3).",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 20
+       },
+       "cap": {
+        "description": "Maximum nodes returned (default 300).",
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 5000
+       }
+      },
+      "required": [
+       "file"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "goto_definition",
+     "description": "Definition location(s) of the symbol at file:line, addressed by its identifier `text`. Results are grouped by file as {line, text, src}; `at` echoes the resolved position. Files outside the workspace root are answered and listed in `external`.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "find_implementations",
+     "description": "Implementations of the interface, abstract member, class or method at file:line (`text`): implementing/extending classes, extending interfaces and overriding members, searched across every project that sees the file. The queried declaration and non-declaration hits are excluded. Grouped by file as {line, text, src, kind}.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "goto_type_definition",
+     "description": "Declaration of the TYPE of the value at file:line (`text`): from a variable, parameter or property to its class/interface/alias. Grouped by file as {line, text, src, kind}; `at` echoes the resolved position.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "symbol_info",
+     "description": "The symbol at file:line (`text`): {name, kind, type, signatures (call, or `new (...)`), doc, declaredAt {file, line, text}}. Omits empty fields and an overload set's `type`. Reserved word: SymbolNotOnLine; no symbol: NoSymbol.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "symbol_search",
+     "description": "Find declarations by name across the whole workspace (all projects, deduped, ranked: exact, prefix, substring, camelCase). Returns {name, kind, container, file, line}; `name` is usable as the `text` of a position tool on that line. Libraries excluded unless includeDeclarations. fetchLimited: total is a lower bound, narrow the query.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "query": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Symbol name or prefix (camelCase abbreviations work)."
+       },
+       "kinds": {
+        "description": "Keep only these compiler kinds: class, interface, type, enum, \"enum member\", function, const, let, var, method, property, alias, module. Any other string matches nothing.",
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "includeDeclarations": {
+        "description": "Also search .d.ts, node_modules, default lib.",
+        "type": "boolean"
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "query"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "type_hierarchy",
+     "description": "Ancestors and descendants of the class/interface at file:line (`text`). supers: transitive extends/implements chain, nearest first, each once, with rel and depth. subs: every derived/implementing type across projects that see the file (queried type excluded); `cap` bounds subs.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "callers_callees",
+     "description": "Call hierarchy of the function, method or class at file:line (`text`). callers: functions that call it (across projects that see the file); callees: what it calls (library targets appear as external). Each side is a grouped envelope of declaration-name hits; top-level code is kind module with empty text. `direction` defaults to both.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "direction": {
+        "description": "Which side to return (default both).",
+        "type": "string",
+        "enum": [
+         "callers",
+         "callees",
+         "both"
+        ]
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "enclosing_symbol",
+     "description": "The declarations containing file:line, outermost first, as {name, kind, line, endLine}: which function/class/method a line is in. Without `text` the chain is taken at the line's first non-whitespace column; with `text` at that token (use it on one-line multi-symbol lines).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "description": "Identifier on that line to take the chain at (optional).",
+        "type": "string",
+        "minLength": 1
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       }
+      },
+      "required": [
+       "file",
+       "line"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "project_diagnostics",
+     "description": "Compiler errors/warnings by file as {line, character, code, severity, message}, with a summary of counts by code and severity (true counts even when capped). `files` checks just those (use after an edit); `project` restricts to one tsconfig; default: every project. Unowned files go to `unchecked`; a missing path fails FileNotFound.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "project": {
+        "description": "Workspace-relative or absolute tsconfig path of one project: checks the files it owns (a file listed by several projects belongs to the first). Ignored when `files` is set.",
+        "type": "string"
+       },
+       "files": {
+        "description": "Workspace-relative or absolute files to check (each by its owning project).",
+        "minItems": 1,
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "severity": {
+        "description": "Keep only this severity.",
+        "type": "string",
+        "enum": [
+         "error",
+         "warning",
+         "suggestion",
+         "message"
+        ]
+       },
+       "cap": {
+        "description": "Maximum hits returned (default 100). `total` is always the true count.",
+        "type": "integer",
+        "minimum": 1
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "workspace_diagnostics",
+     "description": "Health of the whole workspace in one small answer: diagnostic counts by code and severity, the worst files, and how many files were checked. Never lists individual diagnostics: follow up with project_diagnostics(files=[...]).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "severity": {
+        "description": "Count only this severity.",
+        "type": "string",
+        "enum": [
+         "error",
+         "warning",
+         "suggestion",
+         "message"
+        ]
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "rename_preview",
+     "description": "Compute a rename of the identifier at file:line (`text`) without writing. Returns an editId plus a SUMMARY: true file/location totals, the first files (cap default 50), the start of the unified diff (diffLimit chars, default 20000), both workspace-relative, and the pre-existing diagnostic count. The full edit stays staged: rename_apply applies every file regardless of the caps.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "description": "Omit only when exactly one workspace is loaded.",
+        "type": "string"
+       },
+       "file": {
+        "type": "string",
+        "description": "Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed."
+       },
+       "line": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "1-based line, as shown by Read/grep."
+       },
+       "text": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Identifier on that line (whole token; no reserved words, comments, strings)."
+       },
+       "occurrence": {
+        "description": "Which match when `text` repeats on the line (default 1).",
+        "type": "integer",
+        "minimum": 1
+       },
+       "newName": {
+        "type": "string",
+        "description": "The new identifier."
+       },
+       "cap": {
+        "description": "Maximum files listed in the summary (default 50). Does not limit what apply writes.",
+        "type": "integer",
+        "minimum": 1
+       },
+       "diffLimit": {
+        "description": "Maximum diff characters returned (default 20000). Does not limit what apply writes.",
+        "type": "integer",
+        "minimum": 0
+       }
+      },
+      "required": [
+       "file",
+       "line",
+       "text",
+       "newName"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "rename_apply",
+     "description": "Apply a previewed rename by editId, or refuse cleanly if a guarded file changed; a failed write restores all. files: workspace-relative, out-of-root in external; diagnosticsDelta {added, removed} items are {file, line, character, code, message} for diagnostic_details.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       },
+       "editId": {
+        "type": "string",
+        "description": "From rename_preview."
+       }
+      },
+      "required": [
+       "workspaceId",
+       "editId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "apply_with_verify",
+     "description": "rename_apply, then revert if it added a diagnostic (reverted:true + addedDiagnostics); else reverted:false (+ warning if unverifiable). files and diagnostics as in rename_apply (relative paths; line/character).",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       },
+       "editId": {
+        "type": "string",
+        "description": "From rename_preview."
+       }
+      },
+      "required": [
+       "workspaceId",
+       "editId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "revert_last_apply",
+     "description": "Undo the latest apply; refuses (writes nothing) if an affected file changed since. files: workspace-relative, out-of-root in external.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       }
+      },
+      "required": [
+       "workspaceId"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    },
+    {
+     "name": "revert_apply_by_sequence",
+     "description": "Undo apply #sequence; refuses (writes nothing) if an affected file changed since, even by a later apply. files: workspace-relative, out-of-root in external.",
+     "inputSchema": {
+      "type": "object",
+      "properties": {
+       "workspaceId": {
+        "type": "string",
+        "description": "Required: mutating tools never guess the workspace."
+       },
+       "sequence": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "An apply result's `sequence`."
+       }
+      },
+      "required": [
+       "workspaceId",
+       "sequence"
+      ]
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "openWorldHint": false
+     }
+    }
+   ]
+  },
+  "jsonrpc": "2.0",
+  "id": 7,
+  "ms": 1
+ },
+ "callNoName": {
+  "jsonrpc": "2.0",
+  "id": 8,
+  "error": {
+   "code": -32603,
+   "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"params\",\n      \"name\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+  },
+  "ms": 9
+ },
+ "callUnknown": {
+  "result": {
+   "content": [
+    {
+     "type": "text",
+     "text": "Tool nope_tool not found"
+    }
+   ],
+   "isError": true
+  },
+  "jsonrpc": "2.0",
+  "id": 9,
+  "ms": 11
+ },
+ "callArgsString": {
+  "jsonrpc": "2.0",
+  "id": 10,
+  "error": {
+   "code": -32603,
+   "message": "[\n  {\n    \"expected\": \"record\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"params\",\n      \"arguments\"\n    ],\n    \"message\": \"Invalid input: expected record, received string\"\n  }\n]"
+  },
+  "ms": 3
+ },
+ "resourcesRead": {
+  "jsonrpc": "2.0",
+  "id": 11,
+  "error": {
+   "code": -32601,
+   "message": "Method not found"
+  },
+  "ms": 3
+ },
+ "setLevel": {
+  "jsonrpc": "2.0",
+  "id": 12,
+  "error": {
+   "code": -32601,
+   "message": "Method not found"
+  },
+  "ms": 1
+ },
+ "ping": {
+  "result": {},
+  "jsonrpc": "2.0",
+  "id": 13,
+  "ms": 5
+ },
+ "badMethod": {
+  "jsonrpc": "2.0",
+  "id": 14,
+  "error": {
+   "code": -32601,
+   "message": "Method not found"
+  },
+  "ms": 6
+ },
+ "notes": [],
+ "stderr": "",
+ "init_2026-07-28": {
+  "result": {
+   "protocolVersion": "2025-11-25",
+   "capabilities": {
+    "tools": {
+     "listChanged": true
+    }
+   },
+   "serverInfo": {
+    "name": "tsc-backed-mcp",
+    "version": "0.1.0"
+   },
+   "instructions": "TypeScript semantic analysis and guarded renames, using each workspace's own typescript.\n- workspace_load takes an ABSOLUTE path to the root tsconfig.json; call workspace_close when done.\n- workspaceId: read tools may omit it only when exactly one workspace is loaded; mutating tools always require it.\n- Edits: rename_preview -> rename_apply or apply_with_verify (editId) -> revert_last_apply / revert_apply_by_sequence to undo (undo history persists across restarts).\n- Structural (non-semantic) search is out of scope: use ast-grep."
+  },
+  "jsonrpc": "2.0",
+  "id": 1,
+  "ms": 561
+ },
+ "init_1900-01-01": {
+  "result": {
+   "protocolVersion": "2025-11-25",
+   "capabilities": {
+    "tools": {
+     "listChanged": true
+    }
+   },
+   "serverInfo": {
+    "name": "tsc-backed-mcp",
+    "version": "0.1.0"
+   },
+   "instructions": "TypeScript semantic analysis and guarded renames, using each workspace's own typescript.\n- workspace_load takes an ABSOLUTE path to the root tsconfig.json; call workspace_close when done.\n- workspaceId: read tools may omit it only when exactly one workspace is loaded; mutating tools always require it.\n- Edits: rename_preview -> rename_apply or apply_with_verify (editId) -> revert_last_apply / revert_apply_by_sequence to undo (undo history persists across restarts).\n- Structural (non-semantic) search is out of scope: use ast-grep."
+  },
+  "jsonrpc": "2.0",
+  "id": 1,
+  "ms": 609
+ },
+ "init_2025-03-26": {
+  "result": {
+   "protocolVersion": "2025-03-26",
+   "capabilities": {
+    "tools": {
+     "listChanged": true
+    }
+   },
+   "serverInfo": {
+    "name": "tsc-backed-mcp",
+    "version": "0.1.0"
+   },
+   "instructions": "TypeScript semantic analysis and guarded renames, using each workspace's own typescript.\n- workspace_load takes an ABSOLUTE path to the root tsconfig.json; call workspace_close when done.\n- workspaceId: read tools may omit it only when exactly one workspace is loaded; mutating tools always require it.\n- Edits: rename_preview -> rename_apply or apply_with_verify (editId) -> revert_last_apply / revert_apply_by_sequence to undo (undo history persists across restarts).\n- Structural (non-semantic) search is out of scope: use ast-grep."
+  },
+  "jsonrpc": "2.0",
+  "id": 1,
+  "ms": 408
+ },
+ "nextCursor": null,
+ "listResultKeys": [
+  "tools"
+ ],
+ "listAfterMutationEqual": true,
+ "callResultKeys": [
+  "content"
+ ],
+ "structuredContentSeen": false,
+ "callsNotes": [],
+ "listOrderStable": true,
+ "schemaCheck": [
+  {
+   "name": "server_info",
+   "valid": true,
+   "type": "object",
+   "noArg": true,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "workspace_load",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "workspace_list",
+   "valid": true,
+   "type": "object",
+   "noArg": true,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "workspace_status",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "workspace_close",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "diagnostic_details",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "document_symbols",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "find_references",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "get_syntax_tree",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "goto_definition",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "find_implementations",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "goto_type_definition",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "symbol_info",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "symbol_search",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "type_hierarchy",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "callers_callees",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "enclosing_symbol",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "project_diagnostics",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "workspace_diagnostics",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "rename_preview",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": true,
+    "destructiveHint": false,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "rename_apply",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "apply_with_verify",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "revert_last_apply",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "openWorldHint": false
+   }
+  },
+  {
+   "name": "revert_apply_by_sequence",
+   "valid": true,
+   "type": "object",
+   "noArg": false,
+   "nameOk": true,
+   "xmcp": false,
+   "hasOutputSchema": false,
+   "ann": {
+    "readOnlyHint": false,
+    "destructiveHint": true,
+    "openWorldHint": false
+   }
+  }
+ ],
+ "toolNamesUnique": true,
+ "cancelNotes": {},
+ "cancelCallResult": {
+  "ms": 25000,
+  "timeout": true,
+  "text": "\"NO RESPONSE (timeout)\"",
+  "at": 25007
+ },
+ "afterCancelAlive": true,
+ "afterLateCancelAlive": true,
+ "progressNotes": [],
+ "nonJsonStdout": [],
+ "cancelStderr": "",
+ "diagAfterCancelMs": 8698,
+ "eofExit": {
+  "timeout": true
+ },
+ "canaryLeak": false,
+ "serverInfo": {
+  "name": "tsc-backed-mcp",
+  "version": "0.1.0",
+  "protocol": "stdio"
+ }
+}
