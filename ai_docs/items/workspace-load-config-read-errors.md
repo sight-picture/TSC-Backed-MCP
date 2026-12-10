@@ -1,6 +1,6 @@
 # workspace-load-config-read-errors — Distinguish config I/O failure from content refusal
 
-**row:** `workspace-load-config-read-errors` · **pri:** `Low` · **size:** `S` · **verified:** `d7f2748afbdd53fbcd55c42186960c6016b5cbeb` · **deps:** `workspace-load-config-sniff`
+**row:** `workspace-load-config-read-errors` · **pri:** `Low` · **size:** `S` · **verified:** `d7f2748afbdd53fbcd55c42186960c6016b5cbeb`
 
 ## Anchors
 
