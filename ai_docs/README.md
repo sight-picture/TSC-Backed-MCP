@@ -80,7 +80,6 @@ Read [recovery.md](audits/20261205-0003/recovery.md) first; it supersedes confli
 | [audits/20261205-0003/raw/inventory.txt](audits/20261205-0003/raw/inventory.txt) | Historical capture; read recovery.md first |
 | [audits/20261205-0003/_surfaces.md](audits/20261205-0003/_surfaces.md) | Historical audit narrative; read recovery.md first |
 | [items/mcp-cancel-ignored.md](items/mcp-cancel-ignored.md) | Recovered open finding; corrected evidence and recovery context |
-| [items/mcp-stdin-eof-exit.md](items/mcp-stdin-eof-exit.md) | Recovered open finding; corrected evidence and recovery context |
 
 ## Backlog follow-up detail
 
