@@ -49,17 +49,17 @@ const CONFIG_KEYS = ['compilerOptions', 'files', 'include', 'references', 'exten
  * as a default-options project over the whole directory, so it is refused rather than guessed at.
  */
 function resolveConfigPath(path: string): string {
-  if (!existsSync(path)) throw new WorkspaceLoadError(`No tsconfig file at ${path}`);
+  if (!existsSync(path)) throw new WorkspaceLoadError(`No tsconfig file at ${echo(path)}`);
   if (statSync(path).isDirectory()) {
     const candidate = join(path, 'tsconfig.json');
     if (!existsSync(candidate)) {
       throw new WorkspaceLoadError(
-        `${path} is a directory and ${candidate} does not exist; pass the absolute path of the workspace's tsconfig.json`,
+        `${echo(path)} is a directory and ${echo(candidate)} does not exist; pass the absolute path of the workspace's tsconfig.json`,
       );
     }
     path = candidate;
   }
-  if (!statSync(path).isFile()) throw new WorkspaceLoadError(`${path} is not a regular file`);
+  if (!statSync(path).isFile()) throw new WorkspaceLoadError(`${echo(path)} is not a regular file`);
   if (CONFIG_NAME.test(basename(path))) return path;
   let text: string;
   try {
@@ -81,7 +81,7 @@ function resolveConfigPath(path: string): string {
     parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) && CONFIG_KEYS.some((k) => k in parsed);
   if (!isConfig) {
     throw new WorkspaceLoadError(
-      `${path} is not a TypeScript/JavaScript project config: expected a tsconfig*.json/jsconfig*.json file, ` +
+      `${echo(path)} is not a TypeScript/JavaScript project config: expected a tsconfig*.json/jsconfig*.json file, ` +
         `or a JSON file with at least one of ${CONFIG_KEYS.join(', ')}`,
     );
   }
@@ -129,7 +129,9 @@ export class Runtime {
 
   async load(path: string): Promise<WorkspaceSummary & { version: string; projects: ProjectInfo[]; failed?: FailedProject[] }> {
     if (typeof path !== 'string' || !isAbsolute(path)) {
-      throw new WorkspaceLoadError(`workspace_load needs an ABSOLUTE path to a tsconfig.json; got ${JSON.stringify(path)}`);
+      throw new WorkspaceLoadError(
+        `workspace_load needs an ABSOLUTE path to a tsconfig.json; got ${JSON.stringify(typeof path === 'string' ? echo(path) : path)}`,
+      );
     }
     path = resolveConfigPath(path);
     const existed = this.registry.list().length;
