@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Runtime, WorkspaceLoadError } from '../src/host/runtime.js';
@@ -7,6 +8,8 @@ import { createApplyIo } from '../src/tools/apply-io.js';
 import { WorkspaceIdRequiredError } from '../src/core/workspace-registry.js';
 import { PreconditionDriftError } from '../src/host/edit-store.js';
 import { createRefusedWorkspace, REFUSED_TS_VERSION } from './helpers/refused-workspace.js';
+
+vi.mock('node:fs', { spy: true });
 
 let root: string;
 let rt: Runtime;
@@ -74,12 +77,46 @@ describe('Runtime workspace lifecycle', () => {
     expect(rt.list()).toHaveLength(1);
   });
 
-  it('a directory without a tsconfig.json fails naming the candidate path', async () => {
+  it.each([
+    ['missing', 'does not exist'],
+    ['directory', 'is not a regular file'],
+  ])('a directory with a %s tsconfig.json fails naming the candidate and reason', async (kind, reason) => {
     const dir = join(root, 'src');
-    const err = await rt.load(dir).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(WorkspaceLoadError);
-    expect((err as Error).message).toContain(join(dir, 'tsconfig.json'));
-    expect(rt.list()).toEqual([]);
+    const candidate = join(dir, 'tsconfig.json');
+    if (kind === 'directory') mkdirSync(candidate);
+    const spawn = vi.spyOn(rt.supervisor, 'spawn');
+    try {
+      const err = await rt.load(dir).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(WorkspaceLoadError);
+      expect((err as Error).message).toContain(candidate);
+      expect((err as Error).message).toContain(reason);
+      expect(rt.list()).toEqual([]);
+      expect(spawn).not.toHaveBeenCalled();
+    } finally {
+      spawn.mockRestore();
+    }
+  });
+
+  it('rejects a direct non-file input naming its path and kind', async () => {
+    const stat = fs.statSync(tsconfig);
+    const isFile = vi.spyOn(stat, 'isFile').mockReturnValue(false);
+    const { statSync } = await vi.importActual<typeof import('node:fs')>('node:fs');
+    const metadata = vi.spyOn(fs, 'statSync').mockImplementation((...args) =>
+      args[0] === tsconfig ? stat : statSync(...args),
+    );
+    const spawn = vi.spyOn(rt.supervisor, 'spawn');
+    try {
+      const err = await rt.load(tsconfig).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(WorkspaceLoadError);
+      expect((err as Error).message).toContain(tsconfig);
+      expect((err as Error).message).toContain('is not a regular file');
+      expect(rt.list()).toEqual([]);
+      expect(spawn).not.toHaveBeenCalled();
+    } finally {
+      spawn.mockRestore();
+      metadata.mockRestore();
+      isFile.mockRestore();
+    }
   });
 
   it('refuses a file that is not a TS/JS project config (e.g. package.json)', async () => {

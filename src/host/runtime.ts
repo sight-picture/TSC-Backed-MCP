@@ -51,12 +51,14 @@ function resolveConfigPath(path: string): string {
   if (!existsSync(path)) throw new WorkspaceLoadError(`No tsconfig file at ${path}`);
   if (statSync(path).isDirectory()) {
     const candidate = join(path, 'tsconfig.json');
-    if (existsSync(candidate) && statSync(candidate).isFile()) return candidate;
-    throw new WorkspaceLoadError(
-      `${path} is a directory and ${candidate} does not exist; pass the absolute path of the workspace's tsconfig.json`,
-    );
+    if (!existsSync(candidate)) {
+      throw new WorkspaceLoadError(
+        `${path} is a directory and ${candidate} does not exist; pass the absolute path of the workspace's tsconfig.json`,
+      );
+    }
+    path = candidate;
   }
-  if (!statSync(path).isFile()) throw new WorkspaceLoadError(`No tsconfig file at ${path}`);
+  if (!statSync(path).isFile()) throw new WorkspaceLoadError(`${path} is not a regular file`);
   if (CONFIG_NAME.test(basename(path))) return path;
   let parsed: unknown;
   try {
