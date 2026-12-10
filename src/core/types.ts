@@ -7,6 +7,8 @@ export type FileChange = { fileName: string; textChanges: TextChange[] };
  * (core/diagnostics-delta.ts) ignores every position field.
  */
 export type Diagnostic = { file: string; code: number; message: string; start?: number; line?: number; character?: number };
+/** Internal host-to-tool warnings retain path identity until shaping; MCP output remains string[]. */
+export type ApplyWarning = string | { kind: 'unchecked-files'; files: string[] };
 /** `before`/`after` are the file TEXT pre-/post-edit (plain JSON, persistable). Undo hashes `after` on demand and refuses if the file matches neither side. */
 export type UndoRecord = { sequence: number; files: { fileName: string; before: string; after: string }[] };
 export type EditPreview = {

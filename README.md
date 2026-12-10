@@ -73,6 +73,10 @@ Then ask the client to call `workspace_load` with the absolute path of a `tsconf
 - Undo history persists across a server restart and is capped (50 records / 20 MB of before+after text, oldest evicted first).
 - No file operations (move, create, delete) yet.
 
+## Supported package surface
+
+The supported interfaces are the MCP tools, the stdio CLI, and documented configuration. Deep imports into implementation modules such as `host`, `compiler`, `core`, or `tools` are internal and are not stable supported library APIs. Shipped JavaScript and type declarations do not confer API support; package exports remain unrestricted. See [ADR 0003](docs/adr/0003-supported-package-surface.md) for the boundary and migration guidance.
+
 ## Development
 
 ```bash
