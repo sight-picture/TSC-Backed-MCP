@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Migration — next minor release
+
+- The supported package surface is MCP tools, the stdio CLI, and documented configuration. Implementation deep imports are internal, even where JavaScript and declarations are shipped; package exports remain unrestricted. See [ADR 0003](docs/adr/0003-supported-package-surface.md).
+- Raw internal `ApplyResult`/`VerifyResult` warnings and `RawWriterResult` input change from `string[]` to `ApplyWarning[]`: ordinary strings or `{ kind: 'unchecked-files'; files: string[] }`. Deep-import integrations should migrate to supported MCP calls. Deliberate unsupported internal callers must distinguish strings from the payload and render its files relative to the workspace before presentation. MCP result warnings remain `string[]` with no schema change; unchecked in-root paths now render relative to the workspace, while external paths retain the existing `external` metadata. This change is scheduled for the next minor release; no version bump is included here.
+
 ### Fixed
 
 - Test suite de-flaked under host load: the refresh-cost racing-write test now triggers its write inside the parse and ages inputs by backdating mtimes (no wall-clock margin); the `npm pack` packaging test has a pack-sized budget plus a child timeout; the real-repo smoke suite moved out of `npm test` into `npm run test:smoke`; and global setup purges scratch dirs a previous run leaked, which had failed the matrix no-stray-dirs check on every later run.
