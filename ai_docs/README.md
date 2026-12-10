@@ -85,4 +85,5 @@ Read [recovery.md](audits/20261205-0003/recovery.md) first; it supersedes confli
 
 | Document | Purpose |
 |---|---|
+| [items/mcp-cancel-falsy-request-id.md](items/mcp-cancel-falsy-request-id.md) | SDK cancellation guard ignores valid falsy request IDs |
 | [items/post-merge-build-status.md](items/post-merge-build-status.md) | Automatic rebuild failure status and regression criteria |
