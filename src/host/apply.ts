@@ -1,7 +1,7 @@
 import { ReadOnlyViolationError } from '../core/read-only.js';
 import { diagnosticsDelta } from '../core/diagnostics-delta.js';
 import { pathKey } from '../core/paths.js';
-import type { Diagnostic, EditPreview, UndoRecord } from '../core/types.js';
+import type { ApplyWarning, Diagnostic, EditPreview, UndoRecord } from '../core/types.js';
 import { PartialWriteError, RevertFailedError, type EditIo, type EditStore } from './edit-store.js';
 import type { Supervisor } from './supervisor.js';
 import { saveUndoState } from './undo-store.js';
@@ -34,7 +34,7 @@ export type DiagnosticsDelta = { added: Diagnostic[]; removed: Diagnostic[] };
 
 // `diagnosticsDelta` is set by rename_apply only (against the preview's diagnosticsBefore); it is
 // null when the after-diagnostics could not be obtained (a warning says why) and absent on reverts.
-export type ApplyResult = { sequence: number; files: string[]; warnings: string[]; diagnosticsDelta?: DiagnosticsDelta | null };
+export type ApplyResult = { sequence: number; files: string[]; warnings: ApplyWarning[]; diagnosticsDelta?: DiagnosticsDelta | null };
 
 async function invalidate(deps: ApplyDeps, files: string[]): Promise<string[]> {
   if (files.length === 0) return [];
@@ -63,7 +63,7 @@ async function deltaAgainst(
   deps: ApplyDeps,
   files: string[],
   before: Diagnostic[],
-): Promise<{ delta: DiagnosticsDelta | null; warnings: string[] }> {
+): Promise<{ delta: DiagnosticsDelta | null; warnings: ApplyWarning[] }> {
   try {
     const r = await deps.supervisor.request<{ diagnostics: Diagnostic[]; unchecked?: string[] }>(deps.workspaceId, {
       kind: 'diagnostics',
@@ -73,8 +73,7 @@ async function deltaAgainst(
     // re-checked: leave its "before" out too, or its old diagnostics would all read as removed.
     const skip = new Set((r.unchecked ?? []).map(pathKey));
     const comparable = before.filter((d) => !skip.has(pathKey(d.file)));
-    const warnings =
-      skip.size > 0 ? [`diagnosticsDelta excludes files that could not be checked (no healthy project owns them): ${[...(r.unchecked ?? [])].join(', ')}`] : [];
+    const warnings: ApplyWarning[] = skip.size > 0 ? [{ kind: 'unchecked-files', files: [...(r.unchecked ?? [])] }] : [];
     return { delta: diagnosticsDelta(comparable, r.diagnostics), warnings };
   } catch (e) {
     return {
