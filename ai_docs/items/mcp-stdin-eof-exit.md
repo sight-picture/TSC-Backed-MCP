@@ -1,6 +1,6 @@
 # mcp-stdin-eof-exit — Exit the host on stdin EOF
 
-**row:** `mcp-stdin-eof-exit` · **pri:** `Medium` · **size:** `S` · **historical verified claim:** `7e2fcfd984c1ca950e42c757f3e52c1f7d725573` · **verified:** `7283edc00e16f6daeccb5e53a3f2379de8e0e998`
+**row:** `mcp-stdin-eof-exit` · **pri:** `Medium` · **size:** `S` · **historical verified claim:** `7e2fcfd984c1ca950e42c757f3e52c1f7d725573`
 
 ## Anchors
 
@@ -9,8 +9,10 @@
 
 ## Acceptance
 
-- [ ] With a workspace loaded, closing the host stdin ends the host and its worker within 5 s (BP-X-03).
-- [ ] A test spawns the real CLI, loads a fixture, ends stdin and asserts exit plus no surviving worker pid.
+- [ ] With an idle loaded workspace, closing host stdin ends the host and its worker within 5 seconds; a real-CLI test verifies exit and no surviving worker PID.
+- [ ] EOF stops admission of new calls and drains calls already accepted before disposing the runtime. Active calls may exceed 5 seconds so apply verification or rollback can finish. Tests verify active apply completion/rollback, startup draining, and idempotent cleanup.
+
+Supporting conditions: preserve existing explicit SIGINT/SIGTERM behavior; do not force-exit an active apply on EOF.
 
 ## Classification
 
@@ -26,3 +28,7 @@ L0 / pre-existing / P2 / I5. Closing client stdin with a loaded workspace can le
 ## Context
 
 The existing shutdown path at src/host/server.ts:119-122 disposes the runtime and exits. The current locked SDK source preserves the historical missing-EOF mechanism; recovery did not replay the CLI lifecycle at runtime.
+
+## Notes
+
+Operator decision 2026-12-10: approved the minimal accepted-call drain (V3) and clarified the deadline. Original acceptance required every loaded EOF exit within 5 s; revised acceptance applies 5 s to idle sessions, allowing accepted calls to finish before disposal. This preserves apply verification/rollback. Fresh baseline at d7f2748: loaded host and worker remained alive after 5.1 s; unloaded host exited in about 10 ms. Probe owned processes were reaped; no implementation success is claimed.
