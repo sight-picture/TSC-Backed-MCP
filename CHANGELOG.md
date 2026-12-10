@@ -60,6 +60,7 @@
 
 ### Changed
 
+- **Next minor release — protocol correction:** Unknown tools (including tools hidden in read-only mode) and malformed `tools/call` parameters that pass generic JSON-RPC validation now return JSON-RPC `-32602`. Clients should catch protocol errors for these cases and use `tools/list` to discover available tools. Tool argument-validation and execution failures continue returning `isError` results. See [ADR 0002](docs/adr/0002-mcp-protocol-error-shapes.md).
 - **BREAKING:** `find_references`/`rename_preview` now search every sibling project whose program can see the queried file, not just its owner; `find_references` reports `projects` (was `project`).
 - **BREAKING:** **BREAKING:** `document_symbols` results are now capped (optional `cap`, default 100) and report the true total; import and re-export bindings (navigation-tree `alias` items) are omitted from `symbols` and counted in `importsOmitted`.
 - **BREAKING:** position tools (`find_references`, `goto_definition`, `rename_preview` and every new one) take `file` + `line` + `text` (+ `occurrence`) instead of a character offset, accept workspace-relative files, and return hits grouped by relative file as `{line, text, src}` (default cap 100). `document_symbols` items are `{name, kind, line, text}` (was `start`). `rename_preview` lists affected files workspace-relative (its diff headers stay absolute).
