@@ -82,3 +82,9 @@ Read [recovery.md](audits/20261205-0003/recovery.md) first; it supersedes confli
 | [items/mcp-cancel-ignored.md](items/mcp-cancel-ignored.md) | Recovered open finding; corrected evidence and recovery context |
 | [items/mcp-stdin-eof-exit.md](items/mcp-stdin-eof-exit.md) | Recovered open finding; corrected evidence and recovery context |
 | [items/mcp-protocol-error-shapes.md](items/mcp-protocol-error-shapes.md) | Recovered open finding; corrected evidence and recovery context |
+
+## Backlog follow-up detail
+
+| Document | Purpose |
+|---|---|
+| [items/post-merge-build-status.md](items/post-merge-build-status.md) | Automatic rebuild failure status and regression criteria |
