@@ -7,9 +7,9 @@ import { collectDiagnostics } from '../compiler/diagnostics.js';
 import { NoOwnerError, resolveOwner } from '../core/ownership.js';
 import { normalizePath, pathKey } from '../core/paths.js';
 import { TsconfigCycleError } from '../core/tsconfig-graph.js';
-import { LineIndex, codeIdentifiers, describeSpan, resolveToken, type Token } from '../core/position.js';
+import { LineIndex, describeSpan, resolveToken, type Token } from '../core/position.js';
 import type { FailedProject, RawHit } from '../core/results.js';
-import { FileNotFoundError, InvalidArgumentError, InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
+import { FileNotFoundError, InvalidArgumentError, InvalidTsconfigError } from '../core/request-errors.js';
 import type { Diagnostic } from '../core/types.js';
 
 export type WorkerState = {
@@ -318,11 +318,7 @@ export function readerOf(state: WorkerState, file: string): ProjectHost {
 // The wording deliberately avoids the word "position" so the range assertions in
 // test/read-tools.test.ts cannot absorb it.
 export function sourceOf(owner: ProjectHost, file: string): string {
-  const sf = owner.getProgram().getSourceFile(file) as { text: string } | undefined;
-  if (sf === undefined) {
-    throw new SourceUnreadableError(`cannot read ${file}: project ${owner.node.path} lists it but no source text is available`);
-  }
-  return sf.text;
+  return owner.sourceFile(file).text;
 }
 
 export function checkedPosition(owner: ProjectHost, file: string, raw: unknown): number {
@@ -342,8 +338,7 @@ export type Located = { position: number; at: { line: number; character: number 
  * choose one and the token repeats on the line.
  */
 export function locate(owner: ProjectHost, file: string, req: WorkerRequest): Located {
-  const text = sourceOf(owner, file);
-  const index = new LineIndex(text);
+  const { index, tokens } = owner.sourcePositions(file);
   if (req.line !== undefined) {
     if (typeof req.text !== 'string' || req.text.length === 0) {
       throw new InvalidArgumentError('`text` is required with `line`: the identifier on that line');
@@ -352,7 +347,7 @@ export function locate(owner: ProjectHost, file: string, req: WorkerRequest): Lo
       line: Number(req.line),
       text: req.text,
       occurrence: req.occurrence === undefined ? undefined : Number(req.occurrence),
-    });
+    }, tokens);
     return {
       position: r.offset,
       at: { line: r.line, character: r.character },
@@ -374,8 +369,7 @@ export function hitFactory(): (p: ProjectHost, fileName: string, start: number, 
     const key = pathKey(file);
     let entry = cache.get(key);
     if (!entry) {
-      const text = sourceOf(p, fileName);
-      entry = { index: new LineIndex(text), tokens: codeIdentifiers(text) };
+      entry = p.sourcePositions(fileName);
       cache.set(key, entry);
     }
     const d = describeSpan(entry.index, entry.tokens, start, length);

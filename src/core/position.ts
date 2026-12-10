@@ -95,8 +95,8 @@ export const RESERVED_WORDS: ReadonlySet<string> = new Set([
  * `export const` etc.), but a reserved word is not addressable by `resolveToken` (RESERVED_WORDS).
  * Non-ASCII characters count as identifier characters (an approximation), except the Unicode
  * whitespace separators (ID_START_CLASS).
- * A `/` starts a regex literal unless the previous token ends an operand: a non-keyword word, a
- * number, string, template or regex, `)`, `]`, `}`, or a postfix `++`/`--` (then it is division).
+ * A `/` starts a regex literal unless the previous token ends an operand: a non-keyword word or
+ * member name, a number, string, template or regex, `)`, `]`, `}`, or a postfix `++`/`--` (then it is division).
  * An unclosed regex on its line falls back to division. Documented limit: a regex directly after
  * `)` or a block-closing `}` (`if (x) /re/.test(s)`) is read as division, so its letters read as code.
  */
@@ -222,7 +222,8 @@ export function codeIdentifiers(text: string): Token[] {
         i += c === '#' ? 2 : 1;
         while (i < n && isIdPart(text[i]!)) i++;
         out.push({ start, end: i, text: text.slice(start, i) });
-        prevKind = WORD;
+        // A member name ends an operand even when its spelling is a regex-prefix keyword.
+        prevKind = prevKind === PUNCT && prevText === '.' ? OPERAND : WORD;
         prevText = c === '#' ? '' : text.slice(start, i);
         continue;
       }
@@ -234,6 +235,14 @@ export function codeIdentifiers(text: string): Token[] {
           else break;
         }
         prevKind = OPERAND;
+        continue;
+      }
+      if (c === '.' && text.slice(i, i + 3) === '...') {
+        // Spread begins an expression; its final dot is not member access.
+        prevKind = PUNCT;
+        prevText = '...';
+        prevPos = i;
+        i += 3;
         continue;
       }
       if (!/\s/.test(c)) {

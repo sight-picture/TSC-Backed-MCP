@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { resolveTypeScript } from '../../src/compiler/resolve-typescript.js';
+import { sourcePositions } from '../../src/compiler/source-positions.js';
+import { codeIdentifiers, describeSpan, resolveToken } from '../../src/core/position.js';
 import { buildKindNamer } from '../../src/core/syntax-kind-names.js';
 import { Runtime } from '../../src/host/runtime.js';
 import { Supervisor } from '../../src/host/supervisor.js';
@@ -105,4 +107,158 @@ describe.each(VERSIONS)('read surface on TypeScript %s', (version) => {
       sup.killAll();
     }
   }, 60_000);
+});
+
+describe.each(VERSIONS)('JSX positions on TypeScript %s', (version) => {
+  let sup: Supervisor;
+  let file: string;
+  const lines = [
+    'export const hidden = 2;',
+    'export const view = <><Box title="hidden" value={hidden}>hidden .return /hidden/ <Box>{hidden}</Box> hidden {hidden}</Box></>;',
+    'export const multiline = <Box>',
+    'export const hidden "hidden" /* hidden */ // hidden',
+    '<><Box>{hidden}</Box></> hidden {hidden}',
+    '</Box>; export const after = hidden;',
+    'export const prose = <Box>later</Box>; export const later = hidden;',
+    'export const plain = <Box>hidden .return /hidden/ {hidden}</Box>;',
+  ];
+  beforeAll(async () => {
+    const copy = matrixCopy(version, 'oop', scratch, '.jsx-');
+    file = join(copy, 'src/positions.tsx');
+    writeFileSync(file, lines.join('\n'));
+    writeFileSync(join(copy, 'src/member.tsx'), 'const a = { of: 6, in: 6 }; const b = 2; const c = 3;\nexport const view = <Box value={a.of / b / c}>{a.in / b / c}</Box>;');
+    sup = new Supervisor();
+    await sup.spawn('ws_jsx', join(copy, 'tsconfig.json'));
+  }, 120_000);
+  afterAll(() => sup?.killAll());
+  type Answer = {
+    at: { line: number; character: number };
+    occurrences?: number;
+    items: { file: string; start: number; line: number; text: string; occ?: number }[];
+  };
+  it('default queries skip child prose and preserve attributes and nested expressions', async () => {
+    for (const [line, needles] of [
+      [2, ['value={hidden}', '{hidden}</Box>', '{hidden}</Box></>']],
+      [5, ['{hidden}</Box>', '{hidden}']],
+      [6, ['= hidden']],
+      [8, ['{hidden}']],
+    ] as const) {
+      for (let i = 0; i < needles.length; i++) {
+        const needle = needles[i]!;
+        const start = i === needles.length - 1 ? lines[line - 1]!.lastIndexOf(needle) : lines[line - 1]!.indexOf(needle);
+        const character = start + needle.indexOf('hidden') + 1;
+        const answer = await sup.request('ws_jsx', { kind: 'gotoDefinition', file, line, text: 'hidden', ...(i ? { occurrence: i + 1 } : {}) }) as Answer;
+        expect(answer.at).toEqual({ line, character });
+        expect(answer.items).toHaveLength(1);
+        expect(answer.items[0]).toMatchObject({ line: 1, text: 'hidden' });
+      }
+    }
+    await expect(sup.request('ws_jsx', { kind: 'gotoDefinition', file, line: 4, text: 'hidden' })).rejects.toMatchObject({ code: 'SymbolNotOnLine' });
+  });
+  it('reference occurrences exclude prose and round-trip every returned hit', async () => {
+    const answer = await sup.request('ws_jsx', { kind: 'findReferences', file, line: 1, text: 'hidden' }) as Answer;
+    expect(answer.items).toHaveLength(9);
+    expect(answer.items.filter(h => h.line === 2).map(h => h.occ ?? 1)).toEqual([1, 2, 3]);
+    for (const hit of answer.items) {
+      const again = await sup.request('ws_jsx', { kind: 'gotoDefinition', file, line: hit.line, text: hit.text, occurrence: hit.occ ?? 1 }) as Answer;
+      expect(again.at.character).toBe(hit.start - lines.slice(0, hit.line - 1).reduce((n, s) => n + s.length + 1, 0) + 1);
+      expect(again.items[0]).toMatchObject({ line: 1, text: 'hidden' });
+    }
+  });
+  it('document symbols after same-spelled prose round-trip without counting that prose', async () => {
+    const answer = await sup.request('ws_jsx', { kind: 'documentSymbols', file }) as { symbols: { name: string; line: number; text: string; occ?: number }[] };
+    const symbol = answer.symbols.find(s => s.name === 'later')!;
+    expect(symbol).toMatchObject({ line: 7, text: 'later' });
+    expect(symbol.occ ?? 1).toBe(1);
+    const again = await sup.request('ws_jsx', { kind: 'gotoDefinition', file, line: symbol.line, text: symbol.text, occurrence: symbol.occ ?? 1 }) as Answer;
+    expect(again.at.character).toBe(lines[6]!.lastIndexOf('later') + 1);
+  });
+  it('resolves division operands inside JSX attributes and expressions', async () => {
+    const memberFile = resolve(file, '../member.tsx');
+    const line = 'export const view = <Box value={a.of / b / c}>{a.in / b / c}</Box>;';
+    for (const text of ['b', 'c']) {
+      const needle = '/ ' + text;
+      for (const occurrence of [1, 2]) {
+        const start = occurrence === 1 ? line.indexOf(needle) : line.lastIndexOf(needle);
+        const answer = await sup.request('ws_jsx', { kind: 'gotoDefinition', file: memberFile, line: 2, text, occurrence }) as Answer;
+        expect(answer.at.character).toBe(start + 3);
+        expect(answer.items).toHaveLength(1);
+        expect(answer.items[0]).toMatchObject({ line: 1, text });
+      }
+    }
+  });
+  it('line-only enclosing symbol does not step over declaration-like JSX prose', async () => {
+    const answer = await sup.request('ws_jsx', { kind: 'enclosingSymbol', file, line: 4 }) as { at: { line: number; character: number }; chain: { name: string }[] };
+    expect(answer.at).toEqual({ line: 4, character: 1 });
+    expect(answer.chain.map(s => s.name)).toContain('multiline');
+  });
+});
+
+type PositionTestCompiler = Parameters<typeof sourcePositions>[0] & {
+  ScriptTarget: { Latest: number };
+  createSourceFile(file: string, text: string, target: number, parents: boolean): Parameters<typeof sourcePositions>[1];
+};
+
+describe.each(VERSIONS)('source spelling and JSX selection on TypeScript %s', version => {
+  const compiler = () => resolveTypeScript(resolve('test/matrix', `ts-${version}`)).ts as PositionTestCompiler;
+
+  it.each(['sample.ts', 'sample.js', 'sample.jsx', 'sample.tsx'])('preserves scanner tokens when %s has no JSX', file => {
+    const ts = compiler();
+    const text = 'if (ok) /hidden/.test(value); a.of / b / c; /* comment */ "string"; `raw ${code}`;';
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    expect(sourcePositions(ts, source).tokens).toEqual(codeIdentifiers(text));
+  });
+
+  it.each(['sample.js', 'sample.jsx', 'sample.tsx'])('preserves exact code-name segments and offsets in %s with JSX', file => {
+    const ts = compiler();
+    const text = 'const view = <custom-element data-test="hidden" ns:prop={value}><ns:tag />hidden</custom-element>;';
+    const { index, tokens } = sourcePositions(ts, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true));
+    const expected = ['const', 'view', 'custom', 'element', 'data', 'test', 'ns', 'prop', 'value', 'ns', 'tag', 'custom', 'element'];
+    expect(tokens.map(t => t.text)).toEqual(expected);
+    let cursor = 0;
+    for (const name of expected) {
+      const start = text.indexOf(name, cursor);
+      const token = tokens.find(t => t.start === start)!;
+      expect(token).toEqual({ text: name, start, end: start + name.length });
+      if (name !== 'const') {
+        const span = describeSpan(index, tokens, start, name.length);
+        expect(resolveToken(index, { line: span.line, text: span.text, occurrence: span.occ }, tokens).offset).toBe(start);
+      }
+      cursor = start + name.length;
+    }
+    expect(() => resolveToken(index, { line: 1, text: 'custom-element' }, tokens)).toThrow();
+  });
+
+  it.each([
+    ['const view = <Box />; if (ok) /hidden/.test(value);', ['const', 'view', 'Box', 'if', 'ok', 'test', 'value']],
+    ['const view = <Box>{hidden}</', ['const', 'view', 'Box', 'hidden']],
+  ] as const)('classifies standalone and compiler-recovered JSX: %s', (text, expected) => {
+    const ts = compiler();
+    const { tokens } = sourcePositions(ts, ts.createSourceFile('sample.tsx', text, ts.ScriptTarget.Latest, true));
+    expect(tokens.map(t => t.text)).toEqual(expected);
+    expect(tokens.every(t => t.end > t.start)).toBe(true);
+  });
+
+  it('keeps private names and the existing escaped-name approximation without decoded aliases', () => {
+    const ts = compiler();
+    const escaped = String.raw`\u0061bc`;
+    const text = `class C { #value = 1; method() { const ${escaped} = 2; return <Box>{this.#value}{${escaped}}</Box>; } }`;
+    const { index, tokens } = sourcePositions(ts, ts.createSourceFile('sample.tsx', text, ts.ScriptTarget.Latest, true));
+    for (const name of ['#value', 'u0061bc']) {
+      const starts = [text.indexOf(name), text.lastIndexOf(name)];
+      expect(tokens.filter(t => t.text === name)).toEqual(starts.map(start => ({ text: name, start, end: start + name.length })));
+      for (let i = 0; i < starts.length; i++) {
+        expect(resolveToken(index, { line: 1, text: name, occurrence: i + 1 }, tokens).offset).toBe(starts[i]);
+      }
+    }
+    expect(tokens.some(t => t.text === 'abc')).toBe(false);
+  });
+
+  it('skips JSDoc, prose, regex and template raw text but traverses nested JSX and substitutions', () => {
+    const ts = compiler();
+    const text = '/** @param hidden prose */ function f(hidden) { return <Box value={`hidden ${hidden}`}>hidden {`hidden ${<Box>{hidden}</Box>}`}{/hidden/.test(hidden)}</Box>; }';
+    const { tokens } = sourcePositions(ts, ts.createSourceFile('sample.tsx', text, ts.ScriptTarget.Latest, true));
+    const starts = ['f(hidden)', '${hidden}', '{hidden}</Box>', '.test(hidden)'].map(needle => text.indexOf(needle) + needle.indexOf('hidden'));
+    expect(tokens.filter(t => t.text === 'hidden').map(t => t.start)).toEqual(starts);
+  });
 });

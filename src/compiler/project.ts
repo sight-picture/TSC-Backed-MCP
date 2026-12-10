@@ -3,7 +3,8 @@ import { ScriptVersions, createHostConfig } from './snapshot-host.js';
 import { readConfigTracked, resolveReferencePath, type ConfigInputs } from './config-inputs.js';
 import { EmptyGraphError, resolveGraph, type ConfigNode } from '../core/tsconfig-graph.js';
 import { normalizePath, pathKey } from '../core/paths.js';
-import { InvalidTsconfigError } from '../core/request-errors.js';
+import { sourcePositions } from './source-positions.js';
+import { InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
 
 type Ts = any; // the dynamically loaded instance; shape is guarded by TsApi
 
@@ -139,6 +140,18 @@ export class ProjectHost {
     this.#ls = undefined;
     ls.dispose();
     return true;
+  }
+
+  sourceFile(file: string): Parameters<typeof sourcePositions>[1] {
+    const source = this.getProgram().getSourceFile(file);
+    if (source === undefined) {
+      throw new SourceUnreadableError(`cannot read ${file}: project ${this.node.path} lists it but no source text is available`);
+    }
+    return source;
+  }
+
+  sourcePositions(file: string): ReturnType<typeof sourcePositions> {
+    return sourcePositions(this.ts, this.sourceFile(file));
   }
 
   getProgram(): any {

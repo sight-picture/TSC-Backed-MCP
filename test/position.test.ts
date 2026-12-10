@@ -115,6 +115,7 @@ describe('codeIdentifiers', () => {
 
   it('DOCUMENTED LIMIT: a regex directly after `)` or a block `}` reads as division', () => {
     expect(names('if (x) /ab/.test(s)')).toEqual(['if', 'x', 'ab', 'test', 's']);
+    expect(names('if (x) {} /ab/.test(s)')).toEqual(['if', 'x', 'ab', 'test', 's']);
   });
 
   it('a \\ line continuation in a string consumes \\r\\n as one unit', () => {
@@ -297,5 +298,39 @@ describe('describeSpan', () => {
     const src = 'a.b;';
     const d = describeSpan(new LineIndex(src), codeIdentifiers(src), 1, 2);
     expect(d).toEqual({ line: 1, character: 2, text: '.b', occ: 1 });
+  });
+});
+
+describe('keyword member division', () => {
+  it.each(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await'])(
+    'treats member %s as an operand while preserving reserved-word query refusal',
+    word => {
+      const text = `a.${word} / b / c`;
+      expect(names(text)).toEqual(['a', word, 'b', 'c']);
+      expect(resolveToken(new LineIndex(text), { line: 1, text: 'b' }).offset).toBe(text.indexOf('b'));
+      if (RESERVED_WORDS.has(word)) {
+        expect(() => resolveToken(new LineIndex(text), { line: 1, text: word })).toThrowError(SymbolNotOnLineError);
+      }
+    },
+  );
+  it.each([
+    ['x.in / 2 / y', ['x', 'in', 'y']],
+    ['a?.of / b / c', ['a', 'of', 'b', 'c']],
+    ['a /* before */ . /* after */ of / b / c', ['a', 'of', 'b', 'c']],
+    ['a. // after dot\nof / b / c', ['a', 'of', 'b', 'c']],
+    ['1..of / b / c', ['of', 'b', 'c']],
+    ['`raw ${a.of / b / c}`', ['a', 'of', 'b', 'c']],
+  ])('preserves operands in %s', (text, expected) => {
+    expect(names(text as string)).toEqual(expected);
+  });
+  it.each([
+    ['return /hidden/.test(value)', ['return', 'test', 'value']],
+    ['typeof /hidden/', ['typeof']],
+    ['for (const value of /hidden/) {}', ['for', 'const', 'value', 'of']],
+    ['[...typeof /hidden/]', ['typeof']],
+    ['[...await /hidden/]', ['await']],
+    ['[... /hidden/.source]', ['source']],
+  ])('retains genuine regex exclusion in %s', (text, expected) => {
+    expect(names(text as string)).toEqual(expected);
   });
 });
