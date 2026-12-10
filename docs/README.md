@@ -8,3 +8,4 @@
 | Contributing | [Development](../README.md#development) |
 | Build and test commands | [Runtime reference](../ai_docs/runtime.md) |
 | Architecture | [TypeScript 7 support decision](adr/0001-typescript-7-support.md) |
+| Protocol compatibility | [MCP protocol error shapes](adr/0002-mcp-protocol-error-shapes.md) |

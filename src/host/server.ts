@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { getParseErrorMessage } from '@modelcontextprotocol/sdk/server/zod-compat.js';
-import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js';
+import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { listTools } from '../tools/catalog.js';
 import { createApplyIo } from '../tools/apply-io.js';
@@ -11,8 +11,17 @@ import type { ToolDescriptor } from '../tools/types.js';
 import { Runtime } from './runtime.js';
 import { WorkerRemoteError } from './supervisor.js';
 import { WorkspaceRegistryError } from '../core/workspace-registry.js';
+import { echo } from '../core/request-errors.js';
 
 export { listTools };
+
+// Translate canonical parameter failures before the SDK invokes our handler. Keep the SDK's
+// parameter schema (including metadata/task validation and stripping), never substitute defaults.
+const ProtocolCallToolRequestSchema = CallToolRequestSchema.extend({
+  params: CallToolRequestSchema.shape.params.catch(() => {
+    throw new McpError(ErrorCode.InvalidParams, 'Invalid tools/call parameters; expected name and optional object arguments.');
+  }),
+});
 
 function errorText(e: unknown): string {
   if (!(e instanceof Error)) return String(e);
@@ -82,10 +91,10 @@ export function createServer(runtime: Runtime = new Runtime(createApplyIo)): Mcp
   // `additionalProperties` (bytes the tools/list ceiling would pay on every tool).
   // setRequestHandler replaces the SDK handler; Server still re-validates the result. Task
   // augmentation, outputSchema and per-tool enable/disable are bypassed — no tool here uses them.
-  server.server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.server.setRequestHandler(ProtocolCallToolRequestSchema, async (request) => {
     const name = request.params.name;
     const reg = registered.get(name);
-    if (!reg) return errorResult(`Tool ${name} not found`);
+    if (!reg) throw new McpError(ErrorCode.InvalidParams, `Tool ${JSON.stringify(echo(name))} not found; call tools/list for available tools.`);
     const raw: Record<string, unknown> = request.params.arguments ?? {};
     const unknown = Object.keys(raw).filter((k) => !Object.hasOwn(reg.shape, k));
     if (unknown.length > 0) {

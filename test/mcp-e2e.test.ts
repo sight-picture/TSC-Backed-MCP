@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { CallToolResultSchema, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
 import { EXPECTED_TOOLS, WRITERS } from './helpers/tool-names.js';
 
 // The REAL server, over the REAL stdio protocol: `node dist/host/cli.js` driven by the MCP SDK
@@ -88,6 +89,52 @@ describe('MCP server over stdio', () => {
     const r = await call(client, 'server_info');
     expect(r.isError).toBe(false);
     expect(r.json).toMatchObject({ name: 'tsc-backed-mcp', protocol: 'stdio' });
+  });
+
+  it.each([
+    ['absent params', undefined],
+    ['empty params', {}],
+    ['missing name', { arguments: {} }],
+    ['numeric name', { name: 7 }],
+    ['string arguments', { name: 'server_info', arguments: 'bad' }],
+    ['array arguments', { name: 'server_info', arguments: [] }],
+    ['null arguments', { name: 'server_info', arguments: null }],
+    ['number arguments', { name: 'server_info', arguments: 7 }],
+    ['boolean arguments', { name: 'server_info', arguments: false }],
+    ['malformed task', { name: 'server_info', task: { ttl: 'bad' } }],
+  ])('protocol errors: rejects %s and keeps serving', async (_label, params) => {
+    client = await connect();
+    const request = params === undefined ? { method: 'tools/call' } : { method: 'tools/call', params };
+    await expect(client.request(request, CallToolResultSchema)).rejects.toMatchObject({
+      code: ErrorCode.InvalidParams,
+      message: 'MCP error -32602: MCP error -32602: Invalid tools/call parameters; expected name and optional object arguments.',
+    });
+    expect((await call(client, 'server_info')).isError).toBe(false);
+  });
+
+  it.each([
+    ['ordinary', 'unknown_tool', '"unknown_tool"'],
+    ['newline', 'unknown\ntool', '"unknown\\ntool"'],
+    ['oversized', 'x'.repeat(1000), '"' + 'x'.repeat(80) + '… (1000 chars)"'],
+  ])('protocol errors: rejects %s unknown name with bounded discovery guidance', async (_label, name, displayed) => {
+    client = await connect();
+    await expect(client.callTool({ name })).rejects.toMatchObject({
+      code: ErrorCode.InvalidParams,
+      message: 'MCP error -32602: MCP error -32602: Tool ' + displayed + ' not found; call tools/list for available tools.',
+    });
+    expect((await call(client, 'server_info')).isError).toBe(false);
+  });
+
+  it.each([
+    { name: 'server_info' },
+    { name: 'server_info', arguments: {} },
+    { name: 'server_info', _meta: { custom: 'kept' } },
+    { name: 'server_info', extra: 'stripped' },
+  ])('protocol errors: preserves valid canonical parameters %j', async (params) => {
+    client = await connect();
+    const result = await client.request({ method: 'tools/call', params }, CallToolResultSchema);
+    expect(result.isError).not.toBe(true);
+    expect(result.content).toEqual([{ type: 'text', text: expect.stringContaining('"protocol":"stdio"') }]);
   });
 
   it('returns agent-facing instructions on initialize', async () => {
@@ -269,17 +316,12 @@ describe('MCP server over stdio', () => {
       newName: 'salute',
     });
     expect(p.isError, p.text).toBe(false); // previewing is allowed in read-only mode
-    // The tool is not registered at all, so the SDK answers "tool not found" (as a rejection or an
-    // error result depending on its version). The refusal path INSIDE apply (a tool that is
-    // registered but the env var is set) is pinned by test/rename.test.ts and test/runtime.test.ts.
-    const apply = await call(client, 'rename_apply', { workspaceId: 'ws_1', editId: p.json.editId }).catch((e: unknown) => ({
-      isError: true,
-      text: String(e),
-      json: undefined,
-    }));
-    expect(apply.isError).toBe(true);
-    expect(apply.text).toMatch(/rename_apply/);
-    expect(apply.text).toMatch(/not found/i);
+    // Hidden writers use the same unknown-tool protocol refusal as unregistered names.
+    // The apply-layer refusal remains pinned by test/rename.test.ts and test/runtime.test.ts.
+    await expect(client.callTool({ name: 'rename_apply', arguments: { workspaceId: 'ws_1', editId: p.json.editId } })).rejects.toMatchObject({
+      code: ErrorCode.InvalidParams,
+      message: 'MCP error -32602: MCP error -32602: Tool "rename_apply" not found; call tools/list for available tools.',
+    });
     expect(readFileSync(file, 'utf8')).toContain('greet(');
     expect(readFileSync(file, 'utf8')).not.toContain('salute');
   });
