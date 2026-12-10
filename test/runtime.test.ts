@@ -7,6 +7,7 @@ import { Runtime, WorkspaceLoadError } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { WorkspaceIdRequiredError } from '../src/core/workspace-registry.js';
 import { PreconditionDriftError } from '../src/host/edit-store.js';
+import { echo } from '../src/core/request-errors.js';
 import { createRefusedWorkspace, REFUSED_TS_VERSION } from './helpers/refused-workspace.js';
 
 vi.mock('node:fs', { spy: true });
@@ -116,6 +117,39 @@ describe('Runtime workspace lifecycle', () => {
       spawn.mockRestore();
       metadata.mockRestore();
       isFile.mockRestore();
+    }
+  });
+
+  it.each([
+    ['OS code', Object.assign(new Error('permission denied'), { code: 'EACCES' }), 'EACCES'],
+    ['long OS code', Object.assign(new Error('read failed'), { code: 'EIO'.repeat(100) }), 'EIO'.repeat(100)],
+    ['message fallback', new Error('device read failed '.repeat(100)), 'device read failed '.repeat(100)],
+    ['non-Error fallback', 'read failure '.repeat(100), 'read failure '.repeat(100)],
+  ])('reports a custom config read failure using bounded %s', async (_label, failure, reason) => {
+    const custom = join(root, 'build-config.json');
+    writeFileSync(custom, JSON.stringify({ extends: './tsconfig.json' }));
+    const { readFileSync: actualRead } = await vi.importActual<typeof import('node:fs')>('node:fs');
+    const read = vi.spyOn(fs, 'readFileSync').mockImplementation((...args) => {
+      if (args[0] === custom) throw failure;
+      return actualRead(...args);
+    });
+    const spawn = vi.spyOn(rt.supervisor, 'spawn');
+    try {
+      const err = await rt.load(custom).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(WorkspaceLoadError);
+      expect((err as Error).name).toBe('WorkspaceLoadError');
+      expect((err as Error).message).toBe(`Cannot read config ${echo(custom)}: ${echo(reason)}`);
+      expect((err as Error).message).not.toContain('not a TypeScript/JavaScript project config');
+      if (echo(reason) !== reason) {
+        expect((err as Error).message).toContain(`… (${reason.length} chars)`);
+        expect((err as Error).message).not.toContain(reason);
+      }
+      if (echo(custom) !== custom) expect((err as Error).message).not.toContain(custom);
+      expect(rt.list()).toEqual([]);
+      expect(spawn).not.toHaveBeenCalled();
+    } finally {
+      spawn.mockRestore();
+      read.mockRestore();
     }
   });
 

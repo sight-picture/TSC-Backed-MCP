@@ -4,6 +4,7 @@ import { PathEscapeError, assertWithinRoot, normalizePath } from '../core/paths.
 import { WorkspaceRegistry, type WorkspaceEntry } from '../core/workspace-registry.js';
 import type { EditPreview } from '../core/types.js';
 import type { FailedProject } from '../core/results.js';
+import { echo } from '../core/request-errors.js';
 import {
   commitEdit,
   commitEditWithVerify,
@@ -60,9 +61,19 @@ function resolveConfigPath(path: string): string {
   }
   if (!statSync(path).isFile()) throw new WorkspaceLoadError(`${path} is not a regular file`);
   if (CONFIG_NAME.test(basename(path))) return path;
+  let text: string;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch (error) {
+    const reason =
+      error instanceof Error
+        ? 'code' in error && typeof error.code === 'string' ? error.code : error.message
+        : String(error);
+    throw new WorkspaceLoadError(`Cannot read config ${echo(path)}: ${echo(reason)}`);
+  }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(stripJsonc(readFileSync(path, 'utf8')));
+    parsed = JSON.parse(stripJsonc(text));
   } catch {
     parsed = undefined;
   }
