@@ -59,11 +59,74 @@ describe('Runtime workspace lifecycle', () => {
     }
   });
 
-  it.each(['relative/tsconfig.json', 'tsconfig.json', ''])('rejects a non-absolute path %j', async (p) => {
-    await expect(rt.load(p)).rejects.toThrowError(WorkspaceLoadError);
-    await expect(rt.load(p)).rejects.toThrowError(/ABSOLUTE/);
-    expect(rt.list()).toEqual([]);
+  it.each([
+    ['relative config', 'relative/tsconfig.json'],
+    ['bare config', 'tsconfig.json'],
+    ['empty path', ''],
+    ['100000-character path', 'x'.repeat(100000)],
+    ['escaped path', 'relative/"quoted"\\path\n'.repeat(8)],
+  ] as const)('rejects a non-absolute path with bounded text: %s', async (_label, p) => {
+    const spawn = vi.spyOn(rt.supervisor, 'spawn');
+    try {
+      const err = await rt.load(p).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(WorkspaceLoadError);
+      const message = (err as Error).message;
+      expect(Buffer.byteLength(message, 'utf8')).toBeLessThan(1024);
+      expect(message).toBe(`workspace_load needs an ABSOLUTE path to a tsconfig.json; got ${JSON.stringify(echo(p))}`);
+      if (p.length > 80) expect(message).toContain(`… (${p.length} chars)`);
+      expect(rt.list()).toEqual([]);
+      expect(spawn).not.toHaveBeenCalled();
+    } finally {
+      spawn.mockRestore();
+    }
   });
+
+  it.each(['missing', 'directory', 'non-file', 'invalid config', 'short missing'] as const)(
+    'bounds absolute path diagnostics: %s', async (kind) => {
+      const path = resolve('/', kind === 'short missing' ? 'nope.json' : `${'x'.repeat(100)}-custom.json`);
+      const candidate = join(path, 'tsconfig.json');
+      const actual = await vi.importActual<typeof import('node:fs')>('node:fs');
+      const stat = actual.statSync(tsconfig);
+      const isDirectory = vi.spyOn(stat, 'isDirectory').mockReturnValue(kind === 'directory');
+      const isFile = vi.spyOn(stat, 'isFile').mockReturnValue(kind !== 'non-file');
+      const exists = vi.spyOn(fs, 'existsSync').mockImplementation((p) => {
+        if (p === path) return kind !== 'missing' && kind !== 'short missing';
+        if (p === candidate) return false;
+        return actual.existsSync(p);
+      });
+      const metadata = vi.spyOn(fs, 'statSync').mockImplementation((...args) =>
+        args[0] === path ? stat : actual.statSync(...args),
+      );
+      const read = vi.spyOn(fs, 'readFileSync').mockImplementation((...args) =>
+        args[0] === path ? '{}' : actual.readFileSync(...args),
+      );
+      const spawn = vi.spyOn(rt.supervisor, 'spawn');
+      try {
+        const err = await rt.load(path).catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(WorkspaceLoadError);
+        const message = (err as Error).message;
+        expect(Buffer.byteLength(message, 'utf8')).toBeLessThan(1024);
+        const expected = {
+          missing: `No tsconfig file at ${echo(path)}`,
+          directory: `${echo(path)} is a directory and ${echo(candidate)} does not exist; pass the absolute path of the workspace's tsconfig.json`,
+          'non-file': `${echo(path)} is not a regular file`,
+          'invalid config': `${echo(path)} is not a TypeScript/JavaScript project config: expected a tsconfig*.json/jsconfig*.json file, ` +
+            'or a JSON file with at least one of compilerOptions, files, include, references, extends',
+          'short missing': `No tsconfig file at ${path}`,
+        };
+        expect(message).toBe(expected[kind]);
+        expect(rt.list()).toEqual([]);
+        expect(spawn).not.toHaveBeenCalled();
+      } finally {
+        spawn.mockRestore();
+        read.mockRestore();
+        metadata.mockRestore();
+        exists.mockRestore();
+        isFile.mockRestore();
+        isDirectory.mockRestore();
+      }
+    },
+  );
 
   it('rejects a missing file', async () => {
     await expect(rt.load(join(root, 'nope.json'))).rejects.toThrowError(/No tsconfig file/);
@@ -89,7 +152,11 @@ describe('Runtime workspace lifecycle', () => {
     try {
       const err = await rt.load(dir).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(WorkspaceLoadError);
-      expect((err as Error).message).toContain(candidate);
+      expect((err as Error).message).toContain(echo(candidate));
+      if (kind === 'missing') {
+        expect((err as Error).message).toContain(echo(dir));
+        expect((err as Error).message).toContain("pass the absolute path of the workspace's tsconfig.json");
+      }
       expect((err as Error).message).toContain(reason);
       expect(rt.list()).toEqual([]);
       expect(spawn).not.toHaveBeenCalled();
@@ -109,7 +176,7 @@ describe('Runtime workspace lifecycle', () => {
     try {
       const err = await rt.load(tsconfig).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(WorkspaceLoadError);
-      expect((err as Error).message).toContain(tsconfig);
+      expect((err as Error).message).toContain(echo(tsconfig));
       expect((err as Error).message).toContain('is not a regular file');
       expect(rt.list()).toEqual([]);
       expect(spawn).not.toHaveBeenCalled();
@@ -158,7 +225,7 @@ describe('Runtime workspace lifecycle', () => {
     writeFileSync(pkg, JSON.stringify({ name: 'x', version: '1.0.0' }));
     const err = await rt.load(pkg).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(WorkspaceLoadError);
-    expect((err as Error).message).toContain(pkg);
+    expect((err as Error).message).toContain(echo(pkg));
     expect((err as Error).message).toMatch(/not a TypeScript\/JavaScript project config.*compilerOptions/);
     const txt = join(root, 'notes.txt');
     writeFileSync(txt, 'not json at all');
