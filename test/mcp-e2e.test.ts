@@ -210,7 +210,17 @@ describe('MCP server over stdio', () => {
     expect((await call(client, 'server_info', {})).isError).toBe(false);
     const wrongType = await call(client, 'find_references', { file, line: 'three', text: 'use' });
     expect(wrongType.isError).toBe(true);
-    expect(wrongType.text).toMatch(/^Input validation error: Invalid arguments for tool find_references: /);
+    expect(wrongType.text).toBe('Input validation error: Invalid arguments for tool find_references: Invalid input: expected number, received string at line');
+    const arrayType = await call(client, 'project_diagnostics', { files: [7] });
+    expect(arrayType.isError).toBe(true);
+    expect(arrayType.text).toBe('Input validation error: Invalid arguments for tool project_diagnostics: Invalid input: expected string, received number at files[0]');
+    const multipleTypes = await call(client, 'find_references', { file: 7, line: 'three', text: false });
+    expect(multipleTypes.isError).toBe(true);
+    expect(multipleTypes.text).toBe(
+      'Input validation error: Invalid arguments for tool find_references: Invalid input: expected string, received number at file\n' +
+      'Invalid input: expected number, received string at line\n' +
+      'Invalid input: expected string, received boolean at text',
+    );
   });
 
   // The worker pids are found through a PowerShell CIM query, so this only runs on Windows.

@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { getParseErrorMessage } from '@modelcontextprotocol/sdk/server/zod-compat.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { listTools } from '../tools/catalog.js';
@@ -25,18 +26,6 @@ function errorText(e: unknown): string {
 
 function errorResult(text: string): CallToolResult {
   return { isError: true, content: [{ type: 'text', text }] };
-}
-
-// Mirrors the SDK's own zod-issue formatting (zod-compat getParseErrorMessage) so a wrong-type
-// argument reads exactly as it did before this server took over tools/call.
-function issueText(issues: readonly z.core.$ZodIssue[]): string {
-  return issues
-    .map((i) => {
-      if (i.path.length === 0) return i.message;
-      const at = i.path.reduce<string>((acc, seg, n) => (n === 0 ? String(seg) : typeof seg === 'number' ? `${acc}[${seg}]` : `${acc}.${String(seg)}`), '');
-      return `${i.message} at ${at}`;
-    })
-    .join('\n');
 }
 
 type Registered = {
@@ -104,7 +93,7 @@ export function createServer(runtime: Runtime = new Runtime(createApplyIo)): Mcp
     }
     const parsed = await reg.schema.safeParseAsync(raw);
     if (!parsed.success) {
-      return errorResult(`Input validation error: Invalid arguments for tool ${name}: ${issueText(parsed.error.issues)}`);
+      return errorResult(`Input validation error: Invalid arguments for tool ${name}: ${getParseErrorMessage(parsed.error)}`);
     }
     return reg.invoke(parsed.data);
   });
