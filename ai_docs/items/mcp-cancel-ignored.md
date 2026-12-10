@@ -1,6 +1,6 @@
 # mcp-cancel-ignored — Honor notifications/cancelled
 
-**row:** `mcp-cancel-ignored` · **pri:** `Medium` · **size:** `M` · **historical verified claim:** `7e2fcfd984c1ca950e42c757f3e52c1f7d725573` · **verified:** `7283edc00e16f6daeccb5e53a3f2379de8e0e998`
+**row:** `mcp-cancel-ignored` · **pri:** `Medium` · **size:** `M` · **historical verified claim:** `7e2fcfd984c1ca950e42c757f3e52c1f7d725573`
 
 ## Anchors
 
@@ -31,3 +31,7 @@ L1 / pre-existing / P2 / I5. Cancelling a compiler read does not reach applicati
 ## Context
 
 Individual compiler calls are synchronous, but src/worker/entry.ts:19-21, src/worker/handlers/diagnostics.ts:59 and src/worker/context.ts:422 already yield between files. Decide bounded cancellation, the worker communication seam and write atomicity before coding (V3); an IPC-only cooperative design is not established by this audit.
+
+## Notes
+
+2026-12-10 decision checkpoint: unchanged base 5bb756b, real SDK + forked TS 5.9.3 worker over 500 normal files; after explicit cancel, the original diagnostics operation still completed filesChecked=500 while SDK suppressed its reply. Following status returned after 439.6 ms with one request pending; worker completed after 510.8 ms. These are one observational run, not a latency guarantee. All captured workers were reaped. A fresh-reviewed plan needs V3 approval for per-request cooperative IPC stopping at existing diagnostic-file checkpoints, after the current synchronous compiler call (no hard deadline or preemption of wholly synchronous reads); D6 approval for 12 files/one new module; and explicit lifecycle policy: close before deferred forwarding drains normally, already-forwarded cancellation stays effective while EOF waits cleanup, and admitted load/close/apply/revert plus maintenance finish safely. Approval questions sent; no answer assumed, no implementation. SDK falsy-ID guard is separately tracked by mcp-cancel-falsy-request-id. Original acceptance remains unchanged pending the operator decision.
