@@ -1,0 +1,29 @@
+load big                                        370ms     408B
+workspace_status                                  4ms     515B
+workspace_diagnostics (cold)                  11814ms     122B
+workspace_diagnostics (warm)                    100ms     122B
+project_diagnostics default                     117ms     104B
+project_diagnostics cap 5000                    111ms     104B
+project_diagnostics suggestion                  128ms     104B
+find_references ApiError                        277ms    4497B
+find_references tradewiseFetch cap 5000         208ms   15903B
+callers_callees tradewiseFetch                  203ms   15124B
+find_implementations ApiError                    98ms     116B
+type_hierarchy ApiError                          96ms      85B
+symbol_search use (cap 100)                     155ms    4076B
+symbol_search use cap 5000                       96ms    4076B
+symbol_search useState incDecl                  243ms    1197B
+symbol_search Promise incDecl                   215ms    5823B
+symbol_search a (1 char)                        458ms  112659B
+document_symbols big                             76ms    1825B
+get_syntax_tree big default                      60ms    7956B
+get_syntax_tree big depth20 cap5000              73ms  326224B
+get_syntax_tree lib.dom.d.ts max                 69ms     297B
+document_symbols lib.dom.d.ts cap5000            66ms     297B
+find_references string keyword cap 5000          81ms     989B
+rename_preview tradewiseFetch                   130ms   21816B
+rename_preview ApiError                         117ms   20294B
+symbol_info tradewiseFetch                       74ms     500B
+goto_definition                                  61ms     241B
+CHANGED: []
+STDERR: 

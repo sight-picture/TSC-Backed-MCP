@@ -41,3 +41,44 @@ Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` â
 ## Related root files
 
 `../AGENTS.md` (bootstrap router), `../CLAUDE.md` (collapsed pointer to `AGENTS.md`).
+
+## Recovered MCP audit â€” historical evidence
+
+Read [recovery.md](audits/20261205-0003/recovery.md) first; it supersedes conflicting historical conclusions. Original captures and harness text are preserved unchanged.
+
+| Document | Purpose |
+|----------|---------|
+| [audits/20261205-0003/recovery.md](audits/20261205-0003/recovery.md) | Superseding interpretation, provenance limits and current source review |
+| [audits/20261205-0003/01_inventory_mcp.md](audits/20261205-0003/01_inventory_mcp.md) | Historical audit narrative; read recovery.md first |
+| [audits/20261205-0003/02_mcp_tools.md](audits/20261205-0003/02_mcp_tools.md) | Historical audit narrative; read recovery.md first |
+| [audits/20261205-0003/03_mcp_resources.md](audits/20261205-0003/03_mcp_resources.md) | Historical audit narrative; read recovery.md first |
+| [audits/20261205-0003/04_mcp_prompts.md](audits/20261205-0003/04_mcp_prompts.md) | Historical audit narrative; read recovery.md first |
+| [audits/20261205-0003/05_mcp_schemas.md](audits/20261205-0003/05_mcp_schemas.md) | Historical audit narrative; read recovery.md first |
+| [audits/20261205-0003/06_mcp_manifest.md](audits/20261205-0003/06_mcp_manifest.md) | Historical audit narrative; read recovery.md first |
+| [audits/20261205-0003/07_mcp_parity.md](audits/20261205-0003/07_mcp_parity.md) | Historical audit narrative; read recovery.md first |
+| [audits/20261205-0003/08_mcp_bpa.md](audits/20261205-0003/08_mcp_bpa.md) | Historical audit narrative; read recovery.md first |
+| [audits/20261205-0003/harness/battery.mjs.txt](audits/20261205-0003/harness/battery.mjs.txt) | Historical inert harness text; read recovery.md first |
+| [audits/20261205-0003/harness/battery2.mjs.txt](audits/20261205-0003/harness/battery2.mjs.txt) | Historical inert harness text; read recovery.md first |
+| [audits/20261205-0003/harness/bigperf.mjs.txt](audits/20261205-0003/harness/bigperf.mjs.txt) | Historical inert harness text; read recovery.md first |
+| [audits/20261205-0003/harness/c7.mjs.txt](audits/20261205-0003/harness/c7.mjs.txt) | Historical inert harness text; read recovery.md first |
+| [audits/20261205-0003/harness/c7b.mjs.txt](audits/20261205-0003/harness/c7b.mjs.txt) | Historical inert harness text; read recovery.md first |
+| [audits/20261205-0003/harness/c7c.mjs.txt](audits/20261205-0003/harness/c7c.mjs.txt) | Historical inert harness text; read recovery.md first |
+| [audits/20261205-0003/harness/c7d.mjs.txt](audits/20261205-0003/harness/c7d.mjs.txt) | Historical inert harness text; read recovery.md first |
+| [audits/20261205-0003/harness/inventory.mjs.txt](audits/20261205-0003/harness/inventory.mjs.txt) | Historical inert harness text; read recovery.md first |
+| [audits/20261205-0003/harness/rpc.mjs.txt](audits/20261205-0003/harness/rpc.mjs.txt) | Historical inert harness text; read recovery.md first |
+| [audits/20261205-0003/raw/battery.json](audits/20261205-0003/raw/battery.json) | Historical capture; read recovery.md first |
+| [audits/20261205-0003/raw/battery.txt](audits/20261205-0003/raw/battery.txt) | Historical capture; read recovery.md first |
+| [audits/20261205-0003/raw/battery2.json](audits/20261205-0003/raw/battery2.json) | Historical capture; read recovery.md first |
+| [audits/20261205-0003/raw/battery2.txt](audits/20261205-0003/raw/battery2.txt) | Historical capture; read recovery.md first |
+| [audits/20261205-0003/raw/bigperf-timings.txt](audits/20261205-0003/raw/bigperf-timings.txt) | Historical capture; read recovery.md first |
+| [audits/20261205-0003/raw/c7.json](audits/20261205-0003/raw/c7.json) | Historical capture; read recovery.md first |
+| [audits/20261205-0003/raw/c7.txt](audits/20261205-0003/raw/c7.txt) | Historical capture; read recovery.md first |
+| [audits/20261205-0003/raw/c7b.json](audits/20261205-0003/raw/c7b.json) | Historical capture; read recovery.md first |
+| [audits/20261205-0003/raw/c7c.txt](audits/20261205-0003/raw/c7c.txt) | Historical capture; read recovery.md first |
+| [audits/20261205-0003/raw/c7d.txt](audits/20261205-0003/raw/c7d.txt) | Historical capture; read recovery.md first |
+| [audits/20261205-0003/raw/inventory.json](audits/20261205-0003/raw/inventory.json) | Historical capture; read recovery.md first |
+| [audits/20261205-0003/raw/inventory.txt](audits/20261205-0003/raw/inventory.txt) | Historical capture; read recovery.md first |
+| [audits/20261205-0003/_surfaces.md](audits/20261205-0003/_surfaces.md) | Historical audit narrative; read recovery.md first |
+| [items/mcp-cancel-ignored.md](items/mcp-cancel-ignored.md) | Recovered open finding; corrected evidence and recovery context |
+| [items/mcp-stdin-eof-exit.md](items/mcp-stdin-eof-exit.md) | Recovered open finding; corrected evidence and recovery context |
+| [items/mcp-protocol-error-shapes.md](items/mcp-protocol-error-shapes.md) | Recovered open finding; corrected evidence and recovery context |

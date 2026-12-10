@@ -1,0 +1,43 @@
+import { startServer, S } from './rpc.mjs';
+import { join } from 'node:path';
+import { execSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+const fw = (p) => p.replace(/\\/g, '/');
+const out = {};
+const kids = (pid) => { try { return execSync(`powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter 'ParentProcessId=${pid}' | Select -Expand ProcessId"`, { encoding: 'utf8' }).split(/\s+/).filter(Boolean); } catch { return []; } };
+const alive = (pid) => { try { process.kill(Number(pid), 0); return true; } catch { return false; } };
+for (const withWs of [false, true]) {
+  const s = startServer({ tag: 'eof' + withWs });
+  await s.init();
+  if (withWs) await s.call('l', 'workspace_load', { path: fw(join(S, 'ws', 'oop', 'tsconfig.json')) });
+  const hostPid = s.child.pid; const k0 = kids(hostPid);
+  const t0 = performance.now();
+  const exited = new Promise((r) => s.child.on('exit', (code, sig) => r({ code, sig, ms: Math.round(performance.now() - t0) })));
+  s.child.stdin.end();
+  const r = await Promise.race([exited, new Promise((r) => setTimeout(() => r({ timeout: '15s' }), 15000))]);
+  const key = withWs ? 'withWorkspace' : 'noWorkspace';
+  out[key] = { r, hostPid, workerPidsBefore: k0, hostAlive: alive(hostPid), workersAlive: k0.map(alive) };
+  try { s.child.kill(); } catch {}
+  await new Promise((r) => setTimeout(r, 1500));
+  out[key + '_afterHostKill'] = { workersAlive: k0.map(alive) };
+  for (const p of k0) { try { process.kill(Number(p)); } catch {} }
+}
+// cancel experiment: status latency while a cold diagnostics runs, cancelled vs not
+async function trial(cancel) {
+  const s = startServer({ tag: 'ct' + cancel });
+  await s.init();
+  const L = await s.call('load', 'workspace_load', { path: fw(join(S, 'big', 'frontend', 'tsconfig.json')) }, 600000);
+  const wid = L.json.workspaceId;
+  const p = s.request('tools/call', { name: 'workspace_diagnostics', arguments: { workspaceId: wid } }, 60000);
+  await new Promise((r) => setTimeout(r, 1000));
+  if (cancel) s.notify('notifications/cancelled', { requestId: 3, reason: 'audit' });
+  const t0 = performance.now();
+  const st = await s.request('tools/call', { name: 'workspace_status', arguments: { workspaceId: wid } }, 60000);
+  const statusMs = Math.round(performance.now() - t0);
+  const done = await Promise.race([p, new Promise((r) => setTimeout(() => r({ pending: true }), 30000))]);
+  s.stop();
+  return { cancel, statusLatencyMs: statusMs, originalResponse: done.pending ? 'none within 30s' : { ms: done.ms } };
+}
+out.cancelTrials = [await trial(false), await trial(true)];
+writeFileSync(join(S, 'raw', 'c7b.json'), JSON.stringify(out, null, 1));
+console.log(JSON.stringify(out, null, 1));

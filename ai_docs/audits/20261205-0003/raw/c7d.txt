@@ -1,0 +1,10 @@
+project_diagnostics before                     1460ms     104B  {"results":{},"total":0,"omitted":0,"truncated":false,"summary":{"total":0,"bySeverity":{},"byCode":[]}}
+file:///<scratch>/h/c7d.mjs:14
+console.log('PREVIEW', JSON.stringify(pv.json).slice(0, 1500));
+                                              ^
+
+TypeError: Cannot read properties of undefined (reading 'slice')
+    at file:///<scratch>/h/c7d.mjs:14:47
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+
+Node.js v26.14.0

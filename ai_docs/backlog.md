@@ -66,6 +66,9 @@
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
 | `plan-wider-tool-catalog` | Medium | — | **Write plans for catalog slices S2-S5** — S1 (read surface) is built. Remaining: S2 analysis/ module (+semantic_grep), S3 LanguageService edit tools, S4 file operations, S5 LRU eviction + layer-5 worktree tests; roadmap in the S1 design doc. [type: docs] [source: plan-closeout-2026-09-23] | — | — |
+| `mcp-cancel-ignored` | Medium | — | **Honor notifications/cancelled** — propagate cancellation into read work with bounded stopping and preserved write atomicity; the handler currently ignores the request signal. [type: defect] [source: mcp-surface-audit-20261205-0003] | M | items/mcp-cancel-ignored.md |
+| `mcp-stdin-eof-exit` | Medium | — | **Exit the host on stdin EOF** — dispose the runtime and end host and worker when client stdin ends; current source lacks an EOF handler. [type: defect] [source: mcp-surface-audit-20261205-0003] | S | items/mcp-stdin-eof-exit.md |
+| `mcp-protocol-error-shapes` | Medium | — | **Correct protocol error shapes** — return concise -32602 errors for unknown tools and malformed call envelopes; preserve tool-input and business failures. [type: defect] [source: mcp-surface-audit-20261205-0003] | S | items/mcp-protocol-error-shapes.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low

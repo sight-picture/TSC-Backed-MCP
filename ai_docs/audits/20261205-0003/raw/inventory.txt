@@ -1,0 +1,48 @@
+## full {"tools":{"listChanged":true}} { name: 'tsc-backed-mcp', version: '0.1.0' } proto 2025-06-18
+instructions: TypeScript semantic analysis and guarded renames, using each workspace's own typescript.
+- workspace_load takes an ABSOLUTE path to the root tsconfig.json; call workspace_close when done.
+- workspaceId: read tools may omit it only when exactly one workspace is loaded; mutating tools always require it.
+- Edits: rename_preview -> rename_apply or apply_with_verify (editId) -> revert_last_apply / revert_apply_by_sequence to undo (undo history persists across restarts).
+- Structural (non-semantic) search is out of scope: use ast-grep.
+tools 24 bytes 21556
+resources/list {"jsonrpc":"2.0","id":3,"error":{"code":-32601,"message":"Method not found"},"ms":3}
+templates {"jsonrpc":"2.0","id":4,"error":{"code":-32601,"message":"Method not found"},"ms":7}
+prompts/list {"jsonrpc":"2.0","id":5,"error":{"code":-32601,"message":"Method not found"},"ms":5}
+ping {"result":{},"jsonrpc":"2.0","id":6,"ms":10}
+bogus tool {"result":{"content":[{"type":"text","text":"Tool no_such_tool not found"}],"isError":true},"jsonrpc":"2.0","id":7,"ms":18}
+## readonly {"tools":{"listChanged":true}} { name: 'tsc-backed-mcp', version: '0.1.0' } proto 2025-06-18
+instructions: TypeScript semantic analysis and guarded renames, using each workspace's own typescript.
+- workspace_load takes an ABSOLUTE path to the root tsconfig.json; call workspace_close when done.
+- workspaceId: read tools may omit it only when exactly one workspace is loaded; mutating tools always require it.
+- Edits: rename_preview -> rename_apply or apply_with_verify (editId) -> revert_last_apply / revert_apply_by_sequence to undo (undo history persists across restarts).
+- Structural (non-semantic) search is out of scope: use ast-grep.
+tools 20 bytes 19333
+resources/list {"jsonrpc":"2.0","id":3,"error":{"code":-32601,"message":"Method not found"},"ms":0}
+templates {"jsonrpc":"2.0","id":4,"error":{"code":-32601,"message":"Method not found"},"ms":1}
+prompts/list {"jsonrpc":"2.0","id":5,"error":{"code":-32601,"message":"Method not found"},"ms":0}
+ping {"result":{},"jsonrpc":"2.0","id":6,"ms":0}
+bogus tool {"result":{"content":[{"type":"text","text":"Tool no_such_tool not found"}],"isError":true},"jsonrpc":"2.0","id":7,"ms":2}
+server_info | ro=true destr=false idem=undefined open=false | req= | props= | undescribed= | addlProps=undefined | outSchema=false | title= | desc=35
+workspace_load | ro=true destr=false idem=undefined open=false | req=path | props=path | undescribed= | addlProps=undefined | outSchema=false | title= | desc=263
+workspace_list | ro=true destr=false idem=undefined open=false | req= | props= | undescribed= | addlProps=undefined | outSchema=false | title= | desc=64
+workspace_status | ro=true destr=false idem=undefined open=false | req= | props=workspaceId | undescribed= | addlProps=undefined | outSchema=false | title= | desc=238
+workspace_close | ro=true destr=false idem=undefined open=false | req=workspaceId | props=workspaceId | undescribed= | addlProps=undefined | outSchema=false | title= | desc=317
+diagnostic_details | ro=true destr=false idem=undefined open=false | req=file,line,code | props=workspaceId,file,line,code,text | undescribed= | addlProps=undefined | outSchema=false | title= | desc=358
+document_symbols | ro=true destr=false idem=undefined open=false | req=file | props=workspaceId,file,cap | undescribed= | addlProps=undefined | outSchema=false | title= | desc=240
+find_references | ro=true destr=false idem=undefined open=false | req=file,line,text | props=workspaceId,file,line,text,occurrence,only,cap | undescribed= | addlProps=undefined | outSchema=false | title= | desc=372
+get_syntax_tree | ro=true destr=false idem=undefined open=false | req=file | props=workspaceId,file,line,endLine,depth,cap | undescribed= | addlProps=undefined | outSchema=false | title= | desc=353
+goto_definition | ro=true destr=false idem=undefined open=false | req=file,line,text | props=workspaceId,file,line,text,occurrence,cap | undescribed= | addlProps=undefined | outSchema=false | title= | desc=243
+find_implementations | ro=true destr=false idem=undefined open=false | req=file,line,text | props=workspaceId,file,line,text,occurrence,cap | undescribed= | addlProps=undefined | outSchema=false | title= | desc=323
+goto_type_definition | ro=true destr=false idem=undefined open=false | req=file,line,text | props=workspaceId,file,line,text,occurrence,cap | undescribed= | addlProps=undefined | outSchema=false | title= | desc=207
+symbol_info | ro=true destr=false idem=undefined open=false | req=file,line,text | props=workspaceId,file,line,text,occurrence | undescribed= | addlProps=undefined | outSchema=false | title= | desc=226
+symbol_search | ro=true destr=false idem=undefined open=false | req=query | props=workspaceId,query,kinds,includeDeclarations,cap | undescribed= | addlProps=undefined | outSchema=false | title= | desc=334
+type_hierarchy | ro=true destr=false idem=undefined open=false | req=file,line,text | props=workspaceId,file,line,text,occurrence,cap | undescribed= | addlProps=undefined | outSchema=false | title= | desc=278
+callers_callees | ro=true destr=false idem=undefined open=false | req=file,line,text | props=workspaceId,file,line,text,occurrence,direction,cap | undescribed= | addlProps=undefined | outSchema=false | title= | desc=335
+enclosing_symbol | ro=true destr=false idem=undefined open=false | req=file,line | props=workspaceId,file,line,text,occurrence | undescribed= | addlProps=undefined | outSchema=false | title= | desc=273
+project_diagnostics | ro=true destr=false idem=undefined open=false | req= | props=workspaceId,project,files,severity,cap | undescribed= | addlProps=undefined | outSchema=false | title= | desc=333
+workspace_diagnostics | ro=true destr=false idem=undefined open=false | req= | props=workspaceId,severity | undescribed= | addlProps=undefined | outSchema=false | title= | desc=225
+rename_preview | ro=true destr=false idem=undefined open=false | req=file,line,text,newName | props=workspaceId,file,line,text,occurrence,newName,cap,diffLimit | undescribed= | addlProps=undefined | outSchema=false | title= | desc=380
+rename_apply | ro=false destr=true idem=undefined open=false | req=workspaceId,editId | props=workspaceId,editId | undescribed= | addlProps=undefined | outSchema=false | title= | desc=268
+apply_with_verify | ro=false destr=true idem=undefined open=false | req=workspaceId,editId | props=workspaceId,editId | undescribed= | addlProps=undefined | outSchema=false | title= | desc=210
+revert_last_apply | ro=false destr=true idem=undefined open=false | req=workspaceId | props=workspaceId | undescribed= | addlProps=undefined | outSchema=false | title= | desc=134
+revert_apply_by_sequence | ro=false destr=true idem=undefined open=false | req=workspaceId,sequence | props=workspaceId,sequence | undescribed= | addlProps=undefined | outSchema=false | title= | desc=156
