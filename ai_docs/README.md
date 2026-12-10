@@ -88,4 +88,3 @@ Read [recovery.md](audits/20261205-0003/recovery.md) first; it supersedes confli
 | Document | Purpose |
 |---|---|
 | [items/post-merge-build-status.md](items/post-merge-build-status.md) | Automatic rebuild failure status and regression criteria |
-| [items/workspace-load-config-read-errors.md](items/workspace-load-config-read-errors.md) | Config read-failure diagnostic split and dependency |
