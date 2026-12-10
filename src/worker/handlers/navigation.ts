@@ -1,10 +1,10 @@
 import { isTypePosition, nodeAt } from '../../compiler/reference-roles.js';
 import { capList } from '../../core/caps.js';
 import { normalizePath } from '../../core/paths.js';
-import { LineIndex, codeIdentifiers, describeSpan } from '../../core/position.js';
+import { describeSpan } from '../../core/position.js';
 import { InvalidArgumentError } from '../../core/request-errors.js';
 import { USAGE_DEFAULT_CAP } from '../../core/results.js';
-import { readerOf, sourceOf, type Handler } from '../context.js';
+import { readerOf, type Handler } from '../context.js';
 import { ownerQuery, usageQuery } from './queries.js';
 
 export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
@@ -14,9 +14,7 @@ export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string,
       const file = normalizePath(String(req.file));
       const owner = readerOf(state, file);
       const tree = owner.getLanguageService().getNavigationTree(file);
-      const text = sourceOf(owner, file);
-      const index = new LineIndex(text);
-      const tokens = codeIdentifiers(text);
+      const { index, tokens } = owner.sourcePositions(file);
       const children = (tree?.childItems ?? []) as {
         text: string;
         kind: string;
