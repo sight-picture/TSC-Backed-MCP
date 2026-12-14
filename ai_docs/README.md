@@ -8,6 +8,7 @@ Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` �
 | Task | Read first |
 |------|------------|
 | General repo orientation | `architecture.md`, `backlog.md` |
+| Changing a tool, apply/undo, routing or result shapes | `tool-surface.md` |
 | Where a feature/domain lives in source | `architecture.md` §Code Map (domain→source path) + §Entry points |
 | Build / test / run / lint | `runtime.md` (commands) + `../package.json` scripts |
 | Session workflow, PR process, backlog closure | `workflow.md` |
@@ -19,10 +20,11 @@ Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` �
 
 | Document | Purpose |
 |----------|---------|
-| [architecture.md](architecture.md) | Code Map (domain→source path), entry points, tool surface |
+| [architecture.md](architecture.md) | Code Map (domain→source path), entry points |
 | [backlog.md](backlog.md) | Open work only; **Agent contract** at top; sync after closing rows |
 | [workflow.md](workflow.md) | Session workflow, git process, PR conventions, backlog closure |
 | [runtime.md](runtime.md) | Build/test/run/lint commands; points at `AGENTS.md` §Validation runtime for gate durations |
+| [tool-surface.md](tool-surface.md) | Tools by group and the invariants each keeps (rule → enforcing file), `TS_MCP_*` variables |
 
 ## Design & plans
 
