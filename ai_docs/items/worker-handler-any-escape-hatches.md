@@ -22,3 +22,5 @@
 ## Notes
 
 2026-12-14: correct scope is about 16 files (D6 budget 10), one new type-only module src/compiler/ts-types.ts; the same `any` is also in compiler/project.ts:9, reference-roles.ts, handlers/navigation.ts:101, compiler/diagnostics.ts, diagnostic-report.ts, config-inputs.ts, edits.ts:70. Proof: emitted JS identical with --removeComments plus the full suite.
+
+2026-12-14 replan on main: 17 src, 7 test/config, 1 doc. New module src/compiler/ts-types.ts; cast once in compiler/resolve-typescript.ts; a test-only assignability check against real 5.6/5.9/6.0 types run from vitest (tsc -p test/types) is feasible; writeType/writeSignature go in a separate internal interface. Proof: identical emitted .js with --removeComments.
