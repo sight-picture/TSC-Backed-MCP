@@ -11,6 +11,7 @@ export type WorkerErrorCode =
   | 'NoOwner'
   | 'OverlappingChange'
   | 'TsResolution'
+  | 'TsUnsupportedVersion'
   | 'TsconfigCycle'
   | 'InvalidArgument'
   | 'UnknownRequest'
@@ -32,6 +33,7 @@ const CODE_BY_ERROR_NAME: Readonly<Record<string, WorkerErrorCode>> = {
   NoOwnerError: 'NoOwner', // core/ownership.ts
   OverlappingChangeError: 'OverlappingChange', // core/splice.ts
   TsResolutionError: 'TsResolution', // compiler/resolve-typescript.ts
+  TsUnsupportedVersionError: 'TsUnsupportedVersion', // compiler/resolve-typescript.ts
   TsconfigCycleError: 'TsconfigCycle', // core/tsconfig-graph.ts
   InvalidArgumentError: 'InvalidArgument', // core/request-errors.ts
   UnknownRequestKindError: 'UnknownRequest', // core/request-errors.ts

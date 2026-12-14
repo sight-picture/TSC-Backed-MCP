@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { errorCodeOf, workerErrorNames, type WorkerErrorCode } from '../src/core/error-codes.js';
 import { InvalidIdentifierError, NotRenameableError } from '../src/compiler/edits.js';
-import { TsResolutionError } from '../src/compiler/resolve-typescript.js';
+import { TsResolutionError, TsUnsupportedVersionError } from '../src/compiler/resolve-typescript.js';
 import { NoOwnerError } from '../src/core/ownership.js';
 import { OverlappingChangeError } from '../src/core/splice.js';
 import { TsconfigCycleError } from '../src/core/tsconfig-graph.js';
@@ -28,6 +28,7 @@ const TABLE: ReadonlyArray<readonly [Error, WorkerErrorCode]> = [
   [new NoOwnerError('/a.ts', []), 'NoOwner'],
   [new OverlappingChangeError(change(0, 2), change(1, 2)), 'OverlappingChange'],
   [new TsResolutionError('m', []), 'TsResolution'],
+  [new TsUnsupportedVersionError('m', []), 'TsUnsupportedVersion'],
   [new TsconfigCycleError(['/a/tsconfig.json', '/a/tsconfig.json']), 'TsconfigCycle'],
   [new InvalidArgumentError('m'), 'InvalidArgument'],
   [new UnknownRequestKindError('k'), 'UnknownRequest'],
