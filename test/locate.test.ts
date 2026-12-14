@@ -100,4 +100,14 @@ describe('worker position by line+text', () => {
     expect(r.symbols.find((s) => s.name === 'greet')).toMatchObject({ line: 1, text: 'greet' });
     expect(r.symbols.find((s) => s.name === 'greeting')).toMatchObject({ line: 4, text: 'greeting' });
   });
+
+  it('`position` together with a line-form field is an InvalidArgument, never silently one of them', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    for (const extra of [{ line: 1, text: 'greet' }, { line: 1 }, { text: 'greet' }, { occurrence: 1 }]) {
+      const err = await sup.request('ws_1', { kind: 'findReferences', file: idx, position: offsetOf(idx, 'greet'), ...extra }).catch((e: unknown) => e);
+      expect((err as WorkerRemoteError).code, JSON.stringify(extra)).toBe('InvalidArgument');
+    }
+  });
+
 });

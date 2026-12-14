@@ -340,6 +340,9 @@ export type Located = { position: number; at: { line: number; character: number 
  */
 export function locate(owner: ProjectHost, file: string, req: WorkerRequest): Located {
   const { index, tokens } = owner.sourcePositions(file);
+  if (req.position !== undefined && (req.line !== undefined || req.text !== undefined || req.occurrence !== undefined)) {
+    throw new InvalidArgumentError('give either `position` or `line`+`text`, not both');
+  }
   if (req.line !== undefined) {
     if (typeof req.text !== 'string' || req.text.length === 0) {
       throw new InvalidArgumentError('`text` is required with `line`: the identifier on that line');
