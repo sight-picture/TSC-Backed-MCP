@@ -66,13 +66,7 @@ Measured cost and wiring of every validation gate. Read a gate's row before runn
 
 ## Architecture (one-screen map)
 
-| Layer | Path | Rule |
-|---|---|---|
-| Host process | `src/host/` | MCP server, `Runtime` (workspace table + one `EditStore`/write-io per workspace), `Supervisor` (forks workers), `apply.ts` (commit/revert lifecycle + worker invalidation), `file-writer.ts` |
-| Worker process | `src/worker/` | One per workspace, `child_process.fork` (NOT `worker_threads`: a shared heap would let one OOM kill the host). Loads the workspace's own `typescript`. `context.ts` = shared plumbing; `handlers/{navigation,symbols,hierarchy,diagnostics,structure,edits}.ts` = one registry group per concern (`handlers/queries.ts` = the fan-out/owner query bodies); `handlers.ts` = lifecycle kinds + dispatch |
-| Compiler adapter | `src/compiler/` | `resolve-typescript.ts` (range `>=5.6.0 <7.0.0`, probes a constructed LanguageService), `project.ts` (lazy LanguageService per project), `edits.ts` (rename → `EditPreview`), `diagnostic-report.ts`, `reference-roles.ts` (full list: `ai_docs/architecture.md` §Code Map) |
-| Pure core | `src/core/` | No compiler import: paths/containment, splice, hashing, caps, diagnostics delta, tsconfig graph, ownership, registry, types, positions (`position.ts`), result envelopes (`results.ts`), `enclosing.ts`, `diagnostics-summary.ts`, `syntax-kind-names.ts`, `request-errors.ts`, `error-codes.ts` |
-| Tools | `src/tools/` | One descriptor per tool (`name` + `readOnly` adjacent and literal — the structural guard scans for them); `catalog.ts` lists them; `apply-io.ts` is the only importer of `FileWriter` outside `file-writer.ts` itself |
+Five layers: `src/host/` (MCP server, `Runtime`, `Supervisor`, apply lifecycle, file writer), `src/worker/` (one forked process per workspace, running that workspace's own `typescript`), `src/compiler/` (compiler adapter), `src/core/` (pure: no compiler import), `src/tools/` (one descriptor per tool). Per-layer rules and file roles: [`ai_docs/architecture.md`](ai_docs/architecture.md) § Layer rules. Read it before adding or moving a module.
 
 ## Tool surface
 
