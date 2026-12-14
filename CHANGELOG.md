@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- Fixed: `symbol_info` now returns long `type` and `signatures` entries in full up to 4000 UTF-16 units instead of eliding members (`... 22 more ...`), and cuts anything longer with `… (truncated)`, on TypeScript 5.9 and 6.0 (5.7 and 5.8 are untested). TypeScript 5.6 elision is unchanged, except that a workspace with `noErrorTruncation` now has its long strings capped at 4000 too.
 - Fixed: a workspace root reached through a junction or symlink now yields correct workspace-relative paths for files the compiler spells through the link target (they were cut mid-name), and such hits are ordered as in-root before the result cap.
 - Fixed: bounded text (a hit's `src`, a diagnostic message, a worker's stderr tail) is no longer cut inside a surrogate pair.
 - CI's docs-only classification now reads raw NUL-terminated paths, so a docs-only diff with a non-ASCII or specially quoted Markdown or `ai_docs/` filename skips the test matrix as intended; an unprovable diff still runs it, and no filename can start a log line.
