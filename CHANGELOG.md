@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- Fixed: the position resolver no longer reads a division as a regex literal, hiding the identifiers after it, when the `/` follows `of` used as an identifier, a postfix non-null `!` or a trailing-dot number (`1.`); a regex after `export default` is now skipped. An unspaced `!` directly after `)` or `}` now reads as postfix.
+
 - Fixed: `rename_preview` with a `newName` equal to the current name is now refused with `InvalidIdentifier` and stages nothing, instead of returning an `editId` for an empty (or, on a shorthand property, key-duplicating) edit.
 - Fixed: a tsconfig whose `references` is not an array of `{"path": string}` objects is now reported as `InvalidTsconfig` for that config (healthy projects keep answering) instead of failing the request with a raw `TypeError`.
 - Test suite de-flaked under host load: the refresh-cost racing-write test now triggers its write inside the parse and ages inputs by backdating mtimes (no wall-clock margin); the `npm pack` packaging test has a pack-sized budget plus a child timeout; the real-repo smoke suite moved out of `npm test` into `npm run test:smoke`; and global setup purges scratch dirs a previous run leaked, which had failed the matrix no-stray-dirs check on every later run.
