@@ -112,9 +112,13 @@ type Real = {
   'provideCallHierarchyOutgoingCalls()': real.CallHierarchyOutgoingCall;
 };
 
-// 1. Each real declaration is assignable to ours, so the one cast in resolve-typescript.ts holds.
+// 1. Each real declaration is assignable to ours, so the casts in resolve-typescript.ts hold.
 type Assignable<Expected, Actual extends Expected> = Actual;
 export type RealIsAssignable = Assignable<Ours, Real>;
+// That demands a Real entry for every Ours key; this demands the converse, or a shape listed only in
+// Real would be checked by nothing.
+type NoneUnlisted<T extends never> = T;
+export type EveryRealShapeIsListed = NoneUnlisted<Exclude<keyof Real, keyof Ours>>;
 
 // 2. We name no member the real shape lacks: assignability alone lets a misspelled OPTIONAL member
 // through. `Keys` distributes over unions. config.references is beyond reach: the real `config` is any.

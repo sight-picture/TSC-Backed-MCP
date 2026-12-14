@@ -1,6 +1,6 @@
 // Structural types for the part of the workspace's own TypeScript that `src` reads. The compiler is
 // loaded from the target workspace at runtime and never imported here (a structural guard forbids
-// it), so these are declared by hand; compiler/resolve-typescript.ts casts to TsModule once.
+// it), so these are declared by hand; compiler/resolve-typescript.ts casts to TsModule where it returns it.
 //
 // Declare only members `src` reads. test/ts-types.test.ts checks every shape against the real
 // declarations of each supported TypeScript: the real type is assignable to ours, and we name no
