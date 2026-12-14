@@ -55,7 +55,7 @@ export type RenameLanguageService = {
     fileName: string,
     position: number,
     preferences: { allowRenameOfImportPath?: boolean },
-  ): { canRename: boolean; localizedErrorMessage?: string } | undefined;
+  ): { canRename: boolean; localizedErrorMessage?: string; triggerSpan: { start: number; length: number } } | undefined;
   findRenameLocations(
     fileName: string,
     position: number,
@@ -90,6 +90,12 @@ export async function buildRenamePreview(
   // edit set. (`prepareRename` is LSP vocabulary and does not exist here.)
   const info = ls.getRenameInfo(file, position, { allowRenameOfImportPath: false });
   if (!info?.canRename) throw new NotRenameableError(info?.localizedErrorMessage ?? 'unknown reason');
+  // A rename to the current name is a no-op for the caller but not for the splice (a shorthand
+  // property `{ x }` would become `{ x: x }`): refuse it rather than stage it.
+  const { start, length } = info.triggerSpan;
+  if (readFile(file)?.slice(start, start + length) === newName) {
+    throw new InvalidIdentifierError(newName, 'same as the current name');
+  }
 
   // providePrefixAndSuffixTextForRename: without it TS renames a shorthand property
   // `{ x }` to `{ y }`, silently changing the object's key. With it the location carries
