@@ -19,3 +19,6 @@
 - Code review of S1 Task 12. — cold code review of S1 Tasks 1-22 (2026-09-23).
 - `typeHierarchyResult` (`src/tools/shape.ts`) emits `name` instead of `text`, a flat `subs` list instead of the grouped usage envelope, and `subsTotal`/`subsOmitted` only when truncated; the README says every hit carries the line and text. — S1 final whole-branch review (2026-09-23), minor 4.
 
+## Notes
+
+2026-12-14 plan: a non-type target today succeeds with empty supers and filled subs; refusing it with InvalidArgument needs operator approval, ADR 0004 and a migration note (recommended). Non-breaking parts: move SuperRef and SymbolItem to core/results.ts, reuse collect from queries.ts in hierarchy.ts, always emit totals, document the flat name. Refuted: the external-base test exists (test/library-reads.test.ts:68-75).

@@ -13,3 +13,7 @@
 ## Evidence
 
 - Pre-existing, I5, P2. 8 advisories (1 critical cross-spawn 7.0.6, 2 high body-parser and vite), 5 in the production tree, all transitive with a fix available. No server path demonstrated: the flagged code is SDK client stdio or HTTP transport and the server is stdio. The package is not on npm (404) and consumers resolve ranges fresh.
+
+## Notes
+
+2026-12-14: GitHub Dependabot shows 18 open alerts on the same packages (1 critical cross-spawn, runtime scope).

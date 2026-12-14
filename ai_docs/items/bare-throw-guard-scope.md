@@ -1,6 +1,6 @@
 # bare-throw-guard-scope — Widen the bare-throw structural guard
 
-**row:** `bare-throw-guard-scope` · **pri:** `Low` · **size:** `S` · **deps:** `request-path-named-errors, rename-difflimit-coded-error`
+**row:** `bare-throw-guard-scope` · **pri:** `Low` · **size:** `S` · **deps:** `request-path-named-errors`
 
 ## Anchors
 
