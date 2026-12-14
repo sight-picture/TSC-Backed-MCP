@@ -294,7 +294,7 @@ describe('MCP server over stdio', () => {
     // ...and carry their class name plus a structured code, so a client can branch on the failure.
     expect(unsupported.text).toMatch(/^TsUnsupportedVersionError: \[ws_\d+\] typescript supported range/);
     expect(unsupported.text).toMatch(/\[TsUnsupportedVersion\]$/);
-    // A host-thrown error has no code and keeps its previous text exactly.
+    // A host error whose class is not in core/error-codes.ts has no code and keeps its text exactly.
     expect(rel.text).not.toMatch(/\]$/);
     expect((await call(client, 'server_info')).isError).toBe(false); // still alive
   });
@@ -306,6 +306,17 @@ describe('MCP server over stdio', () => {
     const loaded = await call(client, 'workspace_load', { path: empty });
     expect(loaded.isError).toBe(true);
     expect(loaded.text).toMatch(/^EmptyGraphError: \[ws_\d+\] .*tsconfig\.empty\.json resolved to zero file-bearing projects \[EmptyGraph\]$/);
+  });
+
+  it('reverting with no matching applied edit is a named, coded error', async () => {
+    client = await connect();
+    await call(client, 'workspace_load', { path: join(root, 'tsconfig.json') });
+    const last = await call(client, 'revert_last_apply', { workspaceId: 'ws_1' });
+    expect(last.isError).toBe(true);
+    expect(last.text).toBe('NothingToRevertError: Nothing to revert. [NothingToRevert]');
+    const seq = await call(client, 'revert_apply_by_sequence', { workspaceId: 'ws_1', sequence: 99 });
+    expect(seq.isError).toBe(true);
+    expect(seq.text).toBe('UnknownApplySequenceError: No applied edit with sequence 99 [UnknownApplySequence]');
   });
 
   it('rejects an undeclared argument by name instead of silently dropping it', async () => {
@@ -358,7 +369,7 @@ describe('MCP server over stdio', () => {
     }
     const dead = await call(client, 'document_symbols', { file });
     expect(dead.isError).toBe(true);
-    expect(dead.text).toMatch(/workspace_load/);
+    expect(dead.text).toMatch(/^WorkerNotRunningError: The worker for ws_1 is not running \(it may have crashed\)\. Call workspace_load again with .*tsconfig\.json\. \[WorkerNotRunning\]$/);
     expect((await call(client, 'server_info')).isError).toBe(false);
     const reload = await call(client, 'workspace_load', { path: tsconfig });
     expect(reload.json.workspaceId).toBe('ws_1');

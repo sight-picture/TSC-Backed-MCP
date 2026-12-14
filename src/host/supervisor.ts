@@ -2,7 +2,8 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { WorkerErrorCode } from '../core/error-codes.js';
+import type { ErrorCode } from '../core/error-codes.js';
+import { WorkerNotRunningError } from '../core/request-errors.js';
 import { tailUnits } from '../core/text.js';
 
 export class WorkerCrashError extends Error {
@@ -20,7 +21,7 @@ export class WorkerCrashError extends Error {
 }
 
 /** The wire shape of a worker-side failure (src/worker/entry.ts). */
-export type WorkerErrorPayload = { message: string; name: string; code: WorkerErrorCode };
+export type WorkerErrorPayload = { message: string; name: string; code: ErrorCode };
 
 /**
  * A failure raised inside a worker, rebuilt host-side. `name` is the ORIGINAL class name, so
@@ -29,7 +30,7 @@ export type WorkerErrorPayload = { message: string; name: string; code: WorkerEr
  * `[workspaceId] message` form that preceded this class.
  */
 export class WorkerRemoteError extends Error {
-  readonly code: WorkerErrorCode;
+  readonly code: ErrorCode;
   readonly remoteName: string;
 
   constructor(readonly workspaceId: string, payload: WorkerErrorPayload) {
@@ -138,7 +139,7 @@ export class Supervisor {
 
     // 'error' fires for spawn/IPC failures; without a listener it would crash the host.
     child.on('error', (e) => {
-      for (const p of pending.values()) p.reject(new Error(`[${workspaceId}] worker error: ${e.message}`));
+      for (const p of pending.values()) p.reject(new WorkerNotRunningError(`[${workspaceId}] worker error: ${e.message}`));
       pending.clear();
       // An 'error' may arrive with no 'exit': a worker we can no longer talk to must not stay registered.
       if (this.#workers.get(workspaceId) === child) {
@@ -177,13 +178,13 @@ export class Supervisor {
   #send(workspaceId: string, req: Record<string, unknown>): Promise<unknown> {
     const child = this.#workers.get(workspaceId);
     const pending = this.#pending.get(workspaceId);
-    if (!child || !pending) return Promise.reject(new Error(`Workspace ${workspaceId} is not loaded.`));
+    if (!child || !pending) return Promise.reject(new WorkerNotRunningError(`Workspace ${workspaceId} is not loaded.`));
     const id = ++this.#seq;
     return new Promise((resolve, reject) => {
       pending.set(id, { resolve, reject });
       const fail = (err: Error): void => {
         pending.delete(id);
-        reject(new Error(`[${workspaceId}] could not reach worker: ${err.message}`));
+        reject(new WorkerNotRunningError(`[${workspaceId}] could not reach worker: ${err.message}`));
       };
       try {
         child.send({ id, ...req }, (err) => {

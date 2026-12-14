@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { errorCodeOf } from '../src/core/error-codes.js';
 import {
   EditStore,
   MAX_EDITID_TOMBSTONES,
@@ -66,6 +67,15 @@ function caught(fn: () => unknown): unknown {
     return e;
   }
   throw new Error('should have thrown');
+}
+
+function thrown(fn: () => unknown): unknown {
+  try {
+    fn();
+  } catch (e) {
+    return e;
+  }
+  throw new Error('expected a throw');
 }
 
 describe('EditStore commit + drift', () => {
@@ -468,12 +478,17 @@ describe('EditStore undo', () => {
     const store = new EditStore('ws_1');
     store.stage(preview(files));
     store.commit('e1', memIo(files));
-    expect(() => store.revertBySequence(999, memIo(files))).toThrowError(/No applied edit with sequence 999/);
+    const err = thrown(() => store.revertBySequence(999, memIo(files)));
+    expect(err).toMatchObject({ name: 'UnknownApplySequenceError', message: 'No applied edit with sequence 999' });
+    expect(errorCodeOf(err)).toBe('UnknownApplySequence');
     expect(files['a.ts']).toBe('Zbc');
   });
 
   it('revertLast with nothing applied is an error, not a silent no-op', () => {
     expect(() => new EditStore('ws_1').revertLast(memIo({}))).toThrowError(/nothing to revert/i);
+    const err = thrown(() => new EditStore('ws_1').revertLast(memIo({})));
+    expect(err).toMatchObject({ name: 'NothingToRevertError', message: 'Nothing to revert.' });
+    expect(errorCodeOf(err)).toBe('NothingToRevert');
   });
 
   it('out-of-order same-file reversal is refused, touches nothing, and stays revertible in order', () => {
