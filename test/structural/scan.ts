@@ -286,11 +286,12 @@ export function discoverTools(file: string, code: string): ToolDecl[] {
   return out;
 }
 
-// --- rule: a worker handler never throws a bare Error ---------------------------------------------
+// --- rule: a request-path module never throws or rejects with a bare Error ------------------------
 
 /**
- * `throw new Error(...)` in comment-stripped code. A bare Error crosses the worker IPC with code
- * 'Unknown'; handlers must throw a named class from core/request-errors.ts instead.
+ * `throw [new] Error(...)` or `reject(new Error(...))` in comment-stripped code. A bare Error
+ * reaches the client with no code ('Unknown' across the worker IPC); throw a named class that
+ * core/error-codes.ts maps instead.
  */
 export function throwsBareError(code: string): boolean {
   return /\bthrow\s+(?:new\s+)?Error\s*\(|\breject\s*\(\s*new\s+Error\s*\(/.test(code);
