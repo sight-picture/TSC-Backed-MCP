@@ -1,3 +1,4 @@
+import { MAX_NODE_CAP } from '../../core/caps.js';
 import { LineIndex } from '../../core/position.js';
 import { normalizePath } from '../../core/paths.js';
 import { InvalidArgumentError, LineOutOfRangeError } from '../../core/request-errors.js';
@@ -16,7 +17,6 @@ export type TreeNode = { kind: string; line: number; endLine: number; text?: str
 const MAX_DEPTH = 20;
 const DEFAULT_DEPTH = 3;
 const DEFAULT_NODE_CAP = 300;
-const MAX_NODE_CAP = 5000;
 
 const NAMERS = new WeakMap<object, KindNamer>();
 function namerFor(ts: Ts): KindNamer {

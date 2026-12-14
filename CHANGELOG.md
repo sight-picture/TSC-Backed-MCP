@@ -4,6 +4,7 @@
 
 ### Migration — next minor release
 
+- **BREAKING:** `cap` and `diffLimit` now have maxima, and a larger value is refused with an input validation error: `cap` 500 on the nine read tools and on `rename_preview` (files), `rename_preview` `diffLimit` 100000, and `get_syntax_tree` `cap` 1000 (was 5000). There is no paging: hits beyond 500 are not retrievable. Narrow the query instead (for the syntax tree, `line`/`endLine` or `depth`); `total` still reports the true count. See [ADR 0005](docs/adr/0005-bounded-cap-arguments.md).
 - The supported package surface is MCP tools, the stdio CLI, and documented configuration. Implementation deep imports are internal, even where JavaScript and declarations are shipped; package exports remain unrestricted. See [ADR 0003](docs/adr/0003-supported-package-surface.md).
 - Raw internal `ApplyResult`/`VerifyResult` warnings and `RawWriterResult` input change from `string[]` to `ApplyWarning[]`: ordinary strings or `{ kind: 'unchecked-files'; files: string[] }`. Deep-import integrations should migrate to supported MCP calls. Deliberate unsupported internal callers must distinguish strings from the payload and render its files relative to the workspace before presentation. MCP result warnings remain `string[]` with no schema change; unchecked in-root paths now render relative to the workspace, while external paths retain the existing `external` metadata. This change is scheduled for the next minor release; no version bump is included here.
 

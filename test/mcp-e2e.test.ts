@@ -324,6 +324,26 @@ describe('MCP server over stdio', () => {
     );
   });
 
+  it('refuses a cap or diffLimit above its maximum and accepts the maximum itself', async () => {
+    client = await connect();
+    const file = join(root, 'src/index.ts');
+    await call(client, 'workspace_load', { path: join(root, 'tsconfig.json') });
+    const position = { file, line: 1, text: 'greet' };
+    const rename = { ...position, newName: 'salute' };
+    for (const [tool, args, key, max] of [
+      ['find_references', position, 'cap', 500],
+      ['get_syntax_tree', { file }, 'cap', 1000],
+      ['rename_preview', rename, 'cap', 500],
+      ['rename_preview', rename, 'diffLimit', 100_000],
+    ] as const) {
+      const over = await call(client, tool, { ...args, [key]: max + 1 });
+      expect(over.isError, `${tool}.${key}: ${over.text}`).toBe(true);
+      expect(over.text).toBe(`Input validation error: Invalid arguments for tool ${tool}: Too big: expected number to be <=${max} at ${key}`);
+      const accepted = await call(client, tool, { ...args, [key]: max });
+      expect(accepted.isError, `${tool}.${key}: ${accepted.text}`).toBe(false);
+    }
+  });
+
   // The worker pids are found through a PowerShell CIM query, so this only runs on Windows.
   it.skipIf(process.platform !== 'win32')('a hard worker crash is contained: the server keeps answering and the workspace can be reloaded', async () => {
     client = await connect();

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { capList } from '../core/caps.js';
+import { MAX_CAP, MAX_DIFF_LIMIT, capList } from '../core/caps.js';
 import { InvalidArgumentError } from '../core/request-errors.js';
 import type { Relativizer } from '../core/results.js';
 import { cutUnits } from '../core/text.js';
@@ -104,8 +104,8 @@ export const renamePreviewTool = {
     workspaceId: workspaceIdField,
     ...positionFields,
     newName: z.string().describe('The new identifier.'),
-    cap: z.number().int().min(1).optional().describe('Maximum files listed in the summary (default 50). Does not limit what apply writes.'),
-    diffLimit: z.number().int().min(0).optional().describe('Maximum diff characters returned (default 20000). Does not limit what apply writes.'),
+    cap: z.number().int().min(1).max(MAX_CAP).optional().describe('Maximum files listed in the summary (default 50). Does not limit what apply writes.'),
+    diffLimit: z.number().int().min(0).max(MAX_DIFF_LIMIT).optional().describe('Maximum diff characters returned (default 20000).'),
   },
   run: async (rt, args: { workspaceId?: string; cap?: number; diffLimit?: number } & RenameArgs) => {
     const { cap, diffLimit, ...rename } = args;

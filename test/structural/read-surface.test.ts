@@ -21,7 +21,9 @@ const DESCRIPTION_LIMIT = 400;
 // the safe-integer bounds and `execution` (no description or annotation removed). Raised 2026-09-24
 // by exactly +256 B (21292 -> 21548), the measured cost of describing the five bare inputs
 // (workspace_close/revert_apply_by_sequence workspaceId, both editIds, sequence).
-const TOOLS_LIST_BYTES_CEILING = 21548;
+// Set to the measured 21668 when `cap`/`diffLimit` gained maxima (ADR 0005; operator-approved up to
+// +140 B): the measured payload was 21545 before.
+const TOOLS_LIST_BYTES_CEILING = 21668;
 
 // Measured through the real server and SDK client, not a reconstruction: server.ts builds each
 // entry (schema conversion + annotations) and the SDK serializes it, so a mirror silently misses
@@ -80,6 +82,31 @@ describe('structural: tool descriptions are budgeted', () => {
     );
     expect(tools.length, 'measured a partial surface').toBe(SPINE_TOOLS.length);
     expect(bare).toEqual([]);
+  });
+
+  // The exact map, so a new `cap`/`diffLimit` input cannot ship without a maximum.
+  it('every cap and diffLimit on the wire declares its maximum', async () => {
+    const maxima = Object.fromEntries(
+      (await listedTools()).flatMap((t) =>
+        Object.entries(t.inputSchema.properties ?? {})
+          .filter(([name]) => name === 'cap' || name === 'diffLimit')
+          .map(([name, p]) => [`${t.name}.${name}`, (p as { maximum?: number }).maximum]),
+      ),
+    );
+    expect(maxima).toEqual({
+      'callers_callees.cap': 500,
+      'document_symbols.cap': 500,
+      'find_implementations.cap': 500,
+      'find_references.cap': 500,
+      'get_syntax_tree.cap': 1000,
+      'goto_definition.cap': 500,
+      'goto_type_definition.cap': 500,
+      'project_diagnostics.cap': 500,
+      'rename_preview.cap': 500,
+      'rename_preview.diffLimit': 100_000,
+      'symbol_search.cap': 500,
+      'type_hierarchy.cap': 500,
+    });
   });
 
   it('describes symbol search substring matching on the wire', async () => {
