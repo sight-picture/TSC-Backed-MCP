@@ -17,3 +17,5 @@
 ## Notes
 
 2026-12-14: GitHub Dependabot shows 18 open alerts on the same packages (1 critical cross-spawn, runtime scope).
+
+2026-12-14: Dependabot security updates are now enabled; PRs #193-#199 were open against these advisories.

@@ -108,6 +108,20 @@ function unknownEditIdDetail(reason: UnknownEditIdReason): string {
   }
 }
 
+export class NothingToRevertError extends Error {
+  constructor() {
+    super('Nothing to revert.');
+    this.name = 'NothingToRevertError';
+  }
+}
+
+export class UnknownApplySequenceError extends Error {
+  constructor(readonly sequence: number) {
+    super(`No applied edit with sequence ${sequence}`);
+    this.name = 'UnknownApplySequenceError';
+  }
+}
+
 export class UnknownEditIdError extends Error {
   constructor(
     readonly editId: string,
@@ -332,14 +346,14 @@ export class EditStore {
 
   revertLast(io: EditIo): number {
     const rec = this.#undo[this.#undo.length - 1];
-    if (!rec) throw new Error('Nothing to revert.');
+    if (!rec) throw new NothingToRevertError();
     this.#revert(rec, io);
     return rec.sequence;
   }
 
   revertBySequence(sequence: number, io: EditIo): number {
     const rec = this.#undo.find((r) => r.sequence === sequence);
-    if (!rec) throw new Error(`No applied edit with sequence ${sequence}`);
+    if (!rec) throw new UnknownApplySequenceError(sequence);
     this.#revert(rec, io);
     return rec.sequence;
   }

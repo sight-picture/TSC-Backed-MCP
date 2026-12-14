@@ -1,32 +1,22 @@
 import { LineIndex, codeIdentifiers, type Token } from '../core/position.js';
+import type { TsModule, TsNode, TsSourceFile } from './ts-types.js';
 
-interface SourceNode {
-  kind: number;
-  end: number;
-  getStart(source: PositionSource): number;
-  getChildren(source: PositionSource): SourceNode[];
-}
-
-interface PositionSource extends SourceNode {
-  text: string;
-  languageVariant: number;
-}
-
-interface PositionCompiler {
-  LanguageVariant: { JSX: number };
-  SyntaxKind: { FirstKeyword: number; LastKeyword: number; JSDoc: number };
-  isJsxElement(node: SourceNode): boolean;
-  isJsxSelfClosingElement(node: SourceNode): boolean;
-  isJsxFragment(node: SourceNode): boolean;
-  isIdentifier(node: SourceNode): boolean;
-  isPrivateIdentifier(node: SourceNode): boolean;
-  forEachChild(node: SourceNode, visit: (child: SourceNode) => boolean | undefined): boolean | undefined;
-}
+type PositionCompiler = Pick<
+  TsModule,
+  | 'LanguageVariant'
+  | 'SyntaxKind'
+  | 'isJsxElement'
+  | 'isJsxSelfClosingElement'
+  | 'isJsxFragment'
+  | 'isIdentifier'
+  | 'isPrivateIdentifier'
+  | 'forEachChild'
+>;
 
 /** Reuse the Program's JSX classification while retaining the pure scanner's source spellings. */
-export function sourcePositions(ts: PositionCompiler, source: PositionSource): { index: LineIndex; tokens: Token[] } {
+export function sourcePositions(ts: PositionCompiler, source: TsSourceFile): { index: LineIndex; tokens: Token[] } {
   const index = new LineIndex(source.text);
-  const containsJsx = (node: SourceNode): boolean | undefined =>
+  const containsJsx = (node: TsNode): boolean | undefined =>
     ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node) ||
     ts.forEachChild(node, containsJsx);
   if (source.languageVariant !== ts.LanguageVariant.JSX || !containsJsx(source)) {
@@ -34,7 +24,7 @@ export function sourcePositions(ts: PositionCompiler, source: PositionSource): {
   }
 
   const tokens: Token[] = [];
-  const visit = (node: SourceNode): void => {
+  const visit = (node: TsNode): void => {
     // getChildren includes JSDoc; its names are documentation, never source positions.
     if (node.kind === ts.SyntaxKind.JSDoc) return;
     const children = node.getChildren(source);

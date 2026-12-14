@@ -5,16 +5,18 @@ import {
   InvalidIdentifierError,
   NotRenameableError,
   type RenameLanguageService,
-  type RenameLocation,
 } from '../src/compiler/edits.js';
+import type { TsRenameInfo, TsRenameLocation } from '../src/compiler/ts-types.js';
 import { SourceUnreadableError } from '../src/core/request-errors.js';
+import { errorCodeOf } from '../src/core/error-codes.js';
 
 // A stub LanguageService: buildRenamePreview's own logic (grouping, de-dup, prefix/suffix,
 // preconditions) is what is under test here, independent of a real compiler.
 const SRC = 'let a = 1; a = a + 1;';
 const ts = { flattenDiagnosticMessageText: (m: unknown) => String(m) };
-const stub = (locations: RenameLocation[] | undefined, canRename = true) => ({
-  getRenameInfo: () => ({ canRename, localizedErrorMessage: 'nope', triggerSpan: { start: 4, length: 1 } }),
+const stub = (locations: TsRenameLocation[] | undefined, canRename = true) => ({
+  getRenameInfo: (): TsRenameInfo =>
+    canRename ? { canRename, triggerSpan: { start: 4, length: 1 } } : { canRename, localizedErrorMessage: 'nope' },
   findRenameLocations: () => locations,
   getSemanticDiagnostics: () => [],
   getSyntacticDiagnostics: () => [],
@@ -43,6 +45,15 @@ describe('buildRenamePreview', () => {
   it('guards exactly the affected files with a hash of the text the spans refer to', async () => {
     const p = await preview(stub([loc(4)]));
     expect(Object.keys(p.preconditions)).toEqual(p.affectedFiles);
+  });
+
+  it('two different texts for one span are a named OverlappingChange refusal', async () => {
+    const err = await preview(stub([loc(4, { prefixText: 'a: ' }), loc(4)])).catch((e: unknown) => e);
+    expect(err).toMatchObject({
+      name: 'ConflictingRenameLocationsError',
+      message: 'Conflicting rename locations for C:/r/a.ts at 4+1: "a: b" vs "b"',
+    });
+    expect(errorCodeOf(err)).toBe('OverlappingChange');
   });
 
   it('no rename locations is a clean error, not an empty (silently no-op) edit', async () => {

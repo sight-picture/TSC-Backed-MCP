@@ -1,5 +1,6 @@
-import { buildRenamePreview, type RenameLanguageService, type RenameLocation } from '../../compiler/edits.js';
+import { buildRenamePreview, type RenameLanguageService } from '../../compiler/edits.js';
 import { projectsSeeing, type ProjectHost } from '../../compiler/project.js';
+import type { TsRenameLocation } from '../../compiler/ts-types.js';
 import { normalizePath } from '../../core/paths.js';
 import {
   assertOwnerHealthy,
@@ -19,15 +20,9 @@ import {
 function mergedRenameLs(owner: ProjectHost, seeing: ProjectHost[]): RenameLanguageService {
   const ownerLs = owner.getLanguageService();
   return {
-    getRenameInfo: (file: string, position: number, options: unknown) => ownerLs.getRenameInfo(file, position, options),
-    findRenameLocations: (
-      file: string,
-      position: number,
-      findInStrings: boolean,
-      findInComments: boolean,
-      options: unknown,
-    ) => {
-      const merged: RenameLocation[] = [];
+    getRenameInfo: (file, position, options) => ownerLs.getRenameInfo(file, position, options),
+    findRenameLocations: (file, position, findInStrings, findInComments, options) => {
+      const merged: TsRenameLocation[] = [];
       for (const p of seeing) {
         const locs = p.getLanguageService().findRenameLocations(file, position, findInStrings, findInComments, options);
         if (locs) merged.push(...locs);
@@ -59,7 +54,7 @@ export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Hand
         // `undefined` when no project holds the file -> buildRenamePreview throws SourceUnreadable.
         (p) => {
           for (const project of seeing) {
-            const sf = project.getProgram().getSourceFile(p) as { text: string } | undefined;
+            const sf = project.getProgram().getSourceFile(p);
             if (sf !== undefined) return sf.text;
           }
           return undefined;

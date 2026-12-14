@@ -1,0 +1,43 @@
+# ADR 0004 — Public error code identities
+
+**Status** Accepted by operator decision
+
+## Context
+
+A tool failure reaches the client as `<ErrorName>: <message> [<Code>]`, and clients branch on the class name and code. A version outside the supported TypeScript range and a `typescript` that cannot be resolved both reported `TsResolution`. Only the second can be repaired by installing dependencies and retrying, so agents kept retrying refused workspaces and rediscovering the refusal.
+
+Other failures had no identity to branch on: errors thrown by the host reached the client without a code, and several worker failures were a bare `Error` or an unmapped class reported as `[Unknown]`.
+
+## Decision
+
+A failure that calls for a different client action gets its own error class name and code. The map in `src/core/error-codes.ts` is the single list of those codes, for host-thrown and worker-thrown errors alike; an error whose class is in the map renders its `[Code]` wherever it was thrown. Workspace-resolution codes stay on their classes in `src/core/workspace-registry.ts`.
+
+| Code | Class name | Meaning | Client action |
+|---|---|---|---|
+| `TsUnsupportedVersion` | `TsUnsupportedVersionError` | The workspace's `typescript` is outside the supported range | Use `tsc --noEmit` and text search; do not retry |
+| `TsResolution` | `TsResolutionError` | `typescript` cannot be resolved, or lacks a required API | Repair the project's install, then retry `workspace_load` |
+| `EmptyGraph` | `EmptyGraphError` | The tsconfig and its references list no source file | Load a tsconfig that includes files |
+| `NothingToRevert` | `NothingToRevertError` | No applied edit is left to revert | Do not retry |
+| `UnknownApplySequence` | `UnknownApplySequenceError` | No applied edit has the requested sequence | Use a sequence an apply returned that has not been reverted |
+| `WorkerNotRunning` | `WorkerNotRunningError` | No live, initialised worker can serve the request | Call `workspace_load` again |
+| `OverlappingChange` | `OverlappingChangeError`, `ConflictingRenameLocationsError` | Two text changes collide | Do not apply; report the rename |
+| `InvalidChange` | `InvalidChangeError` | A text change does not fit its file | Preview again |
+
+## Public compatibility and migration
+
+Deliver in the next minor release; this change does not itself bump the package version. A version refusal changes from `TsResolutionError` / `TsResolution` to `TsUnsupportedVersionError` / `TsUnsupportedVersion`. Clients that match `TsResolution` to detect a refused version must match `TsUnsupportedVersion`. The message still begins with `typescript supported range is >=<min> <<max>; found <version>` (after the workspace id). Tool names, schemas and `tools/list` are unchanged.
+
+The other identities change as follows; message text is unchanged.
+
+| Failure | Before | After |
+|---|---|---|
+| Empty project graph | `EmptyGraphError … [Unknown]` | `EmptyGraphError … [EmptyGraph]` |
+| Revert with no history | `Error: …` | `NothingToRevertError: … [NothingToRevert]` |
+| Revert of an unknown sequence | `Error: …` | `UnknownApplySequenceError: … [UnknownApplySequence]` |
+| Worker not loaded, not running or unreachable | `Error: …` | `WorkerNotRunningError: … [WorkerNotRunning]` |
+| Request before worker `init` | `Error: … [Unknown]` | `WorkerNotRunningError: … [WorkerNotRunning]` |
+| Conflicting rename locations | `Error: … [Unknown]` | `ConflictingRenameLocationsError: … [OverlappingChange]` |
+| Invalid text change | `Error: …` | `InvalidChangeError: … [InvalidChange]` |
+| Invalid `TS_MCP_MAX_MATERIALIZED_PROJECTS` | `Error: … [Unknown]` | `InvalidArgumentError: … [InvalidArgument]` |
+
+A host-thrown error of an already mapped class (`InvalidArgumentError`, `OverlappingChangeError`) keeps its class name and now ends with its `[Code]`. Clients that compare a whole error string must allow for the suffix.

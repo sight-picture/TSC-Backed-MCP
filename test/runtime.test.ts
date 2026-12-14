@@ -258,7 +258,8 @@ describe('Runtime workspace lifecycle', () => {
     const { workspaceId } = await rt.load(tsconfig);
     await rt.supervisor.request(workspaceId, { kind: 'crash' }).catch(() => undefined);
     expect(rt.list()).toEqual([expect.objectContaining({ workspaceId, running: false })]);
-    await expect(rt.query('documentSymbols', { workspaceId, file: idx() })).rejects.toThrowError(/not running.*workspace_load/s);
+    const dead = await rt.query('documentSymbols', { workspaceId, file: idx() }).catch((e: unknown) => e);
+    expect(dead).toMatchObject({ name: 'WorkerNotRunningError', message: expect.stringMatching(/not running.*workspace_load/s) });
     const again = await rt.load(tsconfig);
     expect(again.workspaceId).toBe(workspaceId);
     expect(again.running).toBe(true);

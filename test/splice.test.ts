@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OverlappingChangeError, applyChanges } from '../src/core/splice.js';
+import { errorCodeOf } from '../src/core/error-codes.js';
 import type { TextChange } from '../src/core/types.js';
 
 const ch = (start: number, length: number, newText: string) => ({ span: { start, length }, newText });
@@ -145,5 +146,24 @@ describe('applyChanges', () => {
 
   it('returns the source unchanged for an empty change list', () => {
     expect(applyChanges('abc', [])).toBe('abc');
+  });
+});
+
+describe('applyChanges refusals are named and coded', () => {
+  const change = (start: number, length: number, newText: unknown = '') => ({ span: { start, length }, newText: newText as string });
+  it.each([
+    [change(0.5, 0), 'Change span start must be an integer, received 0.5'],
+    [change(0, Number.NaN), 'Change span length must be an integer, received NaN'],
+    [change(0, 0, 7), 'Change newText must be a string, received number'],
+    [change(2, 9), 'Change span [2,11) out of range for source length 3'],
+  ])('%j is an InvalidChange', (bad, message) => {
+    let err: unknown;
+    try {
+      applyChanges('abc', [bad]);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toMatchObject({ name: 'InvalidChangeError', message });
+    expect(errorCodeOf(err)).toBe('InvalidChange');
   });
 });
