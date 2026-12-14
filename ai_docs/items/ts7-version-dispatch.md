@@ -1,6 +1,6 @@
 # ts7-version-dispatch — Route TypeScript >= 7 workspaces to the LSP backend instead of refusing
 
-**row:** `ts7-version-dispatch` · **pri:** `High` · **size:** `M` · **deps:** `ts7-read-tools, ts7-rename-pipeline, ts7-refusal-actionable`
+**row:** `ts7-version-dispatch` · **pri:** `High` · **size:** `M` · **deps:** `ts7-read-tools, ts7-rename-pipeline`
 
 ## Anchors
 

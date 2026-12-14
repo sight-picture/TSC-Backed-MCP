@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import { initState, projectsOf, refreshProjects, type WorkerState } from '../src/worker/context.js';
 import { RACE_MARGIN_MS, readConfigTracked } from '../src/compiler/config-inputs.js';
 import { resolveTypeScript } from '../src/compiler/resolve-typescript.js';
+import type { TsSys } from '../src/compiler/ts-types.js';
 import { pathKey } from '../src/core/paths.js';
 
 // Fan-out requests call refreshProjects on every request. It must re-parse a tsconfig only when a
@@ -19,8 +20,7 @@ const settle = () => new Promise((r) => setTimeout(r, RACE_MARGIN_MS * 2));
 async function load(): Promise<void> {
   await settle();
   state = initState(join(root, 'tsconfig.json'), 'ws-refresh-cost');
-  const ts = state.ts as Record<string, unknown>;
-  state.ts = new Proxy(ts, {
+  state.ts = new Proxy(state.ts, {
     get(target, prop, receiver) {
       const v = Reflect.get(target, prop, receiver);
       if (prop !== 'parseJsonConfigFileContent') return v;
@@ -132,12 +132,11 @@ describe('refreshProjects re-reads a tsconfig only when its inputs changed', () 
     // Deterministic under load: the write lands INSIDE the parse (from its directory walk), so it is
     // after the read began however late the scheduler runs us, and aging is done by backdating
     // mtimes rather than by sleeping.
-    type Sys = { readDirectory: (...a: unknown[]) => unknown };
-    const ts = resolveTypeScript(root).ts as { sys: Sys };
+    const ts = resolveTypeScript(root).ts;
     let racing = true;
     const sys = {
       ...ts.sys,
-      readDirectory: (...args: unknown[]) => {
+      readDirectory: (...args: Parameters<TsSys['readDirectory']>) => {
         if (racing) writeFileSync(join(root, 'src/just-now.ts'), 'export const n = 1;\n');
         return ts.sys.readDirectory(...args);
       },

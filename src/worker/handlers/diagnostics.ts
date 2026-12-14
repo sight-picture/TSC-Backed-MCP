@@ -15,6 +15,7 @@ import { NoOwnerError, ownerMap } from '../../core/ownership.js';
 import type { ProjectHost } from '../../compiler/project.js';
 import { reportFile, severityOfCategory } from '../../compiler/diagnostic-report.js';
 import { rawDiagnostics } from '../../compiler/diagnostics.js';
+import type { TsDiagnostic } from '../../compiler/ts-types.js';
 import { LineIndex } from '../../core/position.js';
 import {
   assertIsFile,
@@ -87,7 +88,7 @@ export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string
   [
     'diagnosticDetails',
     (state, req) => {
-      const ts = state.ts as { flattenDiagnosticMessageText(m: unknown, nl: string): string };
+      const ts = state.ts;
       const file = normalizePath(String(req.file));
       const code = Number(req.code);
       const line = Number(req.line);
@@ -99,19 +100,10 @@ export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string
       const index = new LineIndex(text);
       if (line < 1 || line > index.lineCount) throw new LineOutOfRangeError(line, index.lineCount);
       const ls = owner.getLanguageService();
-      type D = {
-        file?: { fileName: string; text: string };
-        start?: number;
-        length?: number;
-        code: number;
-        category: number;
-        messageText: unknown;
-        relatedInformation?: D[];
-      };
       // only diagnostics that START on the line, in source order, so "the first" is deterministic
       // (the file compared by pathKey, never the raw string: the agent's spelling may differ in case)
       const fileKey = pathKey(file);
-      const here = (rawDiagnostics(ls, file) as D[])
+      const here = rawDiagnostics(ls, file)
         .filter((d) => d.start !== undefined && d.file !== undefined && pathKey(d.file.fileName) === fileKey && index.positionAt(d.start).line === line)
         .sort((a, b) => a.start! - b.start!);
       let matches = here.filter((d) => d.code === code);
@@ -125,11 +117,7 @@ export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string
       }
       const chosen = matches[0]!;
       const start = chosen.start!;
-      const fixes = (ls.getCodeFixesAtPosition(file, start, start + (chosen.length ?? 0), [code], {}, {}) ?? []) as {
-        fixName: string;
-        fixId?: unknown;
-        description: string;
-      }[];
+      const fixes = ls.getCodeFixesAtPosition(file, start, start + (chosen.length ?? 0), [code], {}, {}) ?? [];
       const pos = index.positionAt(start);
       const relatedAll = chosen.relatedInformation ?? [];
       const related = relatedAll.slice(0, RELATED_CAP).map((r) => ({

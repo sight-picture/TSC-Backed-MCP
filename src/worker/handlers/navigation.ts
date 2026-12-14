@@ -1,4 +1,5 @@
 import { isTypePosition, nodeAt } from '../../compiler/reference-roles.js';
+import type { TsModule, TsSourceFile } from '../../compiler/ts-types.js';
 import { capList } from '../../core/caps.js';
 import { normalizePath } from '../../core/paths.js';
 import { describeSpan } from '../../core/position.js';
@@ -15,12 +16,7 @@ export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string,
       const owner = readerOf(state, file);
       const tree = owner.getLanguageService().getNavigationTree(file);
       const { index, tokens } = owner.sourcePositions(file);
-      const children = (tree?.childItems ?? []) as {
-        text: string;
-        kind: string;
-        nameSpan?: { start: number; length: number };
-        spans?: { start: number; length: number }[];
-      }[];
+      const children = tree?.childItems ?? [];
       const symbols: { name: string; kind: string; start: number; line: number; text: string; occ?: number }[] = [];
       let importsOmitted = 0;
       for (const child of children) {
@@ -97,8 +93,7 @@ export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string,
  * starts at a node that names nothing. Judged on the syntax tree, not the span's text, so a member
  * name that is not identifier-shaped is still a declaration.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function isDeclarationName(ts: any, sf: any, start: number): boolean {
+export function isDeclarationName(ts: TsModule, sf: TsSourceFile, start: number): boolean {
   let node = nodeAt(ts, sf, start);
   for (let up = node; up?.parent; up = up.parent) {
     if (ts.isComputedPropertyName(up.parent) && up.parent.expression.getStart(sf) === start) {

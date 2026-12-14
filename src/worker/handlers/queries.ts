@@ -1,5 +1,6 @@
 import type { ProjectHost } from '../../compiler/project.js';
 import { projectsSeeing } from '../../compiler/project.js';
+import type { TsDocSpan } from '../../compiler/ts-types.js';
 import { normalizePath, parentDir, pathKey } from '../../core/paths.js';
 import { capHits, type FailedProject, type RawHit } from '../../core/results.js';
 import {
@@ -15,12 +16,7 @@ import {
 } from '../context.js';
 
 /** A compiler span. `kind` is the ScriptElementKind, present on definition/implementation locations. */
-export type Span = {
-  fileName: string;
-  textSpan: { start: number; length: number };
-  isWriteAccess?: boolean;
-  kind?: string;
-};
+export type Span = TsDocSpan & { isWriteAccess?: boolean; kind?: string };
 
 type Keep = (span: Span, hit: RawHit, p: ProjectHost) => boolean;
 export type QueryOpts = { keep?: Keep; skipSelf?: boolean };
@@ -41,9 +37,9 @@ function isSelf(file: string, position: number, span: Span): boolean {
   );
 }
 
-function collect(
+export function collect(
   p: ProjectHost,
-  spans: Span[],
+  spans: readonly Span[],
   file: string,
   position: number,
   mk: ReturnType<typeof hitFactory>,
@@ -69,7 +65,7 @@ function collect(
 export function usageQuery(
   state: WorkerState,
   req: WorkerRequest,
-  ask: (p: ProjectHost, file: string, position: number) => Span[],
+  ask: (p: ProjectHost, file: string, position: number) => readonly Span[],
   opts: QueryOpts = {},
 ): UsageRaw {
   const file = normalizePath(String(req.file));
@@ -97,7 +93,7 @@ export function usageQuery(
 export function ownerQuery(
   state: WorkerState,
   req: WorkerRequest,
-  ask: (owner: ProjectHost, file: string, position: number) => Span[],
+  ask: (owner: ProjectHost, file: string, position: number) => readonly Span[],
   opts: QueryOpts = {},
 ): UsageRaw {
   const file = normalizePath(String(req.file));
