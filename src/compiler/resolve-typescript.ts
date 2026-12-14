@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { TS_API_MEMBERS } from './ts-api.js';
+import type { TsModule } from './ts-types.js';
 
 export { TS_API_MEMBERS };
 export const MIN_TS_VERSION = '5.6.0';
@@ -86,7 +87,7 @@ function createStubHost() {
 export function resolveTypeScript(
   tsconfigDir: string,
   opts: { typescriptPath?: string } = {},
-): { ts: unknown; version: string; resolvedFrom: string } {
+): { ts: TsModule; version: string; resolvedFrom: string } {
   const require = createRequire(import.meta.url);
   const chain: string[] = [];
   let resolvedFrom: string;
@@ -141,7 +142,7 @@ export function resolveTypeScript(
         chain,
       );
     }
-    return { ts: mod, version, resolvedFrom };
+    return { ts: mod as unknown as TsModule, version, resolvedFrom };
   }
 
   // 2. Factory presence. The classic API exposes LanguageService members on
@@ -173,5 +174,5 @@ export function resolveTypeScript(
     );
   }
 
-  return { ts: mod, version, resolvedFrom };
+  return { ts: mod as unknown as TsModule, version, resolvedFrom };
 }

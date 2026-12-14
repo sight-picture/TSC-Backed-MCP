@@ -1,0 +1,125 @@
+// Type-only check of src/compiler/ts-types.ts against the real declarations of one TypeScript.
+// Compiled once per supported version by test/ts-types.test.ts, which points `real-typescript` at
+// that version's typescript.d.ts. Not part of `npm run typecheck` (the matrix trees it needs are
+// installed by the vitest global setup).
+import type * as real from 'real-typescript';
+import type * as ours from '../../src/compiler/ts-types.js';
+
+// Every shape ts-types.ts exports, plus the object shapes it declares inline (dotted names), each
+// beside the real declaration it describes. TsCheckerInternal is absent: writeType and
+// writeSignature are not in typescript.d.ts.
+type Ours = {
+  TsModule: ours.TsModule;
+  'TsModule.ScriptSnapshot': ours.TsModule['ScriptSnapshot'];
+  'TsModule.SyntaxKind': ours.TsModule['SyntaxKind'];
+  'TsModule.LanguageVariant': ours.TsModule['LanguageVariant'];
+  'TsModule.SymbolFlags': ours.TsModule['SymbolFlags'];
+  'TsModule.SignatureKind': ours.TsModule['SignatureKind'];
+  'TsModule.DiagnosticCategory': ours.TsModule['DiagnosticCategory'];
+  'readConfigFile()': ReturnType<ours.TsModule['readConfigFile']>;
+  'readConfigFile().error': NonNullable<ReturnType<ours.TsModule['readConfigFile']>['error']>;
+  'parseJsonConfigFileContent()': ReturnType<ours.TsModule['parseJsonConfigFileContent']>;
+  'resolveProjectReferencePath(ref)': Parameters<ours.TsModule['resolveProjectReferencePath']>[0];
+  TsSys: ours.TsSys;
+  TsSpan: ours.TsSpan;
+  TsNode: ours.TsNode;
+  TsSourceFile: ours.TsSourceFile;
+  TsIdentifier: ours.TsIdentifier;
+  TsQualifiedName: ours.TsQualifiedName;
+  TsPropertyAccessExpression: ours.TsPropertyAccessExpression;
+  TsNewExpression: ours.TsNewExpression;
+  TsComputedPropertyName: ours.TsComputedPropertyName;
+  TsHeritageClause: ours.TsHeritageClause;
+  TsTypeDecl: ours.TsTypeDecl;
+  TsSymbol: ours.TsSymbol;
+  TsSignature: ours.TsSignature;
+  TsType: ours.TsType;
+  TsChecker: ours.TsChecker;
+  TsProgram: ours.TsProgram;
+  TsMessageChain: ours.TsMessageChain;
+  TsDiagnostic: ours.TsDiagnostic;
+  'TsDiagnostic.file': NonNullable<ours.TsDiagnostic['file']>;
+  TsDocSpan: ours.TsDocSpan;
+  TsDefinition: ours.TsDefinition;
+  TsReference: ours.TsReference;
+  TsImplementation: ours.TsImplementation;
+  TsNavTree: ours.TsNavTree;
+  TsNavigateToItem: ours.TsNavigateToItem;
+  TsCallItem: ours.TsCallItem;
+  TsDisplayPart: ours.TsDisplayPart;
+  TsQuickInfo: ours.TsQuickInfo;
+  TsCodeFix: ours.TsCodeFix;
+  TsRenameInfo: ours.TsRenameInfo;
+  'TsRenameInfo.success': Extract<ours.TsRenameInfo, { canRename: true }>;
+  'TsRenameInfo.failure': Extract<ours.TsRenameInfo, { canRename: false }>;
+  TsRenameLocation: ours.TsRenameLocation;
+  TsLanguageService: ours.TsLanguageService;
+  'getRenameInfo(preferences)': Parameters<ours.TsLanguageService['getRenameInfo']>[2];
+  'findRenameLocations(preferences)': Parameters<ours.TsLanguageService['findRenameLocations']>[4];
+  'provideCallHierarchyIncomingCalls()': ReturnType<ours.TsLanguageService['provideCallHierarchyIncomingCalls']>[number];
+  'provideCallHierarchyOutgoingCalls()': ReturnType<ours.TsLanguageService['provideCallHierarchyOutgoingCalls']>[number];
+};
+
+type Real = {
+  TsModule: typeof real;
+  'TsModule.ScriptSnapshot': typeof real.ScriptSnapshot;
+  'TsModule.SyntaxKind': typeof real.SyntaxKind;
+  'TsModule.LanguageVariant': typeof real.LanguageVariant;
+  'TsModule.SymbolFlags': typeof real.SymbolFlags;
+  'TsModule.SignatureKind': typeof real.SignatureKind;
+  'TsModule.DiagnosticCategory': typeof real.DiagnosticCategory;
+  'readConfigFile()': ReturnType<typeof real.readConfigFile>;
+  'readConfigFile().error': real.Diagnostic;
+  'parseJsonConfigFileContent()': real.ParsedCommandLine;
+  'resolveProjectReferencePath(ref)': real.ProjectReference;
+  TsSys: real.System;
+  TsSpan: real.TextSpan;
+  TsNode: real.Node;
+  TsSourceFile: real.SourceFile;
+  TsIdentifier: real.Identifier | real.PrivateIdentifier;
+  TsQualifiedName: real.QualifiedName;
+  TsPropertyAccessExpression: real.PropertyAccessExpression;
+  TsNewExpression: real.NewExpression;
+  TsComputedPropertyName: real.ComputedPropertyName;
+  TsHeritageClause: real.HeritageClause;
+  TsTypeDecl: real.ClassDeclaration | real.InterfaceDeclaration;
+  TsSymbol: real.Symbol;
+  TsSignature: real.Signature;
+  TsType: real.Type;
+  TsChecker: real.TypeChecker;
+  TsProgram: real.Program;
+  TsMessageChain: real.DiagnosticMessageChain;
+  TsDiagnostic: real.Diagnostic;
+  'TsDiagnostic.file': real.SourceFile;
+  TsDocSpan: real.DocumentSpan;
+  TsDefinition: real.DefinitionInfo;
+  TsReference: real.ReferenceEntry;
+  TsImplementation: real.ImplementationLocation;
+  TsNavTree: real.NavigationTree;
+  TsNavigateToItem: real.NavigateToItem;
+  TsCallItem: real.CallHierarchyItem;
+  TsDisplayPart: real.SymbolDisplayPart;
+  TsQuickInfo: real.QuickInfo;
+  TsCodeFix: real.CodeFixAction;
+  TsRenameInfo: real.RenameInfo;
+  'TsRenameInfo.success': real.RenameInfoSuccess;
+  'TsRenameInfo.failure': real.RenameInfoFailure;
+  TsRenameLocation: real.RenameLocation;
+  TsLanguageService: real.LanguageService;
+  'getRenameInfo(preferences)': real.UserPreferences;
+  'findRenameLocations(preferences)': real.UserPreferences;
+  'provideCallHierarchyIncomingCalls()': real.CallHierarchyIncomingCall;
+  'provideCallHierarchyOutgoingCalls()': real.CallHierarchyOutgoingCall;
+};
+
+// 1. Each real declaration is assignable to ours, so the one cast in resolve-typescript.ts holds.
+type Assignable<Expected, Actual extends Expected> = Actual;
+export type RealIsAssignable = Assignable<Ours, Real>;
+
+// 2. We name no member the real shape lacks: assignability alone lets a misspelled OPTIONAL member
+// through. `Keys` distributes over unions. config.references is beyond reach: the real `config` is any.
+type Keys<T> = T extends unknown ? keyof T : never;
+// (`number` is the key of an index signature, not a member name.)
+type ExtraMembers = { [K in keyof Ours]: Exclude<Keys<Ours[K]>, Keys<Real[K]> | number> };
+type NoneExtra<T extends Record<keyof Ours, never>> = T;
+export type NoExtraMembers = NoneExtra<ExtraMembers>;

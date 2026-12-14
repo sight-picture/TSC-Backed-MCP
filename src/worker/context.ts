@@ -4,6 +4,7 @@ import { buildProjects, describeBrokenConfig, projectsSeeing, readConfigWith, ty
 import { inputsUnchanged, readConfigTracked } from '../compiler/config-inputs.js';
 import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { collectDiagnostics } from '../compiler/diagnostics.js';
+import type { TsModule } from '../compiler/ts-types.js';
 import { NoOwnerError, resolveOwner } from '../core/ownership.js';
 import { normalizePath, pathKey } from '../core/paths.js';
 import { TsconfigCycleError } from '../core/tsconfig-graph.js';
@@ -18,7 +19,7 @@ export type WorkerState = {
   tsconfigPath: string;
   version: string;
   resolvedFrom: string;
-  ts: unknown;
+  ts: TsModule;
   projects?: ProjectHost[];
   broken?: Map<string, string>; // config path -> the compiler's detail; see refreshProjects
   /** Most LanguageServices kept materialized between requests (TS_MCP_MAX_MATERIALIZED_PROJECTS). */
