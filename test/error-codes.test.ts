@@ -4,7 +4,7 @@ import { InvalidIdentifierError, NotRenameableError } from '../src/compiler/edit
 import { TsResolutionError, TsUnsupportedVersionError } from '../src/compiler/resolve-typescript.js';
 import { NoOwnerError } from '../src/core/ownership.js';
 import { OverlappingChangeError } from '../src/core/splice.js';
-import { TsconfigCycleError } from '../src/core/tsconfig-graph.js';
+import { EmptyGraphError, TsconfigCycleError } from '../src/core/tsconfig-graph.js';
 import {
   FileNotFoundError,
   InvalidArgumentError,
@@ -40,6 +40,7 @@ const TABLE: ReadonlyArray<readonly [Error, WorkerErrorCode]> = [
   [new NoSymbolError('/a.ts', 1, 'x'), 'NoSymbol'],
   [new NotCallableError('/a.ts', 1, 'x'), 'NotCallable'],
   [new NoDiagnosticError('/a.ts', 1, 2304, []), 'NoDiagnostic'],
+  [new EmptyGraphError('/a/tsconfig.json'), 'EmptyGraph'],
 ];
 
 describe('errorCodeOf', () => {

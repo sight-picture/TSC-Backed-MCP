@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
@@ -297,6 +297,15 @@ describe('MCP server over stdio', () => {
     // A host-thrown error has no code and keeps its previous text exactly.
     expect(rel.text).not.toMatch(/\]$/);
     expect((await call(client, 'server_info')).isError).toBe(false); // still alive
+  });
+
+  it('a tsconfig with zero file-bearing projects fails workspace_load as EmptyGraph', async () => {
+    const empty = join(root, 'tsconfig.empty.json');
+    writeFileSync(empty, JSON.stringify({ files: [], references: [] }));
+    client = await connect();
+    const loaded = await call(client, 'workspace_load', { path: empty });
+    expect(loaded.isError).toBe(true);
+    expect(loaded.text).toMatch(/^EmptyGraphError: \[ws_\d+\] .*tsconfig\.empty\.json resolved to zero file-bearing projects \[EmptyGraph\]$/);
   });
 
   it('rejects an undeclared argument by name instead of silently dropping it', async () => {
