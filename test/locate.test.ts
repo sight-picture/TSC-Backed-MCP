@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { resolve } from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { Supervisor, WorkerRemoteError } from '../src/host/supervisor.js';
 import { at, offsetOf } from './helpers/at.js';
 
@@ -109,5 +111,17 @@ describe('worker position by line+text', () => {
       expect((err as WorkerRemoteError).code, JSON.stringify(extra)).toBe('InvalidArgument');
     }
   });
+});
 
+describe('at() test helper', () => {
+  it('refuses a needle that stops inside a longer token instead of addressing that token', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tsc-mcp-at-'));
+    try {
+      const f = join(dir, 'a.ts');
+      writeFileSync(f, 'const greeting = 1;\n');
+      expect(() => at(f, 'greet')).toThrow(/whole code identifier/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
