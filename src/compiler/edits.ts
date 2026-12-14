@@ -65,6 +65,17 @@ export type RenameLanguageService = {
   ): readonly RenameLocation[] | undefined;
 };
 
+/** The compiler reported one span twice with different replacement text. */
+export class ConflictingRenameLocationsError extends Error {
+  constructor(file: string, span: TextChange['span'], first: string, second: string) {
+    super(
+      `Conflicting rename locations for ${file} at ${span.start}+${span.length}: ` +
+        `${JSON.stringify(first)} vs ${JSON.stringify(second)}`,
+    );
+    this.name = 'ConflictingRenameLocationsError';
+  }
+}
+
 export async function buildRenamePreview(
   ls: RenameLanguageService,
   ts: any,
@@ -115,10 +126,7 @@ export async function buildRenamePreview(
     // ... but the same span with DIFFERENT text is a disagreement we must not resolve by picking one.
     const prior = perFile.get(key);
     if (prior && prior.newText !== newText) {
-      throw new Error(
-        `Conflicting rename locations for ${f} at ${loc.textSpan.start}+${loc.textSpan.length}: ` +
-          `${JSON.stringify(prior.newText)} vs ${JSON.stringify(newText)}`,
-      );
+      throw new ConflictingRenameLocationsError(f, loc.textSpan, prior.newText, newText);
     }
     perFile.set(key, { span: { start: loc.textSpan.start, length: loc.textSpan.length }, newText });
     byFile.set(f, perFile);

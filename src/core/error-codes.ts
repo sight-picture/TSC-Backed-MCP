@@ -10,6 +10,7 @@ export type ErrorCode =
   | 'InvalidIdentifier'
   | 'NoOwner'
   | 'OverlappingChange'
+  | 'InvalidChange'
   | 'TsResolution'
   | 'TsUnsupportedVersion'
   | 'TsconfigCycle'
@@ -36,6 +37,8 @@ const CODE_BY_ERROR_NAME: Readonly<Record<string, ErrorCode>> = {
   InvalidIdentifierError: 'InvalidIdentifier', // compiler/edits.ts
   NoOwnerError: 'NoOwner', // core/ownership.ts
   OverlappingChangeError: 'OverlappingChange', // core/splice.ts
+  ConflictingRenameLocationsError: 'OverlappingChange', // compiler/edits.ts
+  InvalidChangeError: 'InvalidChange', // core/splice.ts
   TsResolutionError: 'TsResolution', // compiler/resolve-typescript.ts
   TsUnsupportedVersionError: 'TsUnsupportedVersion', // compiler/resolve-typescript.ts
   TsconfigCycleError: 'TsconfigCycle', // core/tsconfig-graph.ts

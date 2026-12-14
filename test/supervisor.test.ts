@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fork } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Supervisor, WorkerCrashError, WorkerRemoteError } from '../src/host/supervisor.js';
@@ -6,7 +7,10 @@ import { createRefusedWorkspace, REFUSED_TS_VERSION } from './helpers/refused-wo
 
 const flat = resolve('test/fixtures/flat/tsconfig.json');
 let sup: Supervisor;
-afterEach(() => sup?.killAll());
+afterEach(() => {
+  sup?.killAll();
+  vi.unstubAllEnvs();
+});
 
 describe('Supervisor', () => {
   it('spawns a worker and answers a ping', async () => {
@@ -55,6 +59,14 @@ describe('Supervisor', () => {
     const unknown = (await sup.request('ws_1', { kind: 'nope' }).catch((x: unknown) => x)) as WorkerRemoteError;
     expect(unknown.code).toBe('UnknownRequest');
     expect(unknown.name).toBe('UnknownRequestKindError');
+  });
+
+  it('a bad TS_MCP_MAX_MATERIALIZED_PROJECTS fails init as InvalidArgument across IPC', async () => {
+    vi.stubEnv('TS_MCP_MAX_MATERIALIZED_PROJECTS', 'abc');
+    sup = new Supervisor();
+    const err = await sup.spawn('ws_1', flat).catch((e: unknown) => e);
+    expect(err).toMatchObject({ name: 'InvalidArgumentError', code: 'InvalidArgument' });
+    expect((err as Error).message).toMatch(/^\[ws_1\] TS_MCP_MAX_MATERIALIZED_PROJECTS must be a positive integer/);
   });
 
   it('isolates a hard crash to the crashing workspace', async () => {
@@ -131,5 +143,25 @@ describe('Supervisor', () => {
     await sup.request('ws_1', { kind: 'invalidate', fileNames: [file] });
     const v2 = (await sup.request('ws_1', { kind: 'scriptVersion', file })) as { version: string };
     expect(v2.version).not.toBe(v1.version);
+  });
+});
+
+describe('worker entry', () => {
+  it('a request before init reaches the parent as WorkerNotRunning', async () => {
+    const child = fork(resolve('dist/worker/entry.js'), [], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+    try {
+      const reply = new Promise((done, failed) => {
+        child.once('message', done);
+        child.once('error', failed);
+        child.once('exit', (code) => failed(new Error(`worker exited ${code} before replying`)));
+      });
+      child.send({ id: 1, kind: 'ping' });
+      await expect(reply).resolves.toEqual({
+        id: 1,
+        error: { name: 'WorkerNotRunningError', code: 'WorkerNotRunning', message: 'worker not initialised' },
+      });
+    } finally {
+      child.kill();
+    }
   });
 });

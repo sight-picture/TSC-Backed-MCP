@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { codedErrorNames, errorCodeOf, type ErrorCode } from '../src/core/error-codes.js';
-import { InvalidIdentifierError, NotRenameableError } from '../src/compiler/edits.js';
+import { ConflictingRenameLocationsError, InvalidIdentifierError, NotRenameableError } from '../src/compiler/edits.js';
 import { TsResolutionError, TsUnsupportedVersionError } from '../src/compiler/resolve-typescript.js';
 import { NoOwnerError } from '../src/core/ownership.js';
-import { OverlappingChangeError } from '../src/core/splice.js';
+import { InvalidChangeError, OverlappingChangeError } from '../src/core/splice.js';
 import { NothingToRevertError, UnknownApplySequenceError } from '../src/host/edit-store.js';
 import { EmptyGraphError, TsconfigCycleError } from '../src/core/tsconfig-graph.js';
 import {
@@ -42,6 +42,8 @@ const TABLE: ReadonlyArray<readonly [Error, ErrorCode]> = [
   [new NoSymbolError('/a.ts', 1, 'x'), 'NoSymbol'],
   [new NotCallableError('/a.ts', 1, 'x'), 'NotCallable'],
   [new NoDiagnosticError('/a.ts', 1, 2304, []), 'NoDiagnostic'],
+  [new ConflictingRenameLocationsError('/a.ts', { start: 0, length: 1 }, 'b', 'c'), 'OverlappingChange'],
+  [new InvalidChangeError('m'), 'InvalidChange'],
   [new NothingToRevertError(), 'NothingToRevert'],
   [new UnknownApplySequenceError(9), 'UnknownApplySequence'],
   [new WorkerNotRunningError('m'), 'WorkerNotRunning'],

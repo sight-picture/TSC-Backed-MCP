@@ -8,6 +8,7 @@ import {
   type RenameLocation,
 } from '../src/compiler/edits.js';
 import { SourceUnreadableError } from '../src/core/request-errors.js';
+import { errorCodeOf } from '../src/core/error-codes.js';
 
 // A stub LanguageService: buildRenamePreview's own logic (grouping, de-dup, prefix/suffix,
 // preconditions) is what is under test here, independent of a real compiler.
@@ -43,6 +44,15 @@ describe('buildRenamePreview', () => {
   it('guards exactly the affected files with a hash of the text the spans refer to', async () => {
     const p = await preview(stub([loc(4)]));
     expect(Object.keys(p.preconditions)).toEqual(p.affectedFiles);
+  });
+
+  it('two different texts for one span are a named OverlappingChange refusal', async () => {
+    const err = await preview(stub([loc(4, { prefixText: 'a: ' }), loc(4)])).catch((e: unknown) => e);
+    expect(err).toMatchObject({
+      name: 'ConflictingRenameLocationsError',
+      message: 'Conflicting rename locations for C:/r/a.ts at 4+1: "a: b" vs "b"',
+    });
+    expect(errorCodeOf(err)).toBe('OverlappingChange');
   });
 
   it('no rename locations is a clean error, not an empty (silently no-op) edit', async () => {
