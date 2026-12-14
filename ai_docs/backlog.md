@@ -69,7 +69,6 @@
 | `mcp-cancel-ignored` | Medium | — | **BLOCKED: V3/D6 cancellation contract and scope approval pending.** Propagate explicit cancellation with safe worker cleanup; reviewed plan needs cooperative granularity and 12 files. [type: defect] [source: remediation-plan-review-20261210] | M | items/mcp-cancel-ignored.md |
 | `mcp-cancel-falsy-request-id` | Medium | — | **BLOCKED: awaiting upstream SDK backport (typescript-sdk PR 3044), else operator choice.** Cancel falsy request IDs. [type: defect] [source: remediation-20261214] | M | items/mcp-cancel-falsy-request-id.md |
 | `resolver-noresolve-test-ancestor-check` | Medium | — | **Make the unresolvable-typescript test ignore unrelated node_modules** — The ancestor guard fails only when an ancestor could actually resolve `typescript`, not on any `node_modules` directory. [type: test] [source: remediation-20261214] | S | items/resolver-noresolve-test-ancestor-check.md |
-| `npm-audit-lockfile-advisories` | Medium | — | **Refresh the lockfile for current npm advisories** — `npm audit` reports no advisory with an available fix, and the gates pass. [type: chore] [source: remediation-20261214] | S | items/npm-audit-lockfile-advisories.md |
 | `type-hierarchy-value-binding-gaps` | Medium | — | **Report supertypes and subtypes of class values** [type: bug] [source: remediation-20261214] | M | items/type-hierarchy-value-binding-gaps.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
