@@ -22,6 +22,12 @@ export type RawHit = {
   w?: true;
 };
 
+/** A `type_hierarchy` ancestor: how it is reached from the queried type, and at what depth. */
+export type SuperRef = RawHit & { kind: 'class' | 'interface'; rel: 'extends' | 'implements'; depth: number };
+
+/** A `symbol_search` hit. */
+export type SymbolItem = { name: string; kind: string; container?: string; file: string; start: number; line: number; occ?: number };
+
 export type Hit = { line: number; text: string; src: string; kind?: string; occ?: number; w?: true };
 export type FailedProject = { project: string; code: string; message: string };
 export type Relativizer = (file: string) => { path: string; external: boolean };

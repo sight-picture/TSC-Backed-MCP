@@ -5,8 +5,7 @@ import { EmptyGraphError, resolveGraph, type ConfigNode } from '../core/tsconfig
 import { normalizePath, pathKey } from '../core/paths.js';
 import { sourcePositions } from './source-positions.js';
 import { InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
-
-type Ts = any; // the dynamically loaded instance; shape is guarded by TsApi
+import type { TsLanguageService, TsModule, TsProgram, TsSourceFile } from './ts-types.js';
 
 // Request-scoped program sync. Without `getProjectVersion`, EVERY LanguageService call (and every
 // getProgram) runs TypeScript's full host-data sync: one getScriptVersion — a statSync — per
@@ -47,7 +46,7 @@ export function requestsInFlight(): number {
 let useClock = 0;
 
 export class ProjectHost {
-  #ls: { dispose(): void } | undefined;
+  #ls: TsLanguageService | undefined;
   #lastUsed = 0;
   #node: ConfigNode;
   #inputs: ConfigInputs | undefined;
@@ -57,7 +56,7 @@ export class ProjectHost {
   readonly versions = new ScriptVersions();
 
   constructor(
-    private readonly ts: Ts,
+    private readonly ts: TsModule,
     node: ConfigNode,
     inputs?: ConfigInputs,
   ) {
@@ -112,10 +111,10 @@ export class ProjectHost {
     this.#ls = ts.createLanguageService(host, ts.createDocumentRegistry());
   }
 
-  getLanguageService(): any {
+  getLanguageService(): TsLanguageService {
     this.materialize();
     this.#lastUsed = ++useClock;
-    return this.#ls;
+    return this.#ls!;
   }
 
   /** True while a LanguageService is held (materialized and not since evicted). */
@@ -142,7 +141,7 @@ export class ProjectHost {
     return true;
   }
 
-  sourceFile(file: string): Parameters<typeof sourcePositions>[1] {
+  sourceFile(file: string): TsSourceFile {
     const source = this.getProgram().getSourceFile(file);
     if (source === undefined) {
       throw new SourceUnreadableError(`cannot read ${file}: project ${this.node.path} lists it but no source text is available`);
@@ -154,13 +153,13 @@ export class ProjectHost {
     return sourcePositions(this.ts, this.sourceFile(file));
   }
 
-  getProgram(): any {
-    return this.getLanguageService().getProgram();
+  getProgram(): TsProgram {
+    return this.getLanguageService().getProgram()!;
   }
 }
 
 /** Read a tsconfig into its node only (see readConfigTracked for the parse contract). */
-export function readConfigWith(ts: Ts) {
+export function readConfigWith(ts: TsModule) {
   const read = readConfigTracked(ts);
   return (p: string): ConfigNode => read(p).node;
 }
@@ -173,7 +172,7 @@ export function readConfigWith(ts: Ts) {
  * reason that whatever the config references is not loaded, so those projects are never dropped
  * silently.
  */
-export function describeBrokenConfig(ts: Ts, e: InvalidTsconfigError): { references?: string[]; detail: string } {
+export function describeBrokenConfig(ts: TsModule, e: InvalidTsconfigError): { references?: string[]; detail: string } {
   const refs: unknown = ts.readConfigFile(e.configPath, ts.sys.readFile).config?.references;
   if (!Array.isArray(refs)) {
     return { detail: `${e.detail} (any projects it references are not loaded until it parses)` };
@@ -199,7 +198,7 @@ export function describeBrokenConfig(ts: Ts, e: InvalidTsconfigError): { referen
  * path) a broken config gets a file-less node and has no host.
  */
 export function buildProjects(
-  ts: Ts,
+  ts: TsModule,
   rootTsconfig: string,
   onBroken?: (configPath: string, detail: string) => void,
   lastGood?: (configPath: string) => { node: ConfigNode; inputs?: ConfigInputs } | undefined,
@@ -247,6 +246,6 @@ export function buildProjects(
 export function projectsSeeing(projects: ProjectHost[], file: string): ProjectHost[] {
   const want = pathKey(file);
   return projects.filter((p) =>
-    (p.getProgram().getSourceFiles() as { fileName: string }[]).some((sf) => pathKey(sf.fileName) === want),
+    p.getProgram().getSourceFiles().some((sf) => pathKey(sf.fileName) === want),
   );
 }

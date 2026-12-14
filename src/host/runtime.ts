@@ -4,7 +4,7 @@ import { PathEscapeError, assertWithinRoot, normalizePath } from '../core/paths.
 import { WorkspaceRegistry, type WorkspaceEntry } from '../core/workspace-registry.js';
 import type { EditPreview } from '../core/types.js';
 import type { FailedProject } from '../core/results.js';
-import { echo } from '../core/request-errors.js';
+import { echo, WorkerNotRunningError } from '../core/request-errors.js';
 import {
   commitEdit,
   commitEditWithVerify,
@@ -354,7 +354,7 @@ export class Runtime {
 
   #requireRunning(entry: WorkspaceEntry): void {
     if (!this.supervisor.has(entry.id)) {
-      throw new Error(
+      throw new WorkerNotRunningError(
         `The worker for ${entry.id} is not running (it may have crashed). Call workspace_load again with ${entry.configPath}.`,
       );
     }

@@ -129,6 +129,13 @@ describe('syntaxTree', () => {
     }
   });
 
+  it('the worker accepts a node cap of 1000 and refuses 1001', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flatTsconfig);
+    await expect(sup.request('ws_1', { kind: 'syntaxTree', file: flatIdx, cap: 1000 })).resolves.toHaveProperty('tree');
+    await expect(sup.request('ws_1', { kind: 'syntaxTree', file: flatIdx, cap: 1001 })).rejects.toMatchObject({ code: 'InvalidArgument' });
+  });
+
   it('a non-integer line or endLine is an InvalidArgument; a well-formed line outside the file stays LineOutOfRange', async () => {
     sup = new Supervisor();
     await sup.spawn('ws_1', flatTsconfig);

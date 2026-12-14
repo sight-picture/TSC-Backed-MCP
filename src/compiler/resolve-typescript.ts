@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { TS_API_MEMBERS } from './ts-api.js';
+import type { TsModule } from './ts-types.js';
 
 export { TS_API_MEMBERS };
 export const MIN_TS_VERSION = '5.6.0';
@@ -18,6 +19,16 @@ export class TsResolutionError extends Error {
   ) {
     super(message);
     this.name = 'TsResolutionError';
+  }
+}
+
+// The workspace's typescript resolved, but its version is outside the supported range. A
+// separate `name` (hence a separate error code) from the other resolution failures: nothing
+// about the install is broken, so the caller has to fall back rather than repair and retry.
+export class TsUnsupportedVersionError extends TsResolutionError {
+  constructor(message: string, chain: string[]) {
+    super(message, chain);
+    this.name = 'TsUnsupportedVersionError';
   }
 }
 
@@ -76,7 +87,7 @@ function createStubHost() {
 export function resolveTypeScript(
   tsconfigDir: string,
   opts: { typescriptPath?: string } = {},
-): { ts: unknown; version: string; resolvedFrom: string } {
+): { ts: TsModule; version: string; resolvedFrom: string } {
   const require = createRequire(import.meta.url);
   const chain: string[] = [];
   let resolvedFrom: string;
@@ -110,8 +121,10 @@ export function resolveTypeScript(
   // package doesn't just lack a member here or there, it lacks the shape
   // entirely.
   if (cmpSemver(version, MIN_TS_VERSION) < 0 || cmpSemver(version, MAX_TS_VERSION) >= 0) {
-    throw new TsResolutionError(
-      `typescript supported range is >=${MIN_TS_VERSION} <${MAX_TS_VERSION}; found ${version} (resolved from ${resolvedFrom}).`,
+    throw new TsUnsupportedVersionError(
+      `typescript supported range is >=${MIN_TS_VERSION} <${MAX_TS_VERSION}; found ${version} (resolved from ${resolvedFrom}). ` +
+        'Semantic tools cannot analyse this project; use `tsc --noEmit` and text search instead. ' +
+        'Retrying workspace_load will not help while this TypeScript version is installed.',
       chain,
     );
   }
@@ -129,7 +142,7 @@ export function resolveTypeScript(
         chain,
       );
     }
-    return { ts: mod, version, resolvedFrom };
+    return { ts: mod as unknown as TsModule, version, resolvedFrom };
   }
 
   // 2. Factory presence. The classic API exposes LanguageService members on
@@ -161,5 +174,5 @@ export function resolveTypeScript(
     );
   }
 
-  return { ts: mod, version, resolvedFrom };
+  return { ts: mod as unknown as TsModule, version, resolvedFrom };
 }

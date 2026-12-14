@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { errorCodeOf, workerErrorNames, type WorkerErrorCode } from '../src/core/error-codes.js';
-import { InvalidIdentifierError, NotRenameableError } from '../src/compiler/edits.js';
-import { TsResolutionError } from '../src/compiler/resolve-typescript.js';
+import { codedErrorNames, errorCodeOf, type ErrorCode } from '../src/core/error-codes.js';
+import { ConflictingRenameLocationsError, InvalidIdentifierError, NotRenameableError } from '../src/compiler/edits.js';
+import { TsResolutionError, TsUnsupportedVersionError } from '../src/compiler/resolve-typescript.js';
 import { NoOwnerError } from '../src/core/ownership.js';
-import { OverlappingChangeError } from '../src/core/splice.js';
-import { TsconfigCycleError } from '../src/core/tsconfig-graph.js';
+import { InvalidChangeError, OverlappingChangeError } from '../src/core/splice.js';
+import { NothingToRevertError, UnknownApplySequenceError } from '../src/host/edit-store.js';
+import { EmptyGraphError, TsconfigCycleError } from '../src/core/tsconfig-graph.js';
 import {
   FileNotFoundError,
   InvalidArgumentError,
@@ -16,18 +17,20 @@ import {
   SourceUnreadableError,
   SymbolNotOnLineError,
   UnknownRequestKindError,
+  WorkerNotRunningError,
 } from '../src/core/request-errors.js';
 
 const change = (start: number, length: number) => ({ span: { start, length }, newText: '' });
 
-// One row per worker-reachable class, built from its real module: renaming a class `name`
+// One row per mapped class (worker- and host-thrown), built from its real module: renaming a class `name`
 // (or dropping its map entry) fails here instead of silently degrading to 'Unknown'.
-const TABLE: ReadonlyArray<readonly [Error, WorkerErrorCode]> = [
+const TABLE: ReadonlyArray<readonly [Error, ErrorCode]> = [
   [new NotRenameableError('r'), 'NotRenameable'],
   [new InvalidIdentifierError('n', 'r'), 'InvalidIdentifier'],
   [new NoOwnerError('/a.ts', []), 'NoOwner'],
   [new OverlappingChangeError(change(0, 2), change(1, 2)), 'OverlappingChange'],
   [new TsResolutionError('m', []), 'TsResolution'],
+  [new TsUnsupportedVersionError('m', []), 'TsUnsupportedVersion'],
   [new TsconfigCycleError(['/a/tsconfig.json', '/a/tsconfig.json']), 'TsconfigCycle'],
   [new InvalidArgumentError('m'), 'InvalidArgument'],
   [new UnknownRequestKindError('k'), 'UnknownRequest'],
@@ -39,6 +42,12 @@ const TABLE: ReadonlyArray<readonly [Error, WorkerErrorCode]> = [
   [new NoSymbolError('/a.ts', 1, 'x'), 'NoSymbol'],
   [new NotCallableError('/a.ts', 1, 'x'), 'NotCallable'],
   [new NoDiagnosticError('/a.ts', 1, 2304, []), 'NoDiagnostic'],
+  [new ConflictingRenameLocationsError('/a.ts', { start: 0, length: 1 }, 'b', 'c'), 'OverlappingChange'],
+  [new InvalidChangeError('m'), 'InvalidChange'],
+  [new NothingToRevertError(), 'NothingToRevert'],
+  [new UnknownApplySequenceError(9), 'UnknownApplySequence'],
+  [new WorkerNotRunningError('m'), 'WorkerNotRunning'],
+  [new EmptyGraphError('/a/tsconfig.json'), 'EmptyGraph'],
 ];
 
 describe('errorCodeOf', () => {
@@ -47,7 +56,7 @@ describe('errorCodeOf', () => {
   });
 
   it('the table covers exactly the mapped error names', () => {
-    expect(TABLE.map(([err]) => err.name).sort()).toEqual([...workerErrorNames()].sort());
+    expect(TABLE.map(([err]) => err.name).sort()).toEqual([...codedErrorNames()].sort());
   });
 
   it.each(['toString', 'constructor', 'valueOf', 'hasOwnProperty', '__proto__'])(
