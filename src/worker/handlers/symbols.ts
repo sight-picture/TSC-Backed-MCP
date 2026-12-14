@@ -2,6 +2,7 @@ import type { ProjectHost } from '../../compiler/project.js';
 import { nodeAt, symbolAt } from '../../compiler/reference-roles.js';
 import { normalizePath } from '../../core/paths.js';
 import { capList } from '../../core/caps.js';
+import { cutUnits } from '../../core/text.js';
 import { enclosingChain, lineAnchor, type NavNode } from '../../core/enclosing.js';
 import { InvalidArgumentError, LineOutOfRangeError, NoSymbolError } from '../../core/request-errors.js';
 import { USAGE_DEFAULT_CAP, dedupSymbols, type SymbolItem } from '../../core/results.js';
@@ -22,6 +23,12 @@ const MATCH_RANK: ReadonlyMap<string, number> = new Map([
   ['substring', 2],
   ['camelCase', 3],
 ]);
+
+// A rendered type or signature is returned in full up to this many UTF-16 units, then cut and marked.
+const TYPE_TEXT_MAX = 4000;
+// The compiler's own length limit is twice the cut, so its member elision starts beyond the text kept.
+const RENDER_MAX = 2 * TYPE_TEXT_MAX;
+const boundTypeText = (s: string): string => (s.length > TYPE_TEXT_MAX ? `${cutUnits(s, TYPE_TEXT_MAX)}… (truncated)` : s);
 
 // A raw sighting before dedup: rank fields drive the merged ordering and never reach the agent.
 type Found = Omit<SymbolItem, 'line' | 'occ'> & { project: ProjectHost; length: number; rank: number; caseSensitive: boolean };
@@ -59,9 +66,14 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
               : undefined;
       // `kind` is passed through so a construct signature renders as `new (...): T`, telling "new it"
       // apart from "call it" without an extra field.
+      // `writeType`/`writeSignature` are INTERNAL compiler API (absent from typescript.d.ts), used because
+      // they take a length limit: the public `NoTruncation` flag prints recursive shapes as `any`. Flags
+      // stay undefined so the compiler's defaults apply. TS 5.6 ignores the limit and elides as before.
       const sig = (kind: unknown): string[] =>
         type
-          ? (checker.getSignaturesOfType(type, kind) as unknown[]).map((s) => checker.signatureToString(s, undefined, undefined, kind))
+          ? (checker.getSignaturesOfType(type, kind) as unknown[]).map((s) =>
+              boundTypeText(checker.writeSignature(s, undefined, undefined, kind, undefined, RENDER_MAX) as string),
+            )
           : [];
       const calls = sig(ts.SignatureKind.Call);
       // An overloaded function's type prints as `{ (a: string): void; (a: number): void; }`, which only
@@ -87,7 +99,7 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
         ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
         name,
         kind,
-        type: type && !overloadsOnly ? (checker.typeToString(type) as string) : '',
+        type: type && !overloadsOnly ? boundTypeText(checker.writeType(type, undefined, undefined, undefined, RENDER_MAX) as string) : '',
         signatures: calls.length > 0 ? calls : sig(ts.SignatureKind.Construct),
         doc: ts.displayPartsToString(quick.documentation) as string,
         ...(first ? { declaredAt: mk(owner, first.fileName, first.textSpan.start, first.textSpan.length) } : {}),
