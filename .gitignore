@@ -7,3 +7,6 @@ test/matrix/ts-*/
 
 # Per-test fixture copies (created under test/fixtures so they resolve its typescript)
 test/fixtures/.tmp-*/
+
+# Plan and sweep worktrees
+.worktrees/
