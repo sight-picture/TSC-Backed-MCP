@@ -10,6 +10,7 @@
 ### Fixed
 
 - CI's docs-only classification now reads raw NUL-terminated paths, so a docs-only diff with a non-ASCII or specially quoted Markdown or `ai_docs/` filename skips the test matrix as intended; an unprovable diff still runs it, and no filename can start a log line.
+- `.githooks/post-merge` now exits with the failed build's status and says `dist/` may be stale or incomplete, so whatever runs the hook (`git hook run post-merge`) sees the failure. `git merge` and `git pull` still ignore a post-merge status.
 - Test suite de-flaked under host load: the refresh-cost racing-write test now triggers its write inside the parse and ages inputs by backdating mtimes (no wall-clock margin); the `npm pack` packaging test has a pack-sized budget plus a child timeout; the real-repo smoke suite moved out of `npm test` into `npm run test:smoke`; and global setup purges scratch dirs a previous run leaked, which had failed the matrix no-stray-dirs check on every later run.
 
 - Every tool now advertises `openWorldHint: false` (the MCP default of `true` told clients this closed-world server might reach external systems), and the tools/list size guard measures the payload a client actually receives through the SDK instead of a hand-built mirror that missed the SDK's schema dialect, its `execution` field and any annotation change; the ceiling is re-baselined to that measured payload (24446 bytes, operator-approved).
