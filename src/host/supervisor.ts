@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { WorkerErrorCode } from '../core/error-codes.js';
+import { tailUnits } from '../core/text.js';
 
 export class WorkerCrashError extends Error {
   constructor(
@@ -113,7 +114,7 @@ export class Supervisor {
     // (or resurrect state for) a worker later spawned under the same id.
     let stderrTail = '';
     child.stderr?.on('data', (b: Buffer) => {
-      stderrTail = (stderrTail + b.toString('utf8')).slice(-STDERR_TAIL_BYTES);
+      stderrTail = tailUnits(stderrTail + b.toString('utf8'), STDERR_TAIL_BYTES);
     });
 
     child.on('message', (m: Reply) => {

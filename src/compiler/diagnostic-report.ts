@@ -1,3 +1,4 @@
+import { cutUnits } from '../core/text.js';
 import { normalizePath } from '../core/paths.js';
 import type { DiagnosticReport, Severity } from '../core/diagnostics-summary.js';
 import { LineIndex } from '../core/position.js';
@@ -42,7 +43,7 @@ export function reportFile(ls: Ls, ts: Ts, fileName: string, indexes: Map<string
       character,
       code: d.code as number,
       severity: severityOfCategory(ts, d.category),
-      message: message.length > MESSAGE_LIMIT ? `${message.slice(0, MESSAGE_LIMIT)}…` : message,
+      message: message.length > MESSAGE_LIMIT ? `${cutUnits(message, MESSAGE_LIMIT)}…` : message,
       start,
     };
   });

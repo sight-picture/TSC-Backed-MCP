@@ -94,6 +94,16 @@ describe('Supervisor: per-child stderr (M4)', () => {
     expect(err.stderrTail.length).toBe(2048);
     expect(err.stderrTail.endsWith('END')).toBe(true);
   });
+
+  it('never starts the tail with half a surrogate pair', async () => {
+    await sup.spawn('ws_1', 'C:/x/tsconfig.json');
+    const c = children[0]!;
+    c.stderr.emit('data', chunk('x\u{1F600}' + 'b'.repeat(2047)));
+    const pending = sup.request('ws_1', { kind: 'hang' });
+    c.emit('exit', 3);
+    const err = (await pending.catch((e: unknown) => e)) as WorkerCrashError;
+    expect(err.stderrTail).toBe('b'.repeat(2047));
+  });
 });
 
 describe('Supervisor: request bookkeeping (M5)', () => {
