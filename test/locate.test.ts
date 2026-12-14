@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { resolve } from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { Supervisor, WorkerRemoteError } from '../src/host/supervisor.js';
 import { at, offsetOf } from './helpers/at.js';
 
@@ -99,5 +101,34 @@ describe('worker position by line+text', () => {
     };
     expect(r.symbols.find((s) => s.name === 'greet')).toMatchObject({ line: 1, text: 'greet' });
     expect(r.symbols.find((s) => s.name === 'greeting')).toMatchObject({ line: 4, text: 'greeting' });
+  });
+
+  it('`position` together with a line-form field is an InvalidArgument, never silently one of them', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    for (const extra of [{ line: 1, text: 'greet' }, { line: 1 }, { text: 'greet' }, { occurrence: 1 }]) {
+      const err = await sup.request('ws_1', { kind: 'findReferences', file: idx, position: offsetOf(idx, 'greet'), ...extra }).catch((e: unknown) => e);
+      expect((err as WorkerRemoteError).code, JSON.stringify(extra)).toBe('InvalidArgument');
+    }
+  });
+
+  it('enclosing_symbol refuses `position` with a bare `line` too, instead of answering for the line', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    const err = await sup.request('ws_1', { kind: 'enclosingSymbol', file: idx, position: offsetOf(idx, 'greet'), line: 4 }).catch((e: unknown) => e);
+    expect((err as WorkerRemoteError).code).toBe('InvalidArgument');
+  });
+});
+
+describe('at() test helper', () => {
+  it('refuses a needle that stops inside a longer token instead of addressing that token', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tsc-mcp-at-'));
+    try {
+      const f = join(dir, 'a.ts');
+      writeFileSync(f, 'const greeting = 1;\n');
+      expect(() => at(f, 'greet')).toThrow(/whole code identifier/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

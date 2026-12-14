@@ -39,3 +39,11 @@ describe('reportFile', () => {
     expect(r!.message.length).toBe(301);
   });
 });
+
+describe('reportFile message cap', () => {
+  it('never splits a surrogate pair at the cap', () => {
+    const ls = lsOf([{ code: 1, category: ts.DiagnosticCategory.Error, messageText: 'a'.repeat(299) + '\u{1F600}' }]);
+    const [r] = reportFile(ls, ts, 'C:/r/a.ts', new Map<string, LineIndex>());
+    expect(r!.message).toBe('a'.repeat(299) + '\u2026');
+  });
+});

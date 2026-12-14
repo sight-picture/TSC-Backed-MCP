@@ -105,8 +105,8 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
       const { index, tokens } = owner.sourcePositions(file);
       let offset: number;
       let at: { line: number; character: number };
-      if (req.text !== undefined) {
-        // with `text`: the chain at that token
+      if (req.text !== undefined || req.position !== undefined) {
+        // with `text` (or an offset): the chain at that token; `locate` refuses both together
         const loc = locate(owner, file, req);
         offset = loc.position;
         at = loc.at;

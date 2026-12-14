@@ -1,3 +1,5 @@
+import { cutUnits } from './text.js';
+
 // Named request/argument failures. Worker errors cross the IPC as (name, code, message)
 // (core/error-codes.ts): a bare `Error` always resolves to 'Unknown', so every handler-local
 // failure gets a class here and a code in error-codes.ts.
@@ -14,9 +16,7 @@ const PATH_ECHO_MAX = 512;
 /** `s` for interpolation into a message: cut to `max` UTF-16 units plus a marker naming the full length. */
 export function echo(s: string, max = ECHO_MAX): string {
   if (s.length <= max) return s;
-  // Never split a surrogate pair: a lone high surrogate is not valid text on the wire.
-  const cut = /[\uD800-\uDBFF]/.test(s.charAt(max - 1)) ? max - 1 : max;
-  return `${s.slice(0, cut)}… (${s.length} chars)`;
+  return `${cutUnits(s, max)}… (${s.length} chars)`;
 }
 
 /** A caller-supplied value is malformed or out of range. */

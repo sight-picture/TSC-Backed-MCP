@@ -7,6 +7,7 @@ import { collectDiagnostics } from '../compiler/diagnostics.js';
 import { NoOwnerError, resolveOwner } from '../core/ownership.js';
 import { normalizePath, pathKey } from '../core/paths.js';
 import { TsconfigCycleError } from '../core/tsconfig-graph.js';
+import { cutUnits } from '../core/text.js';
 import { LineIndex, describeSpan, resolveToken, type Token } from '../core/position.js';
 import type { FailedProject, RawHit } from '../core/results.js';
 import { FileNotFoundError, InvalidArgumentError, InvalidTsconfigError } from '../core/request-errors.js';
@@ -339,6 +340,9 @@ export type Located = { position: number; at: { line: number; character: number 
  */
 export function locate(owner: ProjectHost, file: string, req: WorkerRequest): Located {
   const { index, tokens } = owner.sourcePositions(file);
+  if (req.position !== undefined && (req.line !== undefined || req.text !== undefined || req.occurrence !== undefined)) {
+    throw new InvalidArgumentError('give either `position` or `line`+`text`, not both');
+  }
   if (req.line !== undefined) {
     if (typeof req.text !== 'string' || req.text.length === 0) {
       throw new InvalidArgumentError('`text` is required with `line`: the identifier on that line');
@@ -380,7 +384,7 @@ export function hitFactory(): (p: ProjectHost, fileName: string, start: number, 
       line: d.line,
       character: d.character,
       text: d.text,
-      src: entry.index.lineText(d.line).trim().slice(0, 160),
+      src: cutUnits(entry.index.lineText(d.line).trim(), 160),
       ...(d.occ > 1 ? { occ: d.occ } : {}),
       ...(w ? { w: true as const } : {}),
     };

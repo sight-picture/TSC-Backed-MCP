@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- Fixed: a workspace root reached through a junction or symlink now yields correct workspace-relative paths for files the compiler spells through the link target (they were cut mid-name), and such hits are ordered as in-root before the result cap.
+- Fixed: bounded text (a hit's `src`, a diagnostic message, a worker's stderr tail) is no longer cut inside a surrogate pair.
 - CI's docs-only classification now reads raw NUL-terminated paths, so a docs-only diff with a non-ASCII or specially quoted Markdown or `ai_docs/` filename skips the test matrix as intended; an unprovable diff still runs it, and no filename can start a log line.
 - `.githooks/post-merge` now exits with the failed build's status and says `dist/` may be stale or incomplete, so whatever runs the hook (`git hook run post-merge`) sees the failure. `git merge` and `git pull` still ignore a post-merge status.
 - Fixed: the position resolver no longer reads a division as a regex literal, hiding the identifiers after it, when the `/` follows `of` used as an identifier, a postfix non-null `!` or a trailing-dot number (`1.`); a regex after `export default` is now skipped. An unspaced `!` directly after `)` or `}` now reads as postfix.
