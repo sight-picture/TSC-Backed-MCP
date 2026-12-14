@@ -23,19 +23,105 @@ import { SYMBOLS_HANDLERS } from './handlers/symbols.js';
 export { initState };
 export type { WorkerRequest, WorkerState };
 
-const REGISTRY = new Map<string, Handler>();
-for (const group of [NAVIGATION_HANDLERS, SYMBOLS_HANDLERS, HIERARCHY_HANDLERS, DIAGNOSTICS_HANDLERS, STRUCTURE_HANDLERS, EDITS_HANDLERS]) {
-  for (const [kind, handler] of group) {
-    if (REGISTRY.has(kind)) throw new Error(`duplicate worker handler registered for kind ${kind}`);
-    REGISTRY.set(kind, handler);
-  }
-}
+// Kinds `dispatch` serves itself. A group module may not reuse one: it would never be reached.
+const LIFECYCLE: ReadonlyMap<string, Handler> = new Map<string, Handler>([
+  ['ping', () => ({ ok: true })],
+  ['info', (state) => ({ version: state.version, resolvedFrom: state.resolvedFrom, tsconfigPath: state.tsconfigPath })],
+  [
+    'scriptVersion',
+    (state, req) => ({ version: ownerOf(state, String(req.file)).versions.version(normalizePath(String(req.file))) }),
+  ],
+  [
+    'invalidate',
+    (state, req) => {
+      // Amendment A2: every apply/revert tells the worker which files it wrote so
+      // mtime+size versioning cannot serve pre-edit text for a same-size, same-tick write.
+      const files = req.fileNames;
+      if (!Array.isArray(files)) throw new InvalidArgumentError('invalidate requires fileNames: string[]');
+      // A file may belong to several projects (or none yet): bump it in all of them.
+      for (const p of projectsOf(state)) for (const f of files) p.versions.bump(normalizePath(String(f)));
+      return { invalidated: files.length };
+    },
+  ],
+  [
+    'reload',
+    (state) => {
+      // Graph-shape change (e.g. a newly referenced project): discard everything; rebuilt lazily.
+      // `pins` is kept: staged previews live host-side and survive a reload (keyed by config path).
+      state.projects = undefined;
+      state.broken = undefined;
+      return { reloaded: true };
+    },
+  ],
+  [
+    'retainEdits',
+    (state, req) => {
+      // The host's live staged editIds (host/runtime.ts #syncPins): unpin every other preview.
+      const ids = req.editIds;
+      if (!Array.isArray(ids)) throw new InvalidArgumentError('retainEdits requires editIds: string[]');
+      retainEdits(state, ids.map(String));
+      return { pinned: state.pins.size };
+    },
+  ],
+  [
+    'projects',
+    (state) => {
+      // What the workspace resolved to: one entry per file-bearing project (solution roots contribute none).
+      // Refreshes first so fileCount is current and a project whose config stopped parsing is reported.
+      const { projects, failed } = refreshProjects(state);
+      return {
+        projects: projects.map((p) => ({ path: p.node.path, fileCount: p.node.fileNames.length })),
+        ...(failed.length > 0 ? { failed } : {}),
+      };
+    },
+  ],
+  [
+    'diagnostics',
+    async (state, req) => {
+      // Diagnostics of files an apply just wrote (the "after" half of diagnosticsDelta).
+      const files = req.fileNames;
+      if (!Array.isArray(files)) throw new InvalidArgumentError('diagnostics requires fileNames: string[]');
+      return await diagnosticsByOwner(state, files.map((x) => normalizePath(String(x))));
+    },
+  ],
+]);
 
 // Test-only fault-injection kinds (`boom`, `crash`): served only when the test suite sets this
 // (vitest.config.ts test.env; forked workers inherit it). A production worker answers them as unknown.
 const DEBUG_KINDS = process.env.TS_MCP_DEBUG_KINDS === '1';
+const DEBUG: ReadonlyMap<string, Handler> = new Map<string, Handler>([
+  [
+    'boom',
+    () => {
+      throw new Error('Debug Failure. Simulated compiler assertion.');
+    },
+  ],
+  ['crash', () => process.exit(7)], // simulates an OOM / hard death
+]);
 
-/** Every kind served by a group module (lifecycle kinds live in `handle` itself). */
+class WorkerKindCollisionError extends Error {
+  constructor(kind: string) {
+    super(`worker handler kind collides with a lifecycle kind: ${kind}`);
+    this.name = 'WorkerKindCollisionError';
+  }
+}
+
+/** Merge the group modules' handlers; a kind registered twice, or one `dispatch` serves itself, is refused. */
+export function buildRegistry(groups: readonly ReadonlyMap<string, Handler>[]): ReadonlyMap<string, Handler> {
+  const registry = new Map<string, Handler>();
+  for (const group of groups) {
+    for (const [kind, handler] of group) {
+      if (LIFECYCLE.has(kind) || DEBUG.has(kind)) throw new WorkerKindCollisionError(kind);
+      if (registry.has(kind)) throw new Error(`duplicate worker handler registered for kind ${kind}`);
+      registry.set(kind, handler);
+    }
+  }
+  return registry;
+}
+
+const REGISTRY = buildRegistry([NAVIGATION_HANDLERS, SYMBOLS_HANDLERS, HIERARCHY_HANDLERS, DIAGNOSTICS_HANDLERS, STRUCTURE_HANDLERS, EDITS_HANDLERS]);
+
+/** Every kind served by a group module (lifecycle kinds are in `LIFECYCLE`). */
 export function registeredKinds(): string[] {
   return [...REGISTRY.keys()].sort();
 }
@@ -57,58 +143,7 @@ export async function handle(state: WorkerState, req: WorkerRequest): Promise<un
 }
 
 async function dispatch(state: WorkerState, req: WorkerRequest): Promise<unknown> {
-  switch (req.kind) {
-    case 'ping':
-      return { ok: true };
-    case 'info':
-      return { version: state.version, resolvedFrom: state.resolvedFrom, tsconfigPath: state.tsconfigPath };
-    case 'scriptVersion':
-      return { version: ownerOf(state, String(req.file)).versions.version(normalizePath(String(req.file))) };
-    case 'invalidate': {
-      // Amendment A2: every apply/revert tells the worker which files it wrote so
-      // mtime+size versioning cannot serve pre-edit text for a same-size, same-tick write.
-      const files = req.fileNames;
-      if (!Array.isArray(files)) throw new InvalidArgumentError('invalidate requires fileNames: string[]');
-      // A file may belong to several projects (or none yet): bump it in all of them.
-      for (const p of projectsOf(state)) for (const f of files) p.versions.bump(normalizePath(String(f)));
-      return { invalidated: files.length };
-    }
-    case 'reload':
-      // Graph-shape change (e.g. a newly referenced project): discard everything; rebuilt lazily.
-      // `pins` is kept: staged previews live host-side and survive a reload (keyed by config path).
-      state.projects = undefined;
-      state.broken = undefined;
-      return { reloaded: true };
-    case 'retainEdits': {
-      // The host's live staged editIds (host/runtime.ts #syncPins): unpin every other preview.
-      const ids = req.editIds;
-      if (!Array.isArray(ids)) throw new InvalidArgumentError('retainEdits requires editIds: string[]');
-      retainEdits(state, ids.map(String));
-      return { pinned: state.pins.size };
-    }
-    case 'projects': {
-      // What the workspace resolved to: one entry per file-bearing project (solution roots contribute none).
-      // Refreshes first so fileCount is current and a project whose config stopped parsing is reported.
-      const { projects, failed } = refreshProjects(state);
-      return {
-        projects: projects.map((p) => ({ path: p.node.path, fileCount: p.node.fileNames.length })),
-        ...(failed.length > 0 ? { failed } : {}),
-      };
-    }
-    case 'diagnostics': {
-      // Diagnostics of files an apply just wrote (the "after" half of diagnosticsDelta).
-      const files = req.fileNames;
-      if (!Array.isArray(files)) throw new InvalidArgumentError('diagnostics requires fileNames: string[]');
-      return await diagnosticsByOwner(state, files.map((x) => normalizePath(String(x))));
-    }
-    default: {
-      if (DEBUG_KINDS) {
-        if (req.kind === 'boom') throw new Error('Debug Failure. Simulated compiler assertion.');
-        if (req.kind === 'crash') process.exit(7); // simulates an OOM / hard death
-      }
-      const handler = REGISTRY.get(req.kind);
-      if (!handler) throw new UnknownRequestKindError(req.kind);
-      return handler(state, req);
-    }
-  }
+  const handler = LIFECYCLE.get(req.kind) ?? (DEBUG_KINDS ? DEBUG.get(req.kind) : undefined) ?? REGISTRY.get(req.kind);
+  if (!handler) throw new UnknownRequestKindError(req.kind);
+  return handler(state, req);
 }

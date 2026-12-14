@@ -5,6 +5,7 @@ import { Runtime } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { renamePreviewTool, summarizePreview } from '../src/tools/rename.js';
 import { normalizePath } from '../src/core/paths.js';
+import { InvalidArgumentError } from '../src/core/request-errors.js';
 
 // I2: the rename_preview TOOL result is a summary (bounded); the full edit stays staged server-side.
 let root: string;
@@ -131,6 +132,19 @@ describe('rename_preview tool result is a summary (I2)', () => {
     expect(make(6).diff).toBe('abcd😀');
     expect(make(0).diff).toBe('');
     expect(make(10)).toMatchObject({ diff, diffTruncated: false, diffChars: 10 });
+  });
+
+  it.each([-1, 1.5, Number.NaN])('refuses diffLimit %s with the named invalid-argument error', (diffLimit) => {
+    const staged = {
+      editId: 'e',
+      workspaceId: 'w',
+      fileChanges: [],
+      diff: '',
+      affectedFiles: [],
+      preconditions: {},
+      diagnosticsBefore: [],
+    };
+    expect(() => summarizePreview(staged, { diffLimit })).toThrowError(InvalidArgumentError);
   });
 
   it('flags a truncated diff and reports its true size', async () => {

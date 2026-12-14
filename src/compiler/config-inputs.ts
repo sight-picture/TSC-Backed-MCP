@@ -85,6 +85,10 @@ export function resolveReferencePath(ts: Ts, configPath: string, refPath: string
   return normalizePath(ts.resolveProjectReferencePath({ path: resolve(dirname(configPath), refPath) }));
 }
 
+function isReferenceList(refs: unknown): refs is { path: string }[] {
+  return Array.isArray(refs) && refs.every((r) => typeof (r as { path?: unknown } | null)?.path === 'string');
+}
+
 // `fileNames` MUST come from parseJsonConfigFileContent (config-derived roots), never
 // from program.getSourceFiles(): ownership routing counts roots, and files pulled in
 // only through imports must not become owned.
@@ -111,11 +115,15 @@ export function readConfigTracked(ts: Ts) {
     if (read.error) {
       throw new InvalidTsconfigError(normalizePath(p), ts.flattenDiagnosticMessageText(read.error.messageText, '\n'));
     }
+    const refs: unknown = read.config.references ?? [];
+    if (!isReferenceList(refs)) {
+      throw new InvalidTsconfigError(normalizePath(p), '"references" must be an array of {"path": string} objects');
+    }
     const base = dirname(p);
     const parsed = ts.parseJsonConfigFileContent(read.config, host, base);
     const node: ConfigNode = {
       path: normalizePath(p),
-      references: (read.config.references ?? []).map((r: { path: string }) => resolveReferencePath(ts, p, r.path)),
+      references: refs.map((r) => resolveReferencePath(ts, p, r.path)),
       fileNames: parsed.fileNames.map(normalizePath),
       options: parsed.options,
     };
