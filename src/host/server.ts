@@ -12,6 +12,7 @@ import { Runtime } from './runtime.js';
 import { WorkerRemoteError } from './supervisor.js';
 import { WorkspaceRegistryError } from '../core/workspace-registry.js';
 import { echo } from '../core/request-errors.js';
+import { errorCodeOf } from '../core/error-codes.js';
 
 export { listTools };
 
@@ -25,11 +26,12 @@ const ProtocolCallToolRequestSchema = CallToolRequestSchema.extend({
 
 function errorText(e: unknown): string {
   if (!(e instanceof Error)) return String(e);
-  // Worker-origin failures and workspace-resolution failures carry a stable code the client can
-  // branch on; other host-thrown errors have none and keep their previous text exactly. Matched by
-  // class, not by a `code` property: Node's own fs/IPC errors carry an unrelated string `code`
-  // (ENOENT, EPIPE, ...).
-  const suffix = e instanceof WorkerRemoteError || e instanceof WorkspaceRegistryError ? ` [${e.code}]` : '';
+  // Worker-origin and workspace-resolution failures carry their code; any other error gets the one
+  // core/error-codes.ts maps its class name to, and keeps its bare text when there is none. Carried
+  // codes are matched by class, not by a `code` property: Node's own fs/IPC errors carry an
+  // unrelated string `code` (ENOENT, EPIPE, ...).
+  const code = e instanceof WorkerRemoteError || e instanceof WorkspaceRegistryError ? e.code : errorCodeOf(e);
+  const suffix = code === 'Unknown' && !(e instanceof WorkerRemoteError) ? '' : ` [${code}]`;
   return `${e.name}: ${e.message}${suffix}`;
 }
 

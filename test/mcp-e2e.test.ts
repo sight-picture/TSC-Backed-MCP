@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { CallToolResultSchema, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
+import { createRefusedWorkspace, REFUSED_TS_VERSION } from './helpers/refused-workspace.js';
 import { EXPECTED_TOOLS, WRITERS } from './helpers/tool-names.js';
 
 // The REAL server, over the REAL stdio protocol: `node dist/host/cli.js` driven by the MCP SDK
@@ -274,7 +275,9 @@ describe('MCP server over stdio', () => {
     expect((await call(client, 'workspace_list')).json.workspaces).toEqual([]);
   });
 
-  it('reports tool failures as readable results, not protocol errors, and keeps serving', async () => {
+  it('reports tool failures as readable results, not protocol errors, and keeps serving', async ({ onTestFinished }) => {
+    const refused = createRefusedWorkspace();
+    onTestFinished(() => rmSync(refused.root, { recursive: true, force: true }));
     client = await connect();
     const rel = await call(client, 'workspace_load', { path: 'tsconfig.json' });
     expect(rel.isError).toBe(true);
@@ -283,15 +286,37 @@ describe('MCP server over stdio', () => {
     const none = await call(client, 'document_symbols', { file: join(root, 'src/index.ts') });
     expect(none.isError).toBe(true);
     expect(none.text).toBe('NoWorkspaceLoadedError: No workspace is loaded; call workspace_load first. [NoWorkspaceLoaded]');
-    const seven = await call(client, 'workspace_load', { path: resolve('tsconfig.json') });
-    expect(seven.isError).toBe(true);
-    expect(seven.text).toMatch(/supported range/); // worker-side errors cross IPC as attributable messages ([ws_1] ...)
+    const unsupported = await call(client, 'workspace_load', { path: refused.tsconfigPath });
+    expect(unsupported.isError).toBe(true);
+    expect(unsupported.text).toContain(`; found ${REFUSED_TS_VERSION} (`);
+    expect(unsupported.text).toContain('use `tsc --noEmit` and text search');
+    expect(unsupported.text).toContain('Retrying workspace_load will not help'); // worker-side errors cross IPC as attributable messages ([ws_1] ...)
     // ...and carry their class name plus a structured code, so a client can branch on the failure.
-    expect(seven.text).toMatch(/^TsResolutionError: \[ws_\d+\] /);
-    expect(seven.text).toMatch(/\[TsResolution\]$/);
-    // A host-thrown error has no code and keeps its previous text exactly.
+    expect(unsupported.text).toMatch(/^TsUnsupportedVersionError: \[ws_\d+\] typescript supported range/);
+    expect(unsupported.text).toMatch(/\[TsUnsupportedVersion\]$/);
+    // A host error whose class is not in core/error-codes.ts has no code and keeps its text exactly.
     expect(rel.text).not.toMatch(/\]$/);
     expect((await call(client, 'server_info')).isError).toBe(false); // still alive
+  });
+
+  it('a tsconfig with zero file-bearing projects fails workspace_load as EmptyGraph', async () => {
+    const empty = join(root, 'tsconfig.empty.json');
+    writeFileSync(empty, JSON.stringify({ files: [], references: [] }));
+    client = await connect();
+    const loaded = await call(client, 'workspace_load', { path: empty });
+    expect(loaded.isError).toBe(true);
+    expect(loaded.text).toMatch(/^EmptyGraphError: \[ws_\d+\] .*tsconfig\.empty\.json resolved to zero file-bearing projects \[EmptyGraph\]$/);
+  });
+
+  it('reverting with no matching applied edit is a named, coded error', async () => {
+    client = await connect();
+    await call(client, 'workspace_load', { path: join(root, 'tsconfig.json') });
+    const last = await call(client, 'revert_last_apply', { workspaceId: 'ws_1' });
+    expect(last.isError).toBe(true);
+    expect(last.text).toBe('NothingToRevertError: Nothing to revert. [NothingToRevert]');
+    const seq = await call(client, 'revert_apply_by_sequence', { workspaceId: 'ws_1', sequence: 99 });
+    expect(seq.isError).toBe(true);
+    expect(seq.text).toBe('UnknownApplySequenceError: No applied edit with sequence 99 [UnknownApplySequence]');
   });
 
   it('rejects an undeclared argument by name instead of silently dropping it', async () => {
@@ -324,6 +349,26 @@ describe('MCP server over stdio', () => {
     );
   });
 
+  it('refuses a cap or diffLimit above its maximum and accepts the maximum itself', async () => {
+    client = await connect();
+    const file = join(root, 'src/index.ts');
+    await call(client, 'workspace_load', { path: join(root, 'tsconfig.json') });
+    const position = { file, line: 1, text: 'greet' };
+    const rename = { ...position, newName: 'salute' };
+    for (const [tool, args, key, max] of [
+      ['find_references', position, 'cap', 500],
+      ['get_syntax_tree', { file }, 'cap', 1000],
+      ['rename_preview', rename, 'cap', 500],
+      ['rename_preview', rename, 'diffLimit', 100_000],
+    ] as const) {
+      const over = await call(client, tool, { ...args, [key]: max + 1 });
+      expect(over.isError, `${tool}.${key}: ${over.text}`).toBe(true);
+      expect(over.text).toBe(`Input validation error: Invalid arguments for tool ${tool}: Too big: expected number to be <=${max} at ${key}`);
+      const accepted = await call(client, tool, { ...args, [key]: max });
+      expect(accepted.isError, `${tool}.${key}: ${accepted.text}`).toBe(false);
+    }
+  });
+
   // The worker pids are found through a PowerShell CIM query, so this only runs on Windows.
   it.skipIf(process.platform !== 'win32')('a hard worker crash is contained: the server keeps answering and the workspace can be reloaded', async () => {
     client = await connect();
@@ -344,7 +389,7 @@ describe('MCP server over stdio', () => {
     }
     const dead = await call(client, 'document_symbols', { file });
     expect(dead.isError).toBe(true);
-    expect(dead.text).toMatch(/workspace_load/);
+    expect(dead.text).toMatch(/^WorkerNotRunningError: The worker for ws_1 is not running \(it may have crashed\)\. Call workspace_load again with .*tsconfig\.json\. \[WorkerNotRunning\]$/);
     expect((await call(client, 'server_info')).isError).toBe(false);
     const reload = await call(client, 'workspace_load', { path: tsconfig });
     expect(reload.json.workspaceId).toBe('ws_1');

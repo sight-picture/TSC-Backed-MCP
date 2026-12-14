@@ -8,10 +8,10 @@ import {
   type FailedProject,
   type RawHit,
   type Relativizer,
+  type SuperRef,
+  type SymbolItem,
   type UsageEnvelope,
 } from '../core/results.js';
-import type { SuperRef } from '../worker/handlers/hierarchy.js';
-import type { SymbolItem } from '../worker/handlers/symbols.js';
 
 // Host-side shaping: turns the worker's raw answers into the agent-facing envelope. The worker
 // holds the source text and returns absolute paths; only here is the workspace root known.
@@ -193,7 +193,9 @@ export function typeHierarchyResult(raw: RawHierarchy, rootDir: string, queriedF
   return {
     supers: raw.supers.map((s) => ({ ...ref(s), rel: s.rel, depth: s.depth })),
     subs: raw.subs.items.map(ref),
-    ...(raw.subs.truncated ? { subsTotal: raw.subs.total, subsOmitted: raw.subs.omitted, truncated: true as const } : {}),
+    subsTotal: raw.subs.total,
+    subsOmitted: raw.subs.omitted,
+    truncated: raw.subs.truncated,
     at: raw.at,
     ...(raw.occurrences ? { occurrences: raw.occurrences } : {}),
     projects: raw.projects.map((p) => rel(p).path),

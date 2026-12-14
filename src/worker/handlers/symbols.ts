@@ -2,15 +2,12 @@ import type { ProjectHost } from '../../compiler/project.js';
 import { nodeAt, symbolAt } from '../../compiler/reference-roles.js';
 import { normalizePath } from '../../core/paths.js';
 import { capList } from '../../core/caps.js';
-import { enclosingChain, lineAnchor, type NavNode } from '../../core/enclosing.js';
+import { cutUnits } from '../../core/text.js';
+import { enclosingChain, lineAnchor } from '../../core/enclosing.js';
 import { InvalidArgumentError, LineOutOfRangeError, NoSymbolError } from '../../core/request-errors.js';
-import { USAGE_DEFAULT_CAP, dedupSymbols } from '../../core/results.js';
+import { USAGE_DEFAULT_CAP, dedupSymbols, type SymbolItem } from '../../core/results.js';
+import type { TsChecker, TsCheckerInternal } from '../../compiler/ts-types.js';
 import { failedOf, healthy, hitFactory, locate, readerOf, refreshProjects, type Handler } from '../context.js';
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Ts = any;
-
-export type SymbolItem = { name: string; kind: string; container?: string; file: string; start: number; line: number; occ?: number };
 
 // Ask each project for plenty, then dedup/filter/cap once: the compiler's own cap would otherwise
 // truncate BEFORE a `kinds` filter and dedup, silently losing valid hits. A project that fills the
@@ -25,6 +22,12 @@ const MATCH_RANK: ReadonlyMap<string, number> = new Map([
   ['camelCase', 3],
 ]);
 
+// A rendered type or signature is returned in full up to this many UTF-16 units, then cut and marked.
+const TYPE_TEXT_MAX = 4000;
+// The compiler's own length limit is twice the cut, so its member elision starts beyond the text kept.
+const RENDER_MAX = 2 * TYPE_TEXT_MAX;
+const boundTypeText = (s: string): string => (s.length > TYPE_TEXT_MAX ? `${cutUnits(s, TYPE_TEXT_MAX)}… (truncated)` : s);
+
 // A raw sighting before dedup: rank fields drive the merged ordering and never reach the agent.
 type Found = Omit<SymbolItem, 'line' | 'occ'> & { project: ProjectHost; length: number; rank: number; caseSensitive: boolean };
 
@@ -32,7 +35,7 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
   [
     'symbolInfo',
     (state, req) => {
-      const ts = state.ts as Ts;
+      const ts = state.ts;
       const file = normalizePath(String(req.file));
       const owner = readerOf(state, file);
       const loc = locate(owner, file, req);
@@ -40,7 +43,7 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
       const quick = ls.getQuickInfoAtPosition(file, loc.position);
       if (!quick) throw new NoSymbolError(file, loc.at.line, String(req.text ?? ''));
       const program = owner.getProgram();
-      const checker = program.getTypeChecker();
+      const checker = program.getTypeChecker() as TsChecker & TsCheckerInternal; // the internal writers below
       const sf = program.getSourceFile(file);
       const node = sf ? nodeAt(ts, sf, loc.position) : undefined;
       // `asked` is what the identifier names HERE (an import alias keeps the local name, e.g. `B` for
@@ -61,15 +64,20 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
               : undefined;
       // `kind` is passed through so a construct signature renders as `new (...): T`, telling "new it"
       // apart from "call it" without an extra field.
-      const sig = (kind: unknown): string[] =>
+      // `writeType`/`writeSignature` are INTERNAL compiler API (absent from typescript.d.ts), used because
+      // they take a length limit: the public `NoTruncation` flag prints recursive shapes as `any`. Flags
+      // stay undefined so the compiler's defaults apply. TS 5.6 ignores the limit and elides as before.
+      const sig = (kind: number): string[] =>
         type
-          ? (checker.getSignaturesOfType(type, kind) as unknown[]).map((s) => checker.signatureToString(s, undefined, undefined, kind))
+          ? checker.getSignaturesOfType(type, kind).map((s) =>
+              boundTypeText(checker.writeSignature(s, undefined, undefined, kind, undefined, RENDER_MAX)),
+            )
           : [];
       const calls = sig(ts.SignatureKind.Call);
       // An overloaded function's type prints as `{ (a: string): void; (a: number): void; }`, which only
       // restates `signatures`; it is left empty (and so omitted). A type with properties keeps it.
-      const overloadsOnly = !!type && calls.length > 1 && (checker.getPropertiesOfType(type) as unknown[]).length === 0;
-      const defs = (ls.getDefinitionAtPosition(file, loc.position) ?? []) as { fileName: string; kind?: string; textSpan: { start: number; length: number } }[];
+      const overloadsOnly = !!type && calls.length > 1 && checker.getPropertiesOfType(type).length === 0;
+      const defs = ls.getDefinitionAtPosition(file, loc.position) ?? [];
       const mk = hitFactory();
       const first = defs[0];
       // Quick info at a name bound by an import answers `alias`, which says nothing about what the
@@ -77,21 +85,21 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
       // does too: the definition's own kind (quick info AT the definition if a compiler leaves it empty).
       const kind: string =
         quick.kind === 'alias' && first
-          ? first.kind || (ls.getQuickInfoAtPosition(first.fileName, first.textSpan.start)?.kind as string | undefined) || quick.kind
+          ? first.kind || ls.getQuickInfoAtPosition(first.fileName, first.textSpan.start)?.kind || quick.kind
           : quick.kind;
       // At `export default function main`, the checker names the symbol `default`, a reserved word the
       // agent cannot pass back as `text`; the identifier it addressed is the name. An anonymous default
       // export has no identifier to address and keeps `default`.
       const symbolName: string = asked?.name ?? sym?.name ?? String(req.text ?? '');
-      const name = symbolName === 'default' && node && ts.isIdentifier(node) ? (node.text as string) : symbolName;
+      const name = symbolName === 'default' && node && ts.isIdentifier(node) ? node.text : symbolName;
       return {
         at: loc.at,
         ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
         name,
         kind,
-        type: type && !overloadsOnly ? (checker.typeToString(type) as string) : '',
+        type: type && !overloadsOnly ? boundTypeText(checker.writeType(type, undefined, undefined, undefined, RENDER_MAX)) : '',
         signatures: calls.length > 0 ? calls : sig(ts.SignatureKind.Construct),
-        doc: ts.displayPartsToString(quick.documentation) as string,
+        doc: ts.displayPartsToString(quick.documentation),
         ...(first ? { declaredAt: mk(owner, first.fileName, first.textSpan.start, first.textSpan.length) } : {}),
         project: owner.node.path,
       };
@@ -119,7 +127,7 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
         offset = lineAnchor(index, line, tokens);
         at = index.positionAt(offset);
       }
-      const tree = owner.getLanguageService().getNavigationTree(file) as NavNode;
+      const tree = owner.getLanguageService().getNavigationTree(file);
       return { at, chain: enclosingChain(tree, offset, index) };
     },
   ],
@@ -141,15 +149,7 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
       const found: Found[] = [];
       let fetchLimited = false;
       for (const p of healthy(state, all)) {
-        const items = (p.getLanguageService().getNavigateToItems(query, SEARCH_FETCH_LIMIT, undefined, excludeDeclarations, excludeDeclarations) ?? []) as {
-          name: string;
-          kind: string;
-          containerName?: string;
-          fileName: string;
-          matchKind: string;
-          isCaseSensitive: boolean;
-          textSpan: { start: number; length: number };
-        }[];
+        const items = p.getLanguageService().getNavigateToItems(query, SEARCH_FETCH_LIMIT, undefined, excludeDeclarations, excludeDeclarations) ?? [];
         if (items.length >= SEARCH_FETCH_LIMIT) fetchLimited = true;
         for (const f of items) {
           if (kinds && !kinds.has(f.kind)) continue;

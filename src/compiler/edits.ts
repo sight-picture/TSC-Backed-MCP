@@ -5,6 +5,7 @@ import { hashContent } from '../core/hash.js';
 import { normalizePath } from '../core/paths.js';
 import { SourceUnreadableError } from '../core/request-errors.js';
 import type { Diagnostic, EditPreview, FileChange, TextChange } from '../core/types.js';
+import type { TsLanguageService, TsRenameLocation } from './ts-types.js';
 
 export class NotRenameableError extends Error {
   constructor(reason: string) {
@@ -40,34 +41,23 @@ export function assertValidIdentifier(name: unknown): asserts name is string {
   if (RESERVED.has(name)) throw new InvalidIdentifierError(name, 'reserved word');
 }
 
-export type RenameLocation = {
-  fileName: string;
-  textSpan: { start: number; length: number };
-  prefixText?: string;
-  suffixText?: string;
-};
+// The slice of the workspace's own TypeScript LanguageService this builder calls.
+export type RenameLanguageService = Pick<TsLanguageService, 'getRenameInfo' | 'findRenameLocations'>;
 
-// The slice of the workspace's own TypeScript LanguageService this builder calls. Declared
-// structurally because the compiler is loaded from the target workspace at runtime, never
-// imported statically (a structural guard forbids importing `typescript`).
-export type RenameLanguageService = {
-  getRenameInfo(
-    fileName: string,
-    position: number,
-    preferences: { allowRenameOfImportPath?: boolean },
-  ): { canRename: boolean; localizedErrorMessage?: string; triggerSpan: { start: number; length: number } } | undefined;
-  findRenameLocations(
-    fileName: string,
-    position: number,
-    findInStrings: boolean,
-    findInComments: boolean,
-    preferences: { providePrefixAndSuffixTextForRename?: boolean },
-  ): readonly RenameLocation[] | undefined;
-};
+/** The compiler reported one span twice with different replacement text. */
+export class ConflictingRenameLocationsError extends Error {
+  constructor(file: string, span: TextChange['span'], first: string, second: string) {
+    super(
+      `Conflicting rename locations for ${file} at ${span.start}+${span.length}: ` +
+        `${JSON.stringify(first)} vs ${JSON.stringify(second)}`,
+    );
+    this.name = 'ConflictingRenameLocationsError';
+  }
+}
 
 export async function buildRenamePreview(
   ls: RenameLanguageService,
-  ts: any,
+  ts: unknown,
   workspaceId: string,
   file: string,
   position: number,
@@ -100,7 +90,7 @@ export async function buildRenamePreview(
   // providePrefixAndSuffixTextForRename: without it TS renames a shorthand property
   // `{ x }` to `{ y }`, silently changing the object's key. With it the location carries
   // prefix/suffix text (`x: y`; `import { y as x }`) that preserves the untouched side.
-  const locations: readonly RenameLocation[] =
+  const locations: readonly TsRenameLocation[] =
     ls.findRenameLocations(file, position, /*findInStrings*/ false, /*findInComments*/ false, {
       providePrefixAndSuffixTextForRename: true,
     }) ?? [];
@@ -115,10 +105,7 @@ export async function buildRenamePreview(
     // ... but the same span with DIFFERENT text is a disagreement we must not resolve by picking one.
     const prior = perFile.get(key);
     if (prior && prior.newText !== newText) {
-      throw new Error(
-        `Conflicting rename locations for ${f} at ${loc.textSpan.start}+${loc.textSpan.length}: ` +
-          `${JSON.stringify(prior.newText)} vs ${JSON.stringify(newText)}`,
-      );
+      throw new ConflictingRenameLocationsError(f, loc.textSpan, prior.newText, newText);
     }
     perFile.set(key, { span: { start: loc.textSpan.start, length: loc.textSpan.length }, newText });
     byFile.set(f, perFile);
