@@ -111,6 +111,13 @@ describe('worker position by line+text', () => {
       expect((err as WorkerRemoteError).code, JSON.stringify(extra)).toBe('InvalidArgument');
     }
   });
+
+  it('enclosing_symbol refuses `position` with a bare `line` too, instead of answering for the line', async () => {
+    sup = new Supervisor();
+    await sup.spawn('ws_1', flat);
+    const err = await sup.request('ws_1', { kind: 'enclosingSymbol', file: idx, position: offsetOf(idx, 'greet'), line: 4 }).catch((e: unknown) => e);
+    expect((err as WorkerRemoteError).code).toBe('InvalidArgument');
+  });
 });
 
 describe('at() test helper', () => {
