@@ -35,7 +35,7 @@ Positions are `file` + `line` + `text` (the identifier on that line), not a char
 
 ## TypeScript compatibility
 
-**Current support** uses each workspace's own TypeScript in the range `>=5.6.0 <7.0.0`. The test matrix covers 5.6.3, 5.9.3 and 6.0.3. TypeScript 7 workspaces are refused because the native compiler lacks the JavaScript LanguageService API this server uses.
+**Current support** uses each workspace's own TypeScript in the range `>=5.6.0 <7.0.0`. The test matrix covers 5.6.3, 5.9.3 and 6.0.3. TypeScript 7 workspaces are refused because the native compiler lacks the JavaScript LanguageService API this server uses. A version outside the range fails `workspace_load` with the `TsUnsupportedVersion` error code; use `tsc --noEmit` and text search for that project.
 
 **Planned TypeScript 7 support** will use the workspace's own `tsc --lsp` through a second backend. The available tools may differ between backends.
 
