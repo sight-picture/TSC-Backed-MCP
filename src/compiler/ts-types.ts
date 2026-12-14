@@ -1,0 +1,202 @@
+// Structural types for the part of the workspace's own TypeScript that `src` reads. The compiler is
+// loaded from the target workspace at runtime and never imported here (a structural guard forbids
+// it), so these are declared by hand; compiler/resolve-typescript.ts casts to TsModule where it returns it.
+//
+// Declare only members `src` reads. test/ts-types.test.ts checks every shape against the real
+// declarations of each supported TypeScript: the real type is assignable to ours, and we name no
+// member the real one lacks. Parameter types are compared bivariantly (method syntax), so a
+// parameter declared wider than the compiler's is not caught.
+//
+// `type` aliases, not interfaces: an alias stays assignable to Record<string, unknown>.
+
+export type TsSpan = { start: number; length: number };
+
+export type TsNode = {
+  kind: number;
+  end: number;
+  /** Undefined at runtime on a SourceFile, as the compiler's own declaration also leaves unsaid. */
+  parent: TsNode;
+  getStart(sourceFile?: TsSourceFile, includeJsDocComment?: boolean): number;
+  getFullStart(): number;
+  getChildren(sourceFile?: TsSourceFile): readonly TsNode[];
+  getSourceFile(): TsSourceFile;
+};
+export type TsSourceFile = TsNode & { fileName: string; text: string; languageVariant: number };
+
+// Node shapes a type guard narrows to.
+export type TsIdentifier = TsNode & { text: string };
+export type TsQualifiedName = TsNode & { right: TsNode };
+export type TsPropertyAccessExpression = TsNode & { name: TsNode };
+export type TsNewExpression = TsNode & { expression: TsNode };
+export type TsComputedPropertyName = TsNode & { expression: TsNode };
+export type TsHeritageClause = TsNode & { token: number; types: readonly TsNode[] };
+/** A class or interface declaration. */
+export type TsTypeDecl = TsNode & { name?: TsNode; heritageClauses?: readonly TsHeritageClause[] };
+
+export type TsSymbol = { name: string; flags: number; declarations?: TsNode[] };
+/** Opaque: handed back to the checker, never read. */
+export type TsSignature = object;
+export type TsType = { symbol: TsSymbol; getConstructSignatures(): readonly TsSignature[] };
+
+export type TsChecker = {
+  getSymbolAtLocation(node: TsNode): TsSymbol | undefined;
+  getAliasedSymbol(symbol: TsSymbol): TsSymbol;
+  getDeclaredTypeOfSymbol(symbol: TsSymbol): TsType;
+  getTypeOfSymbolAtLocation(symbol: TsSymbol, node: TsNode): TsType;
+  getTypeAtLocation(node: TsNode): TsType;
+  getNonNullableType(type: TsType): TsType;
+  getSignaturesOfType(type: TsType, kind: number): readonly TsSignature[];
+  getPropertiesOfType(type: TsType): TsSymbol[];
+};
+
+/** INTERNAL compiler API, absent from typescript.d.ts, so it is kept apart from the checked shapes. */
+export type TsCheckerInternal = {
+  writeType(type: TsType, enclosing: TsNode | undefined, flags: number | undefined, writer: undefined, maximumLength: number): string;
+  writeSignature(
+    signature: TsSignature,
+    enclosing: TsNode | undefined,
+    flags: number | undefined,
+    kind: number,
+    writer: undefined,
+    maximumLength: number,
+  ): string;
+};
+
+export type TsProgram = {
+  getSourceFile(fileName: string): TsSourceFile | undefined;
+  getSourceFiles(): readonly TsSourceFile[];
+  getTypeChecker(): TsChecker;
+};
+
+export type TsMessageChain = { messageText: string };
+
+export type TsDiagnostic = {
+  file?: Pick<TsSourceFile, 'fileName' | 'text'>;
+  start?: number;
+  length?: number;
+  code: number;
+  category: number;
+  messageText: string | TsMessageChain;
+  relatedInformation?: TsDiagnostic[];
+};
+
+export type TsDocSpan = { fileName: string; textSpan: TsSpan };
+export type TsDefinition = TsDocSpan & { kind: string };
+export type TsReference = TsDocSpan & { isWriteAccess: boolean };
+export type TsImplementation = TsDocSpan & { kind: string };
+export type TsNavTree = { text: string; kind: string; nameSpan?: TsSpan; spans: TsSpan[]; childItems?: TsNavTree[] };
+export type TsNavigateToItem = {
+  name: string;
+  kind: string;
+  containerName: string;
+  fileName: string;
+  matchKind: string;
+  isCaseSensitive: boolean;
+  textSpan: TsSpan;
+};
+export type TsCallItem = { file: string; kind: string; selectionSpan: TsSpan };
+export type TsDisplayPart = { text: string; kind: string };
+export type TsQuickInfo = { kind: string; documentation?: TsDisplayPart[] };
+export type TsCodeFix = { fixName: string; fixId?: unknown; description: string };
+export type TsRenameInfo =
+  | { canRename: true; triggerSpan: TsSpan }
+  | { canRename: false; localizedErrorMessage: string };
+export type TsRenameLocation = { fileName: string; textSpan: TsSpan; prefixText?: string; suffixText?: string };
+
+export type TsLanguageService = {
+  dispose(): void;
+  getProgram(): TsProgram | undefined;
+  getSyntacticDiagnostics(fileName: string): TsDiagnostic[];
+  getSemanticDiagnostics(fileName: string): TsDiagnostic[];
+  getQuickInfoAtPosition(fileName: string, position: number): TsQuickInfo | undefined;
+  getDefinitionAtPosition(fileName: string, position: number): readonly TsDefinition[] | undefined;
+  getTypeDefinitionAtPosition(fileName: string, position: number): readonly TsDefinition[] | undefined;
+  getReferencesAtPosition(fileName: string, position: number): TsReference[] | undefined;
+  getImplementationAtPosition(fileName: string, position: number): readonly TsImplementation[] | undefined;
+  getNavigationTree(fileName: string): TsNavTree;
+  getNavigateToItems(
+    searchValue: string,
+    maxResultCount?: number,
+    fileName?: string,
+    excludeDtsFiles?: boolean,
+    excludeLibFiles?: boolean,
+  ): TsNavigateToItem[];
+  prepareCallHierarchy(fileName: string, position: number): TsCallItem | TsCallItem[] | undefined;
+  provideCallHierarchyIncomingCalls(fileName: string, position: number): { from: TsCallItem; fromSpans: TsSpan[] }[];
+  provideCallHierarchyOutgoingCalls(fileName: string, position: number): { to: TsCallItem }[];
+  getCodeFixesAtPosition(
+    fileName: string,
+    start: number,
+    end: number,
+    errorCodes: readonly number[],
+    formatOptions: object,
+    preferences: object,
+  ): readonly TsCodeFix[];
+  getRenameInfo(fileName: string, position: number, preferences: { allowRenameOfImportPath?: boolean }): TsRenameInfo;
+  findRenameLocations(
+    fileName: string,
+    position: number,
+    findInStrings: boolean,
+    findInComments: boolean,
+    preferences: { providePrefixAndSuffixTextForRename?: boolean },
+  ): readonly TsRenameLocation[] | undefined;
+};
+
+export type TsSys = {
+  /** Read by the compiler itself: `sys` is spread into the config parse host. */
+  useCaseSensitiveFileNames: boolean;
+  readFile(path: string, encoding?: string): string | undefined;
+  fileExists(path: string): boolean;
+  directoryExists(path: string): boolean;
+  getDirectories(path: string): string[];
+  readDirectory(
+    path: string,
+    extensions?: readonly string[],
+    exclude?: readonly string[],
+    include?: readonly string[],
+    depth?: number,
+  ): string[];
+};
+
+export type TsModule = {
+  sys: TsSys;
+  ScriptSnapshot: { fromString(text: string): unknown };
+  createLanguageService(host: unknown, registry?: unknown): TsLanguageService;
+  createDocumentRegistry(): unknown;
+  getDefaultLibFilePath(options: unknown): string;
+  readConfigFile(
+    path: string,
+    readFile: (path: string) => string | undefined,
+  ): { config?: { references?: unknown }; error?: { messageText: string | TsMessageChain } };
+  parseJsonConfigFileContent(
+    json: unknown,
+    host: TsSys,
+    basePath: string,
+  ): { fileNames: string[]; options: object; wildcardDirectories?: Record<string, number> };
+  resolveProjectReferencePath(ref: { path: string }): string;
+  flattenDiagnosticMessageText(message: string | TsMessageChain | undefined, newLine: string): string;
+  displayPartsToString(parts: TsDisplayPart[] | undefined): string;
+  /** Stops at, and returns, the first truthy value the callback answers. */
+  forEachChild<T>(node: TsNode, visit: (child: TsNode) => T | undefined): T | undefined;
+  getNameOfDeclaration(node: TsNode | undefined): TsNode | undefined;
+  SyntaxKind: { FirstKeyword: number; LastKeyword: number; JSDoc: number; ImplementsKeyword: number };
+  LanguageVariant: { JSX: number };
+  SymbolFlags: { Alias: number; Type: number; Value: number; Class: number; Interface: number; TypeAlias: number };
+  SignatureKind: { Call: number; Construct: number };
+  DiagnosticCategory: { [category: number]: string };
+  isIdentifier(node: TsNode): node is TsIdentifier;
+  isPrivateIdentifier(node: TsNode): node is TsIdentifier;
+  isClassDeclaration(node: TsNode): node is TsTypeDecl;
+  isInterfaceDeclaration(node: TsNode): node is TsTypeDecl;
+  isClassLike(node: TsNode): boolean;
+  isComputedPropertyName(node: TsNode): node is TsComputedPropertyName;
+  isQualifiedName(node: TsNode): node is TsQualifiedName;
+  isPropertyAccessExpression(node: TsNode): node is TsPropertyAccessExpression;
+  isExpressionWithTypeArguments(node: TsNode): boolean;
+  isHeritageClause(node: TsNode): boolean;
+  isTypeReferenceNode(node: TsNode): boolean;
+  isNewExpression(node: TsNode): node is TsNewExpression;
+  isJsxElement(node: TsNode): boolean;
+  isJsxSelfClosingElement(node: TsNode): boolean;
+  isJsxFragment(node: TsNode): boolean;
+};

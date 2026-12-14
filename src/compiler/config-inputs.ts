@@ -3,8 +3,7 @@ import { basename, dirname, resolve } from 'node:path';
 import type { ConfigNode } from '../core/tsconfig-graph.js';
 import { normalizePath, pathKey } from '../core/paths.js';
 import { InvalidTsconfigError } from '../core/request-errors.js';
-
-type Ts = any; // the dynamically loaded instance; shape is guarded by TsApi
+import type { TsModule } from './ts-types.js';
 
 // What a config-derived node was computed from, as stat stamps taken when it was read. A tsconfig's
 // node (fileNames/options/references) is a pure function of (a) the config files the parse read
@@ -81,7 +80,7 @@ function literalIncludeDirs(basePath: string, includes: readonly string[] | unde
  * Resolve one `references[].path` of the config at `configPath` as TypeScript does: relative to the
  * config's directory, naming either a directory (its tsconfig.json) or a config file.
  */
-export function resolveReferencePath(ts: Ts, configPath: string, refPath: string): string {
+export function resolveReferencePath(ts: TsModule, configPath: string, refPath: string): string {
   return normalizePath(ts.resolveProjectReferencePath({ path: resolve(dirname(configPath), refPath) }));
 }
 
@@ -92,7 +91,7 @@ function isReferenceList(refs: unknown): refs is { path: string }[] {
 // `fileNames` MUST come from parseJsonConfigFileContent (config-derived roots), never
 // from program.getSourceFiles(): ownership routing counts roots, and files pulled in
 // only through imports must not become owned.
-export function readConfigTracked(ts: Ts) {
+export function readConfigTracked(ts: TsModule) {
   return (p: string): { node: ConfigNode; inputs: ConfigInputs } => {
     const startedMs = Date.now();
     const readPaths = new Set<string>();
@@ -115,7 +114,7 @@ export function readConfigTracked(ts: Ts) {
     if (read.error) {
       throw new InvalidTsconfigError(normalizePath(p), ts.flattenDiagnosticMessageText(read.error.messageText, '\n'));
     }
-    const refs: unknown = read.config.references ?? [];
+    const refs: unknown = read.config!.references ?? [];
     if (!isReferenceList(refs)) {
       throw new InvalidTsconfigError(normalizePath(p), '"references" must be an array of {"path": string} objects');
     }
@@ -130,7 +129,7 @@ export function readConfigTracked(ts: Ts) {
 
     const stamped = new Map<string, DirStamp>();
     const seen = new Set<string>();
-    const wildcard = (parsed.wildcardDirectories ?? {}) as Record<string, number>;
+    const wildcard = parsed.wildcardDirectories ?? {};
     for (const [dir, flags] of Object.entries(wildcard)) stampDirs(dir, (flags & RECURSIVE) !== 0, stamped, seen);
     for (const dir of literalDirs) stampDirs(dir, false, stamped, seen);
     const dirs = [...stamped.values()];

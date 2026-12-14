@@ -9,7 +9,14 @@ import { createApplyIo } from '../../src/tools/apply-io.js';
 import { createServer } from '../../src/host/server.js';
 import { Runtime } from '../../src/host/runtime.js';
 import { registeredKinds } from '../../src/worker/handlers.js';
-import { srcFiles, stripComments, throwsBareError } from './scan.js';
+import {
+  NAMED_ERROR_MODULES,
+  bareThrowViolations,
+  registryParityViolations,
+  srcFiles,
+  stripComments,
+  throwsBareError,
+} from './scan.js';
 
 // Agent-cost guards for the read surface (S1 design, "tools/list budget" and "Structural guards").
 
@@ -21,7 +28,9 @@ const DESCRIPTION_LIMIT = 400;
 // the safe-integer bounds and `execution` (no description or annotation removed). Raised 2026-09-24
 // by exactly +256 B (21292 -> 21548), the measured cost of describing the five bare inputs
 // (workspace_close/revert_apply_by_sequence workspaceId, both editIds, sequence).
-const TOOLS_LIST_BYTES_CEILING = 21548;
+// Set to the measured 21668 when `cap`/`diffLimit` gained maxima (ADR 0005; operator-approved up to
+// +140 B): the measured payload was 21545 before.
+const TOOLS_LIST_BYTES_CEILING = 21668;
 
 // Measured through the real server and SDK client, not a reconstruction: server.ts builds each
 // entry (schema conversion + annotations) and the SDK serializes it, so a mirror silently misses
@@ -52,6 +61,13 @@ describe('scanner sanity: throwsBareError sees real violations', () => {
     expect(throwsBareError('throw   new  Error (`x`)')).toBe(true);
   });
 
+  it('flags `throw Error(` and `reject(new Error(` too', () => {
+    expect(throwsBareError("throw Error('x');")).toBe(true);
+    expect(throwsBareError("reject(new Error('x'));")).toBe(true);
+    expect(throwsBareError("return Promise.reject(\n  new Error('x'),\n);")).toBe(true);
+    expect(throwsBareError("reject(new WorkerNotRunningError('x'));")).toBe(false);
+  });
+
   it('does not flag a named error class, a non-throw `new Error`, or a commented-out throw', () => {
     expect(throwsBareError("throw new InvalidArgumentError('x');")).toBe(false);
     expect(throwsBareError("const e = new Error('x'); return e;")).toBe(false);
@@ -80,6 +96,31 @@ describe('structural: tool descriptions are budgeted', () => {
     );
     expect(tools.length, 'measured a partial surface').toBe(SPINE_TOOLS.length);
     expect(bare).toEqual([]);
+  });
+
+  // The exact map, so a new `cap`/`diffLimit` input cannot ship without a maximum.
+  it('every cap and diffLimit on the wire declares its maximum', async () => {
+    const maxima = Object.fromEntries(
+      (await listedTools()).flatMap((t) =>
+        Object.entries(t.inputSchema.properties ?? {})
+          .filter(([name]) => name === 'cap' || name === 'diffLimit')
+          .map(([name, p]) => [`${t.name}.${name}`, (p as { maximum?: number }).maximum]),
+      ),
+    );
+    expect(maxima).toEqual({
+      'callers_callees.cap': 500,
+      'document_symbols.cap': 500,
+      'find_implementations.cap': 500,
+      'find_references.cap': 500,
+      'get_syntax_tree.cap': 1000,
+      'goto_definition.cap': 500,
+      'goto_type_definition.cap': 500,
+      'project_diagnostics.cap': 500,
+      'rename_preview.cap': 500,
+      'rename_preview.diffLimit': 100_000,
+      'symbol_search.cap': 500,
+      'type_hierarchy.cap': 500,
+    });
   });
 
   it('describes symbol search substring matching on the wire', async () => {
@@ -137,22 +178,32 @@ describe('structural: every worker kind is served by exactly one tool, and every
       const kind = (t as { workerKind?: string }).workerKind;
       return kind ? [kind] : [];
     });
-    expect(new Set(declared).size, 'two tools declare the same workerKind').toBe(declared.length);
-    expect([...declared].sort()).toEqual(registeredKinds());
+    expect(registryParityViolations(declared, registeredKinds())).toEqual([]);
+  });
+
+  it('the parity rule fails on a duplicate kind, a missing handler and an orphan handler', () => {
+    expect(registryParityViolations(['a', 'a'], ['a'])).toEqual(['two tools declare workerKind a']);
+    expect(registryParityViolations(['a', 'b'], ['a'])).toEqual(['no handler for declared workerKind b']);
+    expect(registryParityViolations(['a'], ['a', 'c'])).toEqual(['no tool declares handler kind c']);
   });
 });
 
-describe('structural: worker handlers throw named errors only', () => {
-  const handlers = srcFiles().filter((f) => f.file.replace(/\\/g, '/').startsWith('src/worker/handlers/'));
+describe('structural: request-path modules throw named errors only', () => {
+  const files = srcFiles();
 
-  it('the scan is not vacuous: it covers every handler group', () => {
-    const names = handlers.map((f) => f.file.replace(/\\/g, '/').split('/').pop());
-    for (const must of ['navigation.ts', 'symbols.ts', 'hierarchy.ts', 'diagnostics.ts', 'structure.ts', 'edits.ts', 'queries.ts']) {
-      expect(names, must).toContain(must);
+  it('the scan is not vacuous: every handler group and listed module exists', () => {
+    const paths = files.map((f) => f.file);
+    const handlers = ['navigation', 'symbols', 'hierarchy', 'diagnostics', 'structure', 'edits', 'queries'];
+    for (const must of [...handlers.map((n) => `src/worker/handlers/${n}.ts`), ...NAMED_ERROR_MODULES]) {
+      expect(paths, must).toContain(must);
     }
   });
 
-  it('no handler module contains `throw new Error(`', () => {
-    expect(handlers.filter((f) => throwsBareError(f.code)).map((f) => f.file)).toEqual([]);
+  it.each(['src/worker/handlers/edits.ts', ...NAMED_ERROR_MODULES])('a bare throw in %s is reported', (file) => {
+    expect(bareThrowViolations([{ file, code: "throw new Error('x');" }])).toEqual([file]);
+  });
+
+  it('no request-path module throws or rejects with a bare Error', () => {
+    expect(bareThrowViolations(files)).toEqual([]);
   });
 });

@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "../..",
+    "declaration": false,
+    "types": [],
+    "paths": { "real-typescript": ["../matrix/ts-5.9.3/node_modules/typescript/lib/typescript.d.ts"] }
+  },
+  "include": [],
+  "files": ["ts-types.assert.ts"]
+}

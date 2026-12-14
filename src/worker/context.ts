@@ -4,6 +4,7 @@ import { buildProjects, describeBrokenConfig, projectsSeeing, readConfigWith, ty
 import { inputsUnchanged, readConfigTracked } from '../compiler/config-inputs.js';
 import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { collectDiagnostics } from '../compiler/diagnostics.js';
+import type { TsModule } from '../compiler/ts-types.js';
 import { NoOwnerError, resolveOwner } from '../core/ownership.js';
 import { normalizePath, pathKey } from '../core/paths.js';
 import { TsconfigCycleError } from '../core/tsconfig-graph.js';
@@ -18,7 +19,7 @@ export type WorkerState = {
   tsconfigPath: string;
   version: string;
   resolvedFrom: string;
-  ts: unknown;
+  ts: TsModule;
   projects?: ProjectHost[];
   broken?: Map<string, string>; // config path -> the compiler's detail; see refreshProjects
   /** Most LanguageServices kept materialized between requests (TS_MCP_MAX_MATERIALIZED_PROJECTS). */
@@ -47,7 +48,7 @@ export const DEFAULT_MAX_MATERIALIZED = 32;
 export function parseMaxMaterialized(raw: string | undefined): number {
   if (raw === undefined || raw === '') return DEFAULT_MAX_MATERIALIZED;
   if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
-    throw new Error(`${MAX_MATERIALIZED_ENV} must be a positive integer (the most projects kept materialized); got ${JSON.stringify(raw)}`);
+    throw new InvalidArgumentError(`${MAX_MATERIALIZED_ENV} must be a positive integer (the most projects kept materialized); got ${JSON.stringify(raw)}`);
   }
   return Number(raw);
 }
