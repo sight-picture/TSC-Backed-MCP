@@ -13,13 +13,13 @@ Mirrors `../AGENTS.md` §Session Start (Required) — read these before doing wo
 - **Commit style:** Conventional Commits — `type(scope): description` (e.g. `fix(edit-store): bound staged previews`, `docs(agents): record diagnosticsDelta ownership`). Observed types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`.
 - **Branch naming:** use `codex/<topic>` for Codex work; use a separate owned worktree for each concurrent change.
 - **Merge strategy:** squash (PRs land as one commit referencing the PR number, e.g. `7e8dd1f chore(backlog): seed backlog-sweep addenda for TSC-Backed-MCP (#2)`).
-- **PR flow:** open PR → land via squash merge → delete the branch/worktree. See the `ship` skill for the mechanics.
+- **PR flow:** open PR → land via squash merge → delete the branch/worktree. See the `land` skill for the mechanics.
 
 ## Multi-agent / concurrent session rules
 
 - Use a separate owned worktree for each concurrent change. Preserve other sessions' files and processes.
 - Use `node ~/.claude/scripts/backlog.mjs` for backlog writes; do not rely on retired engine state or reconciliation steps.
-- Route every local build and test through the shared gate described in `../AGENTS.md` §Machine-wide validation.
+- Route every local build and test through the shared machine-wide validation gate: entry point `just machine-validate` in `runtime.md` §Commands; gate costs in `../AGENTS.md` §Validation runtime.
 - Do not run concurrent validation commands in the same checkout: full runs share `dist/` and version-matrix trees. Separate worktrees still share the machine-wide gate capacity.
 
 ## Doc update expectations
