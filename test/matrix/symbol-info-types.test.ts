@@ -18,6 +18,7 @@ const SOURCE = [
   `export declare function p40(): Promise<{ ${NAMES.map((n) => `${n}: string`).join('; ')} }>;`,
   `export declare const lit: "${LONG}";`,
   `export declare function litFn(): "${LONG}";`,
+  `export declare function manyParams(${Array.from({ length: 400 }, (_, i) => `p${i}: string`).join(', ')}): void;`,
   'export function rec(d: number) { return { d, self: () => rec(d - 1) }; }',
   'export const chain = () => ({ again: chain, v: 1 });',
   'export const obj = { a: 1, get me() { return obj2; } };',
@@ -70,17 +71,26 @@ describe.each(VERSIONS)('symbol_info rendered types on TypeScript %s', (version)
       }
     });
 
-    // Without the limit 5.6 elides long literals itself, so only noErrorTruncation reaches the cap there.
-    it.runIf(honorsLimit || noErrorTruncation)('cuts an over-long type and signature with a marker, never inside a surrogate pair', async () => {
-      const constant = await info('lit: ');
-      const fn = await info('litFn()');
-      expect(fn.signatures).toHaveLength(1);
-      for (const rendered of [constant.type, fn.type, ...fn.signatures]) {
-        expect(rendered.endsWith(MARKER)).toBe(true);
-        expect(rendered.length).toBeGreaterThanOrEqual(4000 - 1 + MARKER.length);
-        expect(rendered.length).toBeLessThanOrEqual(4000 + MARKER.length);
-        expect(rendered).not.toMatch(/\p{Surrogate}/u);
+    const expectCut = (rendered: string) => {
+      expect(rendered.endsWith(MARKER)).toBe(true);
+      expect(rendered.length).toBeGreaterThanOrEqual(4000 - 1 + MARKER.length);
+      expect(rendered.length).toBeLessThanOrEqual(4000 + MARKER.length);
+      expect(rendered).not.toMatch(/\p{Surrogate}/u);
+    };
+
+    // Every compiler renders these signatures whole (long literal, long parameter list): the cap cuts them.
+    it('cuts an over-long signature with a marker, never inside a surrogate pair', async () => {
+      for (const needle of ['litFn()', 'manyParams(']) {
+        const { signatures } = await info(needle);
+        expect(signatures, needle).toHaveLength(1);
+        expectCut(signatures[0]!);
       }
+    });
+
+    // A `type` is elided by the compiler at its own short default unless it takes a limit (5.9+) or
+    // `noErrorTruncation` is set, so only then does it reach the cap.
+    it.runIf(honorsLimit || noErrorTruncation)('cuts an over-long type the same way', async () => {
+      for (const needle of ['lit: ', 'litFn()', 'manyParams(']) expectCut((await info(needle)).type);
     });
 
     it('keeps `unique symbol`', async () => {
