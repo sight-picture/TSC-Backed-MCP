@@ -30,7 +30,7 @@ const RESERVED = new Set(
     'eval arguments'
   ).split(' '),
 );
-const IDENTIFIER = /^[\p{ID_Start}$_][\p{ID_Continue}$\\u200C\\u200D]*$/u;
+const IDENTIFIER = /^[\p{ID_Start}$_][\p{ID_Continue}$‌‍]*$/u;
 
 // A rename whose new name is not an identifier would splice arbitrary text into
 // every reference; reject it before any compiler work.

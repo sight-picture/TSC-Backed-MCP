@@ -101,14 +101,14 @@ describe('assertValidIdentifier', () => {
     expect(() => assertValidIdentifier(name)).toThrowError(new InvalidIdentifierError(name, 'reserved word'));
   });
 
-  it.each(['café', 'π', '_', '$', 'a1', '$_x', 'ünï', 'ab\\u200Cc', 'async', 'of', 'type', 'evaluate', 'argumentsList'])(
+  it.each(['café', 'π', '_', '$', 'a1', '$_x', 'ünï', 'ab‌c', 'async', 'of', 'type', 'evaluate', 'argumentsList'])(
     'accepts the legitimate identifier %j',
     (name) => {
       expect(() => assertValidIdentifier(name)).not.toThrow();
     },
   );
 
-  it.each([['', 'empty'], ['1abc', 'not an identifier'], ['a-b', 'not an identifier'], ['x;y', 'not an identifier'], ['a b', 'not an identifier']])(
+  it.each([['', 'empty'], ['1abc', 'not an identifier'], ['a-b', 'not an identifier'], ['x;y', 'not an identifier'], ['a b', 'not an identifier'], [String.raw`a\b`, 'not an identifier']])(
     'rejects %j with the reason %j',
     (name, reason) => {
       expect(() => assertValidIdentifier(name)).toThrowError(new InvalidIdentifierError(name, reason));
