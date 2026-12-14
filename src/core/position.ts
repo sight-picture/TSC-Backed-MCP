@@ -65,8 +65,11 @@ const isIdPart = (c: string): boolean => ID_PART_RE.test(c);
 /** Keywords after which an expression (so a regex literal, not a division) starts. */
 const REGEX_AFTER_KEYWORDS: ReadonlySet<string> = new Set([
   'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else',
-  'yield', 'await',
+  'yield', 'await', 'default',
 ]);
+
+/** A binding that follows one of these is what a for-`of` operator comes after (`for (const of of x)`). */
+const DECLARATION_KEYWORDS: ReadonlySet<string> = new Set(['const', 'let', 'var']);
 
 const isLineTerminator = (c: string | undefined): boolean =>
   c === '\n' || c === '\r' || c === '\u2028' || c === '\u2029';
@@ -96,9 +99,11 @@ export const RESERVED_WORDS: ReadonlySet<string> = new Set([
  * Non-ASCII characters count as identifier characters (an approximation), except the Unicode
  * whitespace separators (ID_START_CLASS).
  * A `/` starts a regex literal unless the previous token ends an operand: a non-keyword word or
- * member name, a number, string, template or regex, `)`, `]`, `}`, or a postfix `++`/`--` (then it is division).
+ * member name, an `of` used as an identifier, a number, string, template or regex, `)`, `]`, `}`, or a
+ * postfix `++`/`--`/`!` (then it is division).
  * An unclosed regex on its line falls back to division. Documented limit: a regex directly after
- * `)` or a block-closing `}` (`if (x) /re/.test(s)`) is read as division, so its letters read as code.
+ * `)` or a block-closing `}` (`if (x) /re/.test(s)`), with or without an unspaced `!` between
+ * (`if (x)!/re/.test(s)`), is read as division, so its letters read as code.
  */
 export function codeIdentifiers(text: string): Token[] {
   const out: Token[] = [];
@@ -221,17 +226,26 @@ export function codeIdentifiers(text: string): Token[] {
         const start = i;
         i += c === '#' ? 2 : 1;
         while (i < n && isIdPart(text[i]!)) i++;
-        out.push({ start, end: i, text: text.slice(start, i) });
+        const word = text.slice(start, i);
+        out.push({ start, end: i, text: word });
+        // `of` is the for-of operator only after a binding; where an expression starts, or as the
+        // declared name itself, it is an identifier.
+        const ofIdentifier = word === 'of' && (regexAllowed() || (prevKind === WORD && DECLARATION_KEYWORDS.has(prevText)));
         // A member name ends an operand even when its spelling is a regex-prefix keyword.
-        prevKind = prevKind === PUNCT && prevText === '.' ? OPERAND : WORD;
-        prevText = c === '#' ? '' : text.slice(start, i);
+        prevKind = ofIdentifier || (prevKind === PUNCT && prevText === '.') ? OPERAND : WORD;
+        prevText = c === '#' ? '' : word;
         continue;
       }
       if (c >= '0' && c <= '9') {
+        const start = i;
+        // In `.5.toFixed()` the literal already has its dot.
+        const afterDot = prevKind === PUNCT && prevText === '.';
         while (i < n) {
           const d = text[i]!;
           if (/[0-9A-Za-z_]/.test(d)) i++;
           else if (d === '.' && /[0-9]/.test(text[i + 1] ?? '')) i++;
+          // `1.` is a complete literal; only a plain decimal integer can take a trailing dot.
+          else if (d === '.' && !afterDot && /^(0|[1-9][0-9_]*)$/.test(text.slice(start, i))) i++;
           else break;
         }
         prevKind = OPERAND;
@@ -243,6 +257,11 @@ export function codeIdentifiers(text: string): Token[] {
         prevText = '...';
         prevPos = i;
         i += 3;
+        continue;
+      }
+      // Postfix non-null `x!`: written against the operand it follows, which stays ended.
+      if (c === '!' && text[i + 1] !== '=' && !regexAllowed() && !/\s/.test(text[i - 1]!)) {
+        i++;
         continue;
       }
       if (!/\s/.test(c)) {

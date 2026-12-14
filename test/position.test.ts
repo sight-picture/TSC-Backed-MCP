@@ -116,6 +116,9 @@ describe('codeIdentifiers', () => {
   it('DOCUMENTED LIMIT: a regex directly after `)` or a block `}` reads as division', () => {
     expect(names('if (x) /ab/.test(s)')).toEqual(['if', 'x', 'ab', 'test', 's']);
     expect(names('if (x) {} /ab/.test(s)')).toEqual(['if', 'x', 'ab', 'test', 's']);
+    // unspaced, `!` after them reads as a postfix non-null
+    expect(names('if (x)!/ab/.test(s)')).toEqual(['if', 'x', 'ab', 'test', 's']);
+    expect(names('if (x) {}!/ab/.test(s)')).toEqual(['if', 'x', 'ab', 'test', 's']);
   });
 
   it('a \\ line continuation in a string consumes \\r\\n as one unit', () => {
@@ -131,7 +134,7 @@ describe('codeIdentifiers', () => {
 
   it('NBSP, U+FEFF and other Unicode whitespace separate identifiers', () => {
     expect(names('a b')).toEqual(['a', 'b']);
-    expect(names('﻿a﻿b')).toEqual(['a', 'b']);
+    expect(names('\uFEFFa\uFEFFb')).toEqual(['a', 'b']);
     expect(names('a　b c')).toEqual(['a', 'b', 'c']);
     expect(names('const 𝒳 = 1')).toEqual(['const', '𝒳']);
   });
@@ -302,7 +305,7 @@ describe('describeSpan', () => {
 });
 
 describe('keyword member division', () => {
-  it.each(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await'])(
+  it.each(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await', 'default'])(
     'treats member %s as an operand while preserving reserved-word query refusal',
     word => {
       const text = `a.${word} / b / c`;
@@ -332,5 +335,67 @@ describe('keyword member division', () => {
     ['[... /hidden/.source]', ['source']],
   ])('retains genuine regex exclusion in %s', (text, expected) => {
     expect(names(text as string)).toEqual(expected);
+  });
+});
+
+describe('slash context after `of`, postfix `!`, `default` and trailing-dot numbers', () => {
+  const resolve = (src: string, text: string, occurrence?: number) =>
+    resolveToken(new LineIndex(src), { line: 1, text, occurrence });
+
+  it.each([
+    'of / divisor / tail',
+    'const of = 4; const r = of / divisor / tail;',
+    'return of / divisor / tail',
+    'f(of / divisor / tail)',
+    'for (x of of / divisor / tail) {}',
+    'export default of / divisor / tail;',
+    'value! / divisor / tail',
+    'value!! / divisor / tail',
+    'a[0]! / divisor / tail',
+    'f()! / divisor / tail',
+    'a.b! / divisor / tail',
+    '1. / divisor / tail',
+  ])('reads division, not a regex, in %s', (src) => {
+    expect(resolve(src, 'divisor').offset).toBe(src.indexOf('divisor'));
+  });
+
+  it('does not let a swallowed divisor shift occurrence numbering', () => {
+    const src = 'value! / n / 2; n';
+    expect(resolve(src, 'n', 2).offset).toBe(src.lastIndexOf('n'));
+  });
+
+  it('reads a regex after `export default`', () => {
+    expect(names('export default /hidden/;')).toEqual(['export', 'default']);
+  });
+
+  it.each([
+    'for (const v of /hidden/) {}',
+    'for (const of of /hidden/) {}',
+    'for (v of /hidden/) {}',
+    'for (x.y of /hidden/) {}',
+    'for await (const [a] of /hidden/) {}',
+    'for (const {a} of /hidden/) {}',
+    '!/hidden/.test(v)',
+    '!!/hidden/.test(v)',
+    'return!/hidden/.test(v)',
+    'a !== /hidden/',
+    'a != /hidden/',
+    'a!==/hidden/',
+    'if (a) !/hidden/.test(v)',
+    'foo()\n!/hidden/.test(v)',
+  ])('keeps the regex hidden in %s', (src) => {
+    expect(names(src)).not.toContain('hidden');
+  });
+
+  it.each([
+    ['0x1F.toString(16)', 'toString'],
+    ['0b11.toString()', 'toString'],
+    ['1e5.toFixed(2)', 'toFixed'],
+    ['1n.toString()', 'toString'],
+    ['.5.toFixed()', 'toFixed'],
+    ['1.5.toFixed()', 'toFixed'],
+    ['1..toString()', 'toString'],
+  ])('keeps the member name addressable in %s', (src, member) => {
+    expect(resolve(src, member).offset).toBe(src.indexOf(member));
   });
 });

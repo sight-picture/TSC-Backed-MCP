@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- Fixed: the position resolver no longer reads a division as a regex literal, hiding the identifiers after it, when the `/` follows `of` used as an identifier, a postfix non-null `!` or a trailing-dot number (`1.`); a regex after `export default` is now skipped. An unspaced `!` directly after `)` or `}` now reads as postfix.
+
 - Test suite de-flaked under host load: the refresh-cost racing-write test now triggers its write inside the parse and ages inputs by backdating mtimes (no wall-clock margin); the `npm pack` packaging test has a pack-sized budget plus a child timeout; the real-repo smoke suite moved out of `npm test` into `npm run test:smoke`; and global setup purges scratch dirs a previous run leaked, which had failed the matrix no-stray-dirs check on every later run.
 
 - Every tool now advertises `openWorldHint: false` (the MCP default of `true` told clients this closed-world server might reach external systems), and the tools/list size guard measures the payload a client actually receives through the SDK instead of a hand-built mirror that missed the SDK's schema dialect, its `execution` field and any annotation change; the ceiling is re-baselined to that measured payload (24446 bytes, operator-approved).
