@@ -20,7 +20,7 @@ Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` �
 
 | Document | Purpose |
 |----------|---------|
-| [architecture.md](architecture.md) | Code Map (domain→source path), entry points |
+| [architecture.md](architecture.md) | Code Map (domain→source path), entry points, layer rules |
 | [backlog.md](backlog.md) | Open work only; **Agent contract** at top; sync after closing rows |
 | [workflow.md](workflow.md) | Session workflow, git process, PR conventions, backlog closure |
 | [runtime.md](runtime.md) | Build/test/run/lint commands; points at `AGENTS.md` §Validation runtime for gate durations |
