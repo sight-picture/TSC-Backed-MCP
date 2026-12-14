@@ -195,3 +195,31 @@ export function assertWithinRoot(candidate: string, root: string): string {
 
   return c;
 }
+
+/**
+ * The spellings a compiler may use for files under `root`: as given, and its realpath when the root
+ * is reached through a junction/symlink. For presentation and ordering only: containment is decided
+ * by `assertWithinRoot` alone. A root that does not exist has only its given spelling.
+ */
+export function rootSpellings(root: string): string[] {
+  const given = normalizePath(root);
+  let real: string;
+  try {
+    real = normalizePath(_realpathImpl(given));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    return [given];
+  }
+  return pathKey(real) === pathKey(given) ? [given] : [given, real];
+}
+
+/** `file` relative to the first of `roots` it is lexically under; undefined when under none. */
+export function belowRoot(file: string, roots: readonly string[]): string | undefined {
+  const f = normalizePath(file);
+  const key = pathKey(f);
+  for (const root of roots) {
+    const prefix = normalizePath(root).replace(/\/+$/, '') + '/';
+    if (key.startsWith(pathKey(prefix))) return f.slice(prefix.length);
+  }
+  return undefined;
+}

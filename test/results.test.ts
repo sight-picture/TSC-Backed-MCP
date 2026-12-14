@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   capHits,
@@ -168,5 +171,21 @@ describe('kind', () => {
     const env = shapeUsage([hit('/r/a.ts', 1, { kind: 'class' }), hit('/r/a.ts', 9)], { rel });
     expect(env.results['a.ts']![0]).toMatchObject({ kind: 'class' });
     expect(env.results['a.ts']![1]).not.toHaveProperty('kind');
+  });
+});
+
+describe('capHits under a junction/symlink root', () => {
+  it('orders a hit spelled through the link target as in-root, ahead of the cap', () => {
+    const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), 'tsc-mcp-cap-')));
+    try {
+      mkdirSync(join(tmp, 'real'));
+      symlinkSync(join(tmp, 'real'), join(tmp, 'link'), 'junction');
+      const h = (file: string) => ({ file: file.split(sep).join('/'), start: 0, length: 1, line: 1, character: 1, text: 'x', src: 'x' });
+      const inside = h(join(tmp, 'real', 'a.ts'));
+      const outside = h(join(tmp, 'aaa', 'x.d.ts'));
+      expect(capHits([outside, inside], 1, join(tmp, 'link')).items.map((i) => i.file)).toEqual([inside.file]);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

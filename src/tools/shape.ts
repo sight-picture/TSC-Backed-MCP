@@ -1,7 +1,7 @@
 import type { DiagnosticReport, Summary } from '../core/diagnostics-summary.js';
 import type { ChainLink } from '../core/enclosing.js';
 import type { ApplyWarning } from '../core/types.js';
-import { PathEscapeError, assertWithinRoot, normalizePath } from '../core/paths.js';
+import { PathEscapeError, assertWithinRoot, belowRoot, normalizePath, rootSpellings } from '../core/paths.js';
 import {
   groupUsage,
   type Capped,
@@ -18,16 +18,21 @@ import type { SymbolItem } from '../worker/handlers/symbols.js';
 
 export function relativizer(rootDir: string): Relativizer {
   const root = normalizePath(rootDir);
+  let spellings: string[] | undefined;
   return (file) => {
     const f = normalizePath(file);
+    let real: string;
     try {
-      assertWithinRoot(f, root);
+      real = assertWithinRoot(f, root);
     } catch (e) {
       // Reads are ANSWERED for files outside the root (a sibling-include is legitimate) but flagged.
       if (e instanceof PathEscapeError) return { path: f, external: true };
       throw e;
     }
-    return { path: f.slice(root.length).replace(/^\/+/, ''), external: false };
+    // Contained. The compiler may spell it through the link or its target (either may be the root's),
+    // or through another alias altogether: then only the realpath is under a known spelling.
+    spellings ??= rootSpellings(root);
+    return { path: belowRoot(f, spellings) ?? belowRoot(real, spellings) ?? '', external: false };
   };
 }
 

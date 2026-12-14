@@ -1,7 +1,7 @@
 import { capList } from './caps.js';
-import { pathKey } from './paths.js';
+import { belowRoot, pathKey, rootSpellings } from './paths.js';
 
-// Pure result shaping shared by every usage-style tool. The worker returns flat absolute `RawHit`s
+// Result shaping shared by every usage-style tool. The worker returns flat absolute `RawHit`s
 // (it holds the source text); the host relativizes and groups them into the agent-facing envelope.
 
 export const USAGE_DEFAULT_CAP = 100;
@@ -67,14 +67,14 @@ export type Capped<T> = { items: T[]; total: number; omitted: number; truncated:
 
 /**
  * Stable partition: hits under `rootDir` first, then the rest, each keeping the merged
- * (pathKey, start) order. Containment is a pure pathKey prefix test -- no realpath per hit.
+ * (pathKey, start) order. Ordering only: a lexical test against the root's spellings, no realpath
+ * per hit.
  */
 function inRootFirst(hits: RawHit[], rootDir: string): RawHit[] {
-  const root = pathKey(rootDir);
-  const prefix = root.endsWith('/') ? root : `${root}/`;
+  const roots = rootSpellings(rootDir);
   const inRoot: RawHit[] = [];
   const outside: RawHit[] = [];
-  for (const h of hits) (pathKey(h.file).startsWith(prefix) ? inRoot : outside).push(h);
+  for (const h of hits) (belowRoot(h.file, roots) !== undefined ? inRoot : outside).push(h);
   return [...inRoot, ...outside];
 }
 

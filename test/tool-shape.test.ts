@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { resolve } from 'node:path';
 import { normalizePath } from '../src/core/paths.js';
@@ -309,5 +312,21 @@ describe('writerResult', () => {
     expect(writerResult({ sequence: 1, files: [inside], warnings: [], diagnosticsDelta: null }, root).diagnosticsDelta).toBeNull();
     const revert = writerResult({ sequence: 1, files: [inside], warnings: [] }, root);
     expect(revert).toEqual({ sequence: 1, files: ['src/index.ts'], warnings: [] });
+  });
+});
+
+describe('relativizer under a junction/symlink root', () => {
+  it('relativizes a file spelled through either the link or its target', () => {
+    const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), 'tsc-mcp-rel-')));
+    try {
+      mkdirSync(join(tmp, 'real-target-dir', 'src'), { recursive: true });
+      writeFileSync(join(tmp, 'real-target-dir', 'src', 'a.ts'), '');
+      symlinkSync(join(tmp, 'real-target-dir'), join(tmp, 'l'), 'junction');
+      const want = { path: 'src/a.ts', external: false };
+      expect(relativizer(join(tmp, 'l'))(join(tmp, 'real-target-dir', 'src', 'a.ts'))).toEqual(want);
+      expect(relativizer(join(tmp, 'real-target-dir'))(join(tmp, 'l', 'src', 'a.ts'))).toEqual(want);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });
