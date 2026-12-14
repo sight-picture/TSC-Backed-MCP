@@ -6,7 +6,7 @@ export const typeHierarchyTool = {
   name: 'type_hierarchy',
   readOnly: true,
   description:
-    'Ancestors and descendants of the class/interface at file:line (`text`). supers: transitive extends/implements chain, nearest first, each once, with rel and depth. subs: every derived/implementing type across projects that see the file (queried type excluded); `cap` bounds subs.',
+    'Ancestors and descendants of the type or class value at file:line (`text`). supers: transitive extends/implements chain, nearest first, each once, with rel and depth. subs: every derived/implementing type in projects that see the file (queried type excluded); `cap` bounds subs.',
   workerKind: 'typeHierarchy',
   inputSchema: { workspaceId: workspaceIdField, ...positionFields, cap: capField },
   run: async (rt, args: { workspaceId?: string; file: string; line: number; text: string; occurrence?: number; cap?: number }) => {

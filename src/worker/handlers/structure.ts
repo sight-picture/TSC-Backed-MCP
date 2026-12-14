@@ -1,13 +1,10 @@
+import { MAX_NODE_CAP } from '../../core/caps.js';
 import { LineIndex } from '../../core/position.js';
 import { normalizePath } from '../../core/paths.js';
 import { InvalidArgumentError, LineOutOfRangeError } from '../../core/request-errors.js';
 import { buildKindNamer, type KindNamer } from '../../core/syntax-kind-names.js';
+import type { TsModule, TsNode } from '../../compiler/ts-types.js';
 import { readerOf, sourceOf, type Handler } from '../context.js';
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Ts = any;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Node = any;
 
 // `more` = direct children of this node that overlap the region but are NOT shown (depth limit or
 // node cap), so an omission is always visible on the node that owns it.
@@ -16,10 +13,9 @@ export type TreeNode = { kind: string; line: number; endLine: number; text?: str
 const MAX_DEPTH = 20;
 const DEFAULT_DEPTH = 3;
 const DEFAULT_NODE_CAP = 300;
-const MAX_NODE_CAP = 5000;
 
 const NAMERS = new WeakMap<object, KindNamer>();
-function namerFor(ts: Ts): KindNamer {
+function namerFor(ts: TsModule): KindNamer {
   let namer = NAMERS.get(ts);
   if (!namer) {
     namer = buildKindNamer(ts.SyntaxKind);
@@ -40,7 +36,7 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
   [
     'syntaxTree',
     (state, req) => {
-      const ts = state.ts as Ts;
+      const ts = state.ts;
       const file = normalizePath(String(req.file));
       const owner = readerOf(state, file);
       const text = sourceOf(owner, file);
@@ -64,7 +60,7 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
         throw new InvalidArgumentError('endLine requires line');
       }
 
-      const sf = owner.getProgram().getSourceFile(file) as Node;
+      const sf = owner.getProgram().getSourceFile(file)!;
       const name = namerFor(ts);
       let count = 0;
       let truncated = false;
@@ -72,19 +68,19 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       // A node is in the region when its span, including its leading JSDoc, meets it: a region on a
       // declaration's JSDoc line resolves to that declaration (whose `line` is still its first code
       // line). Other comments and blank lines are trivia: only nodes that genuinely span them qualify.
-      const inRegion = (n: Node): boolean => !(n.end <= regionStart || n.getStart(sf, true) >= regionEnd);
+      const inRegion = (n: TsNode): boolean => !(n.end <= regionStart || n.getStart(sf, true) >= regionEnd);
 
       // The root reports its full span (line 1, leading comments included); every other node reports
       // its first code line. `endLine` is the node's last code line either way.
-      const make = (n: Node, root: boolean): TreeNode => {
+      const make = (n: TsNode, root: boolean): TreeNode => {
         count++;
-        const start = n.getStart(sf) as number;
+        const start = n.getStart(sf);
         const out: TreeNode = {
           kind: name(n.kind),
-          line: index.positionAt(root ? (n.getFullStart() as number) : start).line,
+          line: index.positionAt(root ? n.getFullStart() : start).line,
           endLine: index.positionAt(Math.max(start, n.end - 1)).line,
         };
-        if (ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) out.text = n.text as string;
+        if (ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) out.text = n.text;
         return out;
       };
 
@@ -93,13 +89,13 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       // in-region child left out (depth limit or node cap) is counted as `more` on the node that owns it.
       // The root is always answered (even for a region with no statements), so `nodes` is never 0.
       const tree = make(sf, true);
-      const queue: { n: Node; out: TreeNode; d: number }[] = [{ n: sf, out: tree, d: 0 }];
+      const queue: { n: TsNode; out: TreeNode; d: number }[] = [{ n: sf, out: tree, d: 0 }];
       for (let i = 0; i < queue.length; i++) {
         const { n, out, d } = queue[i]!;
         const kids: TreeNode[] = [];
         let more = 0;
         // braced bodies: forEachChild stops the moment its callback returns a truthy value
-        ts.forEachChild(n, (c: Node) => {
+        ts.forEachChild(n, (c) => {
           if (!inRegion(c)) return;
           if (d >= depth) {
             more++;

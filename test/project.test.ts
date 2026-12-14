@@ -4,11 +4,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { resolveTypeScript } from '../src/compiler/resolve-typescript.js';
 import { buildProjects } from '../src/compiler/project.js';
+import type { TsSourceFile } from '../src/compiler/ts-types.js';
 import { pathKey } from '../src/core/paths.js';
 
 const fixtures = resolve('test/fixtures');
 // Each fixture resolves its TypeScript from test/fixtures/node_modules (5.9.3).
 const tsFor = (dir: string) => resolveTypeScript(dir).ts;
+
+// `redirectInfo` is compiler-internal: set on a SourceFile that stands in for a byte-identical package copy.
+type Redirectable = TsSourceFile & { redirectInfo?: unknown };
 
 describe('buildProjects / readConfigWith', () => {
   it('fileNames come from the config (include/files), NOT from what the program pulls in via imports', () => {
@@ -93,7 +97,7 @@ describe('buildProjects / readConfigWith', () => {
       const dupA = first.getSourceFile(join(dir, 'node_modules/a/node_modules/dup/index.d.ts'));
       expect(dupA).toBeDefined();
       expect(dupB).toBeDefined();
-      expect(Boolean(dupA.redirectInfo) !== Boolean(dupB.redirectInfo)).toBe(true); // exactly one copy is a redirect
+      expect(Boolean((dupA as Redirectable).redirectInfo) !== Boolean((dupB as Redirectable).redirectInfo)).toBe(true); // exactly one copy is a redirect
       expect(p!.getProgram()).toBe(first);
       expect(p!.getProgram()).toBe(first);
     } finally {
@@ -129,7 +133,7 @@ describe('ProjectHost eviction', () => {
 
     const fresh = p!.getLanguageService();
     expect(fresh).not.toBe(ls);
-    expect(fresh.getProgram().getSourceFile(main)).toBeDefined();
+    expect(fresh.getProgram()!.getSourceFile(main)).toBeDefined();
   });
 
   it('lastUsed is a monotonic stamp across projects, advanced by getProgram/getLanguageService', () => {

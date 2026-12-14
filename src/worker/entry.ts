@@ -1,4 +1,5 @@
 import { errorCodeOf } from '../core/error-codes.js';
+import { WorkerNotRunningError } from '../core/request-errors.js';
 import { handle, initState, type WorkerState } from './handlers.js';
 
 let state: WorkerState | undefined;
@@ -13,7 +14,7 @@ process.on('message', async (msg: Msg) => {
       reply({ result: { version: state.version } });
       return;
     }
-    if (!state) throw new Error('worker not initialised');
+    if (!state) throw new WorkerNotRunningError('worker not initialised');
     // Per-call boundary: a compiler throw becomes an attributable error and the
     // worker survives. Only a hard crash/OOM takes the process down.
     // `handle` is async and yields mid-diagnostics-pass (setImmediate between files); awaiting it
