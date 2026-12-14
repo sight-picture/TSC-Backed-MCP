@@ -9,6 +9,8 @@
 
 ### Fixed
 
+- CI's docs-only classification now reads raw NUL-terminated paths, so a docs-only diff with a non-ASCII or specially quoted Markdown or `ai_docs/` filename skips the test matrix as intended; an unprovable diff still runs it, and no filename can start a log line.
+- `.githooks/post-merge` now exits with the failed build's status and says `dist/` may be stale or incomplete, so whatever runs the hook (`git hook run post-merge`) sees the failure. `git merge` and `git pull` still ignore a post-merge status.
 - Fixed: the position resolver no longer reads a division as a regex literal, hiding the identifiers after it, when the `/` follows `of` used as an identifier, a postfix non-null `!` or a trailing-dot number (`1.`); a regex after `export default` is now skipped. An unspaced `!` directly after `)` or `}` now reads as postfix.
 
 - Fixed: `rename_preview` with a `newName` equal to the current name is now refused with `InvalidIdentifier` and stages nothing, instead of returning an `editId` for an empty (or, on a shorthand property, key-duplicating) edit.
