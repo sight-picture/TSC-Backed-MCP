@@ -24,6 +24,18 @@
 | Pure core | `src/core/` | `paths.ts`, `splice.ts`, `hash.ts`, `workspace-registry.ts`, `types.ts`, `position.ts`, `results.ts`, `enclosing.ts`, `diagnostics-summary.ts`, `syntax-kind-names.ts`, `request-errors.ts` | `test/splice.test.ts`, `test/position.test.ts`, `test/results.test.ts`, `test/workspace-registry.test.ts` |
 | Tools | `src/tools/` | `catalog.ts`, `apply-io.ts`, one descriptor module per tool | `test/registration.test.ts`, `test/structural/` |
 
+## Layer rules
+
+Moved verbatim from `AGENTS.md` § Architecture (2026-12-14). A new or moved module updates its row.
+
+| Layer | Path | Rule |
+|---|---|---|
+| Host process | `src/host/` | MCP server, `Runtime` (workspace table + one `EditStore`/write-io per workspace), `Supervisor` (forks workers), `apply.ts` (commit/revert lifecycle + worker invalidation), `file-writer.ts` |
+| Worker process | `src/worker/` | One per workspace, `child_process.fork` (NOT `worker_threads`: a shared heap would let one OOM kill the host). Loads the workspace's own `typescript`. `context.ts` = shared plumbing; `handlers/{navigation,symbols,hierarchy,diagnostics,structure,edits}.ts` = one registry group per concern (`handlers/queries.ts` = the fan-out/owner query bodies); `handlers.ts` = lifecycle kinds + dispatch |
+| Compiler adapter | `src/compiler/` | `resolve-typescript.ts` (range `>=5.6.0 <7.0.0`, probes a constructed LanguageService), `project.ts` (lazy LanguageService per project), `edits.ts` (rename → `EditPreview`), `diagnostic-report.ts`, `reference-roles.ts` (full list: `ai_docs/architecture.md` §Code Map) |
+| Pure core | `src/core/` | No compiler import: paths/containment, splice, hashing, caps, diagnostics delta, tsconfig graph, ownership, registry, types, positions (`position.ts`), result envelopes (`results.ts`), `enclosing.ts`, `diagnostics-summary.ts`, `syntax-kind-names.ts`, `request-errors.ts`, `error-codes.ts` |
+| Tools | `src/tools/` | One descriptor per tool (`name` + `readOnly` adjacent and literal — the structural guard scans for them); `catalog.ts` lists them; `apply-io.ts` is the only importer of `FileWriter` outside `file-writer.ts` itself |
+
 ## Data flow
 
 ```
@@ -56,7 +68,7 @@ Mutating tool (rename_apply, revert_*) additionally routes through:
 | Routing | Usage tools fan out over projects that see the file; property tools use the owner | same, D1 |
 | Ownership | One rule for every tool: a file listed by several projects is owned by the first in graph order | `core/ownership.ts` (`ownerMap`) |
 | Broken tsconfig | `InvalidTsconfig` names the path; fan-outs report `failed` and continue; an owner-broken request throws; a non-root sibling broken at build is skipped, listed in `failed` (also by `workspace_load`) and rebuilt in once it parses | `worker/context.ts`, `compiler/project.ts` |
-| Request-path errors | Named classes only, mapped to codes in `core/error-codes.ts` (host and worker) | `test/structural/read-surface.test.ts` |
+| Request-path errors | No bare `Error` thrown or rejected under `worker/handlers/` or in the `NAMED_ERROR_MODULES` of `test/structural/scan.ts`; codes by class name in `core/error-codes.ts` | `test/structural/read-surface.test.ts` |
 
 ## Known Gaps
 

@@ -4,13 +4,11 @@ import { normalizePath } from '../../core/paths.js';
 import { capList } from '../../core/caps.js';
 import { enclosingChain, lineAnchor, type NavNode } from '../../core/enclosing.js';
 import { InvalidArgumentError, LineOutOfRangeError, NoSymbolError } from '../../core/request-errors.js';
-import { USAGE_DEFAULT_CAP, dedupSymbols } from '../../core/results.js';
+import { USAGE_DEFAULT_CAP, dedupSymbols, type SymbolItem } from '../../core/results.js';
 import { failedOf, healthy, hitFactory, locate, readerOf, refreshProjects, type Handler } from '../context.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Ts = any;
-
-export type SymbolItem = { name: string; kind: string; container?: string; file: string; start: number; line: number; occ?: number };
 
 // Ask each project for plenty, then dedup/filter/cap once: the compiler's own cap would otherwise
 // truncate BEFORE a `kinds` filter and dedup, silently losing valid hits. A project that fills the
