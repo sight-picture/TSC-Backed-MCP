@@ -41,7 +41,7 @@ function isSelf(file: string, position: number, span: Span): boolean {
   );
 }
 
-function collect(
+export function collect(
   p: ProjectHost,
   spans: Span[],
   file: string,

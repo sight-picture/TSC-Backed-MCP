@@ -21,8 +21,18 @@ These bounds limit counts, not total bytes. Each hit's echoed source line was al
 
 ## Consequences
 
-There is no paging. Hits beyond 500 are not retrievable: `total` and `omitted` still report them, and the caller must narrow the query (a more specific `symbol_search` query or `kinds`, `only` on `find_references`, `files`/`project`/`severity` on `project_diagnostics`). Syntax nodes beyond 1000 are reached by narrowing `line`/`endLine` or `depth`. `rename_apply` still writes every file, whatever the preview listed.
+There is no paging, so results past a maximum are not returned by a larger request. The result totals still count what was left out. What a caller can do depends on the tool:
+
+| Tool | Inputs that narrow the answer |
+|---|---|
+| `symbol_search` | a more specific `query`, `kinds` |
+| `find_references` | `only` |
+| `project_diagnostics` | `files`, `project`, `severity` |
+| `get_syntax_tree` | `line`/`endLine`, `depth` |
+| `document_symbols`, `find_implementations`, `goto_definition`, `goto_type_definition`, `type_hierarchy`, `callers_callees`, `rename_preview` | none: results past 500 are not retrievable |
+
+`callers_callees` caps each side separately, so `direction` does not reach further into a side. A `rename_preview` diff past 100000 characters is not retrievable either. `rename_apply` still writes every file, whatever the preview listed.
 
 ## Migration
 
-Callers that pass a value above a maximum must lower it and narrow the query. Values at or below the maxima behave as before.
+Callers that pass a value above a maximum must lower it, and narrow the query where the tool allows it. Values at or below the maxima behave as before.

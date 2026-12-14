@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { CallToolResultSchema, ErrorCode } from '@modelcontextprotocol/sdk/types.js';
+import { createRefusedWorkspace, REFUSED_TS_VERSION } from './helpers/refused-workspace.js';
 import { EXPECTED_TOOLS, WRITERS } from './helpers/tool-names.js';
 
 // The REAL server, over the REAL stdio protocol: `node dist/host/cli.js` driven by the MCP SDK
@@ -274,7 +275,9 @@ describe('MCP server over stdio', () => {
     expect((await call(client, 'workspace_list')).json.workspaces).toEqual([]);
   });
 
-  it('reports tool failures as readable results, not protocol errors, and keeps serving', async () => {
+  it('reports tool failures as readable results, not protocol errors, and keeps serving', async ({ onTestFinished }) => {
+    const refused = createRefusedWorkspace();
+    onTestFinished(() => rmSync(refused.root, { recursive: true, force: true }));
     client = await connect();
     const rel = await call(client, 'workspace_load', { path: 'tsconfig.json' });
     expect(rel.isError).toBe(true);
@@ -283,12 +286,14 @@ describe('MCP server over stdio', () => {
     const none = await call(client, 'document_symbols', { file: join(root, 'src/index.ts') });
     expect(none.isError).toBe(true);
     expect(none.text).toBe('NoWorkspaceLoadedError: No workspace is loaded; call workspace_load first. [NoWorkspaceLoaded]');
-    const seven = await call(client, 'workspace_load', { path: resolve('tsconfig.json') });
-    expect(seven.isError).toBe(true);
-    expect(seven.text).toMatch(/supported range/); // worker-side errors cross IPC as attributable messages ([ws_1] ...)
+    const unsupported = await call(client, 'workspace_load', { path: refused.tsconfigPath });
+    expect(unsupported.isError).toBe(true);
+    expect(unsupported.text).toContain(`; found ${REFUSED_TS_VERSION} (`);
+    expect(unsupported.text).toContain('use `tsc --noEmit` and text search');
+    expect(unsupported.text).toContain('Retrying workspace_load will not help'); // worker-side errors cross IPC as attributable messages ([ws_1] ...)
     // ...and carry their class name plus a structured code, so a client can branch on the failure.
-    expect(seven.text).toMatch(/^TsResolutionError: \[ws_\d+\] /);
-    expect(seven.text).toMatch(/\[TsResolution\]$/);
+    expect(unsupported.text).toMatch(/^TsUnsupportedVersionError: \[ws_\d+\] typescript supported range/);
+    expect(unsupported.text).toMatch(/\[TsUnsupportedVersion\]$/);
     // A host-thrown error has no code and keeps its previous text exactly.
     expect(rel.text).not.toMatch(/\]$/);
     expect((await call(client, 'server_info')).isError).toBe(false); // still alive

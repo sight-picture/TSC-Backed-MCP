@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { Supervisor } from '../src/host/supervisor.js';
+import { Supervisor, type WorkerRemoteError } from '../src/host/supervisor.js';
 import { at } from './helpers/at.js';
 import { cleanupSupervisorFixtures, type ObservedWorker } from './helpers/supervisor-cleanup.js';
 
@@ -137,14 +137,13 @@ describe.skipIf(process.platform !== 'win32')('typeHierarchy with a case-variant
     expect(subs(h)).toEqual(['Derived', 'Leaf']);
   });
 
-  // A non-type target has no roots, so only the position-inside-span check drops the queried
-  // declaration itself: it must hold under a case-variant spelling too.
-  it('asked at a method declaration through an upper-cased path: the same answer as the canonical path', async () => {
-    const shapes = resolve('test/fixtures/oop/src/shapes.ts');
-    const canonical = await hierarchy(oop, at(shapes, 'greet'));
-    sup!.killAll();
-    const variant = await hierarchy(oop, { ...at(shapes, 'greet'), file: shapes.toUpperCase().replace(/\.TS$/, '.ts') });
-    expect(variant.subs.items.map((s) => `${s.text}:${s.line}`)).toEqual(canonical.subs.items.map((s) => `${s.text}:${s.line}`));
+  // A class expression bound to a const has no heritage roots, so only the position-inside-span
+  // check drops the queried declaration itself: it must hold under a case-variant spelling too.
+  it('asked at `const K = class` through an upper-cased path: not among its own subs', async () => {
+    const p = tmpProject({ 'k.ts': 'export const K = class {};\n' });
+    const file = join(p.src, 'k.ts');
+    const h = await hierarchy(p.tsconfig, { ...at(file, 'K ='), file: file.toUpperCase().replace(/\.TS$/, '.ts') });
+    expect(subs(h)).toEqual([]);
   });
 });
 
@@ -173,5 +172,95 @@ describe('typeHierarchy: anonymous default-class ancestors', () => {
     expect(supers(d)).toEqual(['Root(class,extends,d2)']);
     const e = await hierarchy(p.tsconfig, at(file, 'E extends'));
     expect(supers(e)).toEqual([]);
+  });
+});
+
+describe('typeHierarchy: targets without a hierarchy are refused', () => {
+  const SRC = [
+    'export class Box {',
+    '  size = 1;',
+    '  constructor() {}',
+    '  open(): void {}',
+    '}',
+    'export enum Color { Red }',
+    'export function pick<Item extends new () => Box>(x: Item) { return x; }',
+    'export function plain(): void {}',
+    'export const count = 1;',
+    'export const made = new Box();',
+    'export const loose = (class {}) as any;',
+    'export namespace Space { export const q = 1; }',
+    '',
+  ].join('\n');
+
+  it.each([
+    ['a method', 'open'],
+    ['a property', 'size'],
+    ['the `constructor` keyword', 'constructor'],
+    ['an enum', 'Color'],
+    ['an enum member', 'Red'],
+    ['a type parameter, even one constrained to a constructor', 'Item'],
+    ['a plain function', 'plain'],
+    ['a plain value', 'count'],
+    ['an instance', 'made'],
+    ['a class expression typed as any', 'loose'],
+    ['a namespace', 'Space'],
+  ])('%s: InvalidArgument pointing to find_implementations', async (_label, needle) => {
+    const p = tmpProject({ 'x.ts': SRC });
+    const file = join(p.src, 'x.ts');
+    const err = (await hierarchy(p.tsconfig, at(file, needle)).catch((e: unknown) => e)) as WorkerRemoteError;
+    expect(err.code).toBe('InvalidArgument');
+    expect(err.message).toContain(`"${needle}" at `);
+    expect(err.message).toMatch(/find_implementations/);
+    expect(err.message).not.toMatch(/not a type/);
+  });
+});
+
+describe('typeHierarchy: constructible values, type aliases and anonymous classes are accepted', () => {
+  const V = [
+    'export class Base {}',
+    'export const box = { Base };',
+    'export const cast = (class {}) as typeof Base;',
+    'export function make(ctor?: typeof Base) { return 1; }',
+    'export type Alias = { a: number };',
+    '',
+  ].join('\n');
+  const ANON = 'export default class {}\n';
+
+  it.each([
+    ['a shorthand `{ Base }`', 'Base }'],
+    ['`(class {}) as T`', 'cast'],
+    ['a nullable constructor value', 'ctor'],
+    ['a type alias', 'Alias'],
+  ])('%s is answered', async (_label, needle) => {
+    const p = tmpProject({ 'v.ts': V });
+    const file = join(p.src, 'v.ts');
+    const target = needle === 'Base }' ? at(file, 'Base', 3) : at(file, needle);
+    await expect(hierarchy(p.tsconfig, target)).resolves.toHaveProperty('supers');
+  });
+
+  // `class` is reserved, so `line`+`text` cannot name it: asked by raw position.
+  it('an anonymous default class, which has no symbol, is answered', async () => {
+    const p = tmpProject({ 'anon.ts': ANON });
+    const file = join(p.src, 'anon.ts');
+    await expect(hierarchy(p.tsconfig, { file, position: ANON.indexOf('class') })).resolves.toHaveProperty('supers');
+  });
+});
+
+describe('typeHierarchy: subs across projects', () => {
+  it('merges subclasses from every project that sees the file', async () => {
+    const dir = mkdtempSync(join(resolve('test/fixtures'), '.tmp-hier-'));
+    scratch.push(dir);
+    const options = '"compilerOptions": { "strict": true, "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "noEmit": true, "composite": true }';
+    writeFileSync(join(dir, 'tsconfig.json'), '{ "files": [], "references": [{ "path": "./tsconfig.a.json" }, { "path": "./tsconfig.b.json" }] }');
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'src', 'root.ts'), 'export class Root {}\n');
+    for (const [name, cls] of [['a', 'FromA'], ['b', 'FromB']] as const) {
+      writeFileSync(join(dir, `tsconfig.${name}.json`), `{ ${options}, "files": ["src/root.ts", "src/${name}.ts"] }`);
+      writeFileSync(join(dir, 'src', `${name}.ts`), `import { Root } from './root.js';\nexport class ${cls} extends Root {}\n`);
+    }
+    const file = join(dir, 'src', 'root.ts');
+    const h = await hierarchy(join(dir, 'tsconfig.json'), at(file, 'Root'));
+    expect(subs(h)).toEqual(['FromA', 'FromB']);
+    expect((h as Hier & { projects: string[] }).projects).toHaveLength(2);
   });
 });

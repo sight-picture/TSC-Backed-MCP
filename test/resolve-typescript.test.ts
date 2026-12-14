@@ -1,4 +1,4 @@
-import { describe, expect, it, type TestContext } from 'vitest';
+import { describe, expect, it, onTestFinished, type TestContext } from 'vitest';
 import { createRequire } from 'node:module';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,6 +10,7 @@ import {
   TsResolutionError,
   resolveTypeScript,
 } from '../src/compiler/resolve-typescript.js';
+import { errorCodeOf } from '../src/core/error-codes.js';
 
 // Real compilers come from the version-matrix trees (test/matrix/install.mjs, run by the vitest
 // global setup) instead of a sibling repo on this machine.
@@ -55,16 +56,29 @@ describe('resolveTypeScript', () => {
     }
   });
 
-  it('refuses a version below the floor, naming floor and found', ({ onTestFinished }) => {
-    expect(() =>
-      resolveTypeScript(realProject, { typescriptPath: fakeTsPath(onTestFinished, '5.0.4') }),
-    ).toThrowError(new RegExp(`${MIN_TS_VERSION}[\\s\\S]*5\\.0\\.4`));
+  it.each([
+    ['below the floor', '5.0.4'],
+    // regression: Number() on a dotted prerelease segment is NaN
+    ['that is a prerelease below the floor', '5.6.0-beta'],
+    ['at the ceiling', MAX_TS_VERSION],
+    ['above the ceiling', '7.1.0'],
+  ])('refuses a version %s with its own code and the fallback advice', (_case, version) => {
+    const typescriptPath = fakeTsPath(onTestFinished, version);
+    const error = thrownBy(() => resolveTypeScript(realProject, { typescriptPath }));
+    expect(error.name).toBe('TsUnsupportedVersionError');
+    expect(errorCodeOf(error)).toBe('TsUnsupportedVersion');
+    expect(error.message).toBe(
+      `typescript supported range is >=${MIN_TS_VERSION} <${MAX_TS_VERSION}; found ${version} (resolved from ${typescriptPath}). ` +
+        'Semantic tools cannot analyse this project; use `tsc --noEmit` and text search instead. ' +
+        'Retrying workspace_load will not help while this TypeScript version is installed.',
+    );
   });
 
-  it('refuses when a manifest member is missing, listing it', ({ onTestFinished }) => {
-    expect(() =>
-      resolveTypeScript(realProject, { typescriptPath: fakeTsPath(onTestFinished, '5.9.3', ['getRenameInfo']) }),
-    ).toThrowError(/getRenameInfo/);
+  it('refuses when a manifest member is missing, listing it, as a resolution failure', ({ onTestFinished }) => {
+    const typescriptPath = fakeTsPath(onTestFinished, '5.9.3', ['getRenameInfo']);
+    const error = thrownBy(() => resolveTypeScript(realProject, { typescriptPath }));
+    expect(error.message).toMatch(/getRenameInfo/);
+    expect(errorCodeOf(error)).toBe('TsResolution');
   });
 
   it('manifest uses compiler names, not LSP vocabulary', () => {
@@ -97,19 +111,24 @@ describe('resolveTypeScript', () => {
     // the real package the ceiling exists to reject, not a stand-in.
     const require = createRequire(import.meta.url);
     const realSeven = require.resolve('typescript');
-    expect(() =>
-      resolveTypeScript(realProject, { typescriptPath: realSeven }),
-    ).toThrowError(new RegExp(`${MAX_TS_VERSION}[\\s\\S]*7\\.0\\.2`));
+    const error = thrownBy(() => resolveTypeScript(realProject, { typescriptPath: realSeven }));
+    expect(errorCodeOf(error)).toBe('TsUnsupportedVersion');
+    expect(error.message).toMatch(new RegExp(`${MAX_TS_VERSION}[\\s\\S]*7\\.0\\.2`));
   });
 
-  it('refuses a prerelease below the floor (regression: Number() on a dotted prerelease segment is NaN)', ({ onTestFinished }) => {
-    expect(() =>
-      resolveTypeScript(realProject, { typescriptPath: fakeTsPathNoFactory(onTestFinished, '5.6.0-beta') }),
-    ).toThrowError(new RegExp(`${MIN_TS_VERSION}[\\s\\S]*5\\.6\\.0-beta`));
-  });
 });
 
 type OnTestFinished = TestContext['onTestFinished'];
+
+function thrownBy(run: () => unknown): Error {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof Error) return error;
+    throw error;
+  }
+  throw new Error('expected a throw');
+}
 
 // Writes a throwaway module that mimics `typescript` with a chosen version
 // and optionally omits LanguageService members, so floor and manifest

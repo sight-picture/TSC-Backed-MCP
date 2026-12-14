@@ -23,7 +23,7 @@ This is the first cut: twenty-four tools — workspace loading, compiler-backed 
 | `apply_with_verify` | Apply a previewed rename, then verify: a new compiler diagnostic auto-reverts the edit and reports a no-op |
 | `revert_last_apply`, `revert_apply_by_sequence` | Undo an apply, refusing if a file has changed since it |
 
-Positions are `file` + `line` + `text` (the identifier on that line), not a character offset; every hit carries the line and text to chain into the next call.
+Positions are `file` + `line` + `text` (the identifier on that line), not a character offset; every hit carries the line and text to chain into the next call. `type_hierarchy` is the exception in shape: `supers` and `subs` are flat lists whose `name` is that text, and `subsTotal`, `subsOmitted` and `truncated` are always present. It answers for a class, interface, type alias or constructible value and refuses other targets; use `find_implementations` for members.
 
 ## Safety properties
 
@@ -35,7 +35,7 @@ Positions are `file` + `line` + `text` (the identifier on that line), not a char
 
 ## TypeScript compatibility
 
-**Current support** uses each workspace's own TypeScript in the range `>=5.6.0 <7.0.0`. The test matrix covers 5.6.3, 5.9.3 and 6.0.3. TypeScript 7 workspaces are refused because the native compiler lacks the JavaScript LanguageService API this server uses.
+**Current support** uses each workspace's own TypeScript in the range `>=5.6.0 <7.0.0`. The test matrix covers 5.6.3, 5.9.3 and 6.0.3. TypeScript 7 workspaces are refused because the native compiler lacks the JavaScript LanguageService API this server uses. A version outside the range fails `workspace_load` with the `TsUnsupportedVersion` error code; use `tsc --noEmit` and text search for that project.
 
 **Planned TypeScript 7 support** will use the workspace's own `tsc --lsp` through a second backend. The available tools may differ between backends.
 

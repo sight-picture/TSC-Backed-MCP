@@ -1,8 +1,8 @@
 import { projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import { nodeAt, symbolAt } from '../../compiler/reference-roles.js';
 import { normalizePath, parentDir, pathKey } from '../../core/paths.js';
-import { InvalidArgumentError, NotCallableError } from '../../core/request-errors.js';
-import { capHits, pickDirections, type RawHit } from '../../core/results.js';
+import { InvalidArgumentError, NotCallableError, echo } from '../../core/request-errors.js';
+import { capHits, pickDirections, type RawHit, type SuperRef } from '../../core/results.js';
 import {
   failedOf,
   healthy,
@@ -13,15 +13,25 @@ import {
   type Handler,
 } from '../context.js';
 import { isDeclarationName } from './navigation.js';
+import { collect } from './queries.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Ts = any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Node = any;
 
-export type SuperRef = RawHit & { kind: 'class' | 'interface'; rel: 'extends' | 'implements'; depth: number };
-
 const isTypeDecl = (ts: Ts, d: Node): boolean => ts.isClassDeclaration(d) || ts.isInterfaceDeclaration(d);
+
+// What has a hierarchy: a class, interface or type alias; a value that can be constructed
+// (`const K = class {}`, a `new () => T` binding, nullable or not); or a class-like node itself, since
+// an anonymous class has no symbol there.
+function hasHierarchy(ts: Ts, checker: Node, node: Node | undefined, sym: Node | undefined): boolean {
+  if (!node) return false;
+  if (ts.isClassLike(node)) return true;
+  if (!sym) return false;
+  if ((sym.flags & (ts.SymbolFlags.Class | ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias)) !== 0) return true;
+  return checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(sym, node)).getConstructSignatures().length > 0;
+}
 
 // Breadth-first over heritage clauses, so results are nearest first and each declaration carries
 // its SHORTEST depth. Every class/interface declaration appears ONCE: `seen` is marked on enqueue
@@ -66,6 +76,11 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       // through imports: at a use site the identifier's own symbol is the import alias, whose only
       // declaration is the import specifier (no roots: empty supers, and the type among its own subs)
       const sym = node ? symbolAt(ts, checker, node) : undefined;
+      if (!hasHierarchy(ts, checker, node, sym)) {
+        throw new InvalidArgumentError(
+          `"${echo(String(req.text ?? ''))}" at ${file}:${loc.at.line} has no type hierarchy: type_hierarchy takes a class, interface, type alias or constructible value. For the implementations of a member or another symbol use find_implementations.`,
+        );
+      }
       const roots = ((sym?.declarations ?? []) as Node[]).filter((d) => isTypeDecl(ts, d));
       const mk = hitFactory();
 
@@ -88,29 +103,32 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       const seeing = projectsSeeing(healthy(state, all), file);
       const subHits: RawHit[] = [];
       // The queried type's own name spans: asked from a USAGE site (`extends Multi`) the compiler
-      // still lists the type itself among its implementations, and the position-inside-span check
-      // below only catches a query made at the declaration.
+      // still lists the type itself among its implementations, and `skipSelf`'s position-inside-span
+      // check only catches a query made at the declaration.
       // (files compared by pathKey, never the raw string: the agent's spelling may differ in case)
-      const fileKey = pathKey(file);
       const rootNames = roots
         .filter((d) => d.name)
         .map((d) => ({ key: pathKey(d.getSourceFile().fileName), start: d.name.getStart(d.getSourceFile()) }));
       for (const p of seeing) {
-        const impls = (p.getLanguageService().getImplementationAtPosition(file, loc.position) ?? []) as {
-          fileName: string;
-          textSpan: { start: number; length: number };
-          kind?: string;
-        }[];
         const projectProgram = p.getProgram();
-        for (const i of impls) {
-          const key = pathKey(i.fileName);
-          const self = key === fileKey && loc.position >= i.textSpan.start && loc.position <= i.textSpan.start + i.textSpan.length;
-          if (self) continue;
-          if (rootNames.some((r) => r.key === key && r.start === i.textSpan.start)) continue;
-          const sourceFile = projectProgram.getSourceFile(i.fileName);
-          if (!sourceFile || !isDeclarationName(state.ts, sourceFile, i.textSpan.start)) continue;
-          subHits.push({ ...mk(p, i.fileName, i.textSpan.start, i.textSpan.length), ...(i.kind ? { kind: i.kind } : {}) });
-        }
+        const impls = p.getLanguageService().getImplementationAtPosition(file, loc.position) ?? [];
+        collect(
+          p,
+          impls,
+          file,
+          loc.position,
+          mk,
+          {
+            skipSelf: true,
+            keep: (span) => {
+              const key = pathKey(span.fileName);
+              if (rootNames.some((r) => r.key === key && r.start === span.textSpan.start)) return false;
+              const sourceFile = projectProgram.getSourceFile(span.fileName);
+              return !!sourceFile && isDeclarationName(state.ts, sourceFile, span.textSpan.start);
+            },
+          },
+          subHits,
+        );
       }
       const failed = failedOf(state);
       return {
