@@ -21,6 +21,7 @@
 | Host process | `src/host/` | `Runtime`, `Supervisor`, `EditStore`, `FileWriter` | `test/edit-store.test.ts`, `test/apply-failure.test.ts`, `test/file-writer.test.ts` |
 | Worker process | `src/worker/` | `entry.ts`, `handlers.ts`, `context.ts`, `handlers/*.ts` | `test/handler-registry.test.ts`, `test/matrix/`, `test/smoke/` |
 | Compiler adapter | `src/compiler/` | `resolve-typescript.ts`, `project.ts`, `edits.ts`, `diagnostics.ts`, `diagnostic-report.ts`, `reference-roles.ts` | `test/resolve-typescript.test.ts`, `test/reference-roles.test.ts`, `test/diagnostic-report.test.ts` |
+| Compiler types | `src/compiler/ts-types.ts` (type-only: every compiler member `src` reads; cast to `TsModule` at both returns of `resolve-typescript.ts`) | `TsModule`, `TsLanguageService`, `TsProgram`, `TsChecker`, `TsNode`; `TsCheckerInternal` (unchecked internal API) | `test/ts-types.test.ts` + `test/types/` (against each supported TypeScript; new shape => add it to `ts-types.assert.ts`) |
 | Pure core | `src/core/` | `paths.ts`, `splice.ts`, `hash.ts`, `workspace-registry.ts`, `types.ts`, `position.ts`, `results.ts`, `enclosing.ts`, `diagnostics-summary.ts`, `syntax-kind-names.ts`, `request-errors.ts` | `test/splice.test.ts`, `test/position.test.ts`, `test/results.test.ts`, `test/workspace-registry.test.ts` |
 | Tools | `src/tools/` | `catalog.ts`, `apply-io.ts`, one descriptor module per tool | `test/registration.test.ts`, `test/structural/` |
 

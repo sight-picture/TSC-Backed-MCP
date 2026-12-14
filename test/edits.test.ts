@@ -5,8 +5,8 @@ import {
   InvalidIdentifierError,
   NotRenameableError,
   type RenameLanguageService,
-  type RenameLocation,
 } from '../src/compiler/edits.js';
+import type { TsRenameInfo, TsRenameLocation } from '../src/compiler/ts-types.js';
 import { SourceUnreadableError } from '../src/core/request-errors.js';
 import { errorCodeOf } from '../src/core/error-codes.js';
 
@@ -14,8 +14,9 @@ import { errorCodeOf } from '../src/core/error-codes.js';
 // preconditions) is what is under test here, independent of a real compiler.
 const SRC = 'let a = 1; a = a + 1;';
 const ts = { flattenDiagnosticMessageText: (m: unknown) => String(m) };
-const stub = (locations: RenameLocation[] | undefined, canRename = true) => ({
-  getRenameInfo: () => ({ canRename, localizedErrorMessage: 'nope', triggerSpan: { start: 4, length: 1 } }),
+const stub = (locations: TsRenameLocation[] | undefined, canRename = true) => ({
+  getRenameInfo: (): TsRenameInfo =>
+    canRename ? { canRename, triggerSpan: { start: 4, length: 1 } } : { canRename, localizedErrorMessage: 'nope' },
   findRenameLocations: () => locations,
   getSemanticDiagnostics: () => [],
   getSyntacticDiagnostics: () => [],
