@@ -114,6 +114,14 @@ describe('type_hierarchy (agent-facing)', () => {
     expect(r.supers.map((s) => `${s.name}:${s.rel}:${s.depth}`)).toEqual(['Multi:extends:1', 'Generic:extends:2', 'A:implements:2', 'B:implements:2']);
     expect(r.supers[0]).toMatchObject({ kind: 'class', file: 'src/hier.ts', line: at(hier, 'Multi').line });
     expect(r.subs).toEqual([]);
+    expect(r).toMatchObject({ subsTotal: 0, subsOmitted: 0, truncated: false });
+  });
+
+  it('`cap` bounds subs and reports the true total and what was left out', async () => {
+    const a = at(hier, 'Generic');
+    const r = (await typeHierarchyTool.run(rt, { file: 'src/hier.ts', line: a.line, text: a.text, cap: 1 })) as { subs: unknown[] };
+    expect(r.subs).toHaveLength(1);
+    expect(r).toMatchObject({ subsTotal: 2, subsOmitted: 1, truncated: true });
   });
 });
 

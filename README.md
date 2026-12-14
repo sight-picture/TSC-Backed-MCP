@@ -23,7 +23,7 @@ This is the first cut: twenty-four tools — workspace loading, compiler-backed 
 | `apply_with_verify` | Apply a previewed rename, then verify: a new compiler diagnostic auto-reverts the edit and reports a no-op |
 | `revert_last_apply`, `revert_apply_by_sequence` | Undo an apply, refusing if a file has changed since it |
 
-Positions are `file` + `line` + `text` (the identifier on that line), not a character offset; every hit carries the line and text to chain into the next call.
+Positions are `file` + `line` + `text` (the identifier on that line), not a character offset; every hit carries the line and text to chain into the next call. `type_hierarchy` is the exception in shape: `supers` and `subs` are flat lists whose `name` is that text, and `subsTotal`, `subsOmitted` and `truncated` are always present. It answers for a class, interface, type alias or constructible value and refuses other targets; use `find_implementations` for members.
 
 ## Safety properties
 
