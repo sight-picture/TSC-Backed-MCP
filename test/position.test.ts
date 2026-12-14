@@ -395,7 +395,31 @@ describe('slash context after `of`, postfix `!`, `default` and trailing-dot numb
     ['.5.toFixed()', 'toFixed'],
     ['1.5.toFixed()', 'toFixed'],
     ['1..toString()', 'toString'],
+    ['1e-7.toFixed(10)', 'toFixed'],
+    ['2.5e+3.toFixed(n)', 'toFixed'],
+    ['1e+21.toString()', 'toString'],
+    ['1_000E-7.toFixed()', 'toFixed'],
+    ['.5e+3.toFixed()', 'toFixed'],
+    ['1.e+5.toFixed()', 'toFixed'],
+    // not valid code, but a name the file shows must not vanish into the number
+    ['1.toString()', 'toString'],
+    ['1._e', '_e'],
+    ['0x1E+2.toString()', 'toString'],
   ])('keeps the member name addressable in %s', (src, member) => {
     expect(resolve(src, member).offset).toBe(src.indexOf(member));
+  });
+
+  it.each([
+    '1e+5 / divisor / tail',
+    '1e-5/divisor/tail',
+    '1.e+5 / divisor / tail',
+    // `0x1E+2.` is an addition of two literals, not one with an exponent
+    '0x1E+2. / divisor / tail',
+  ])('reads division after the number in %s', (src) => {
+    expect(resolve(src, 'divisor').offset).toBe(src.indexOf('divisor'));
+  });
+
+  it('does not take a hex `E` as an exponent before a name', () => {
+    expect(names('0x1E+of / d / t')).toEqual(['of', 'd', 't']);
   });
 });

@@ -242,10 +242,16 @@ export function codeIdentifiers(text: string): Token[] {
         const afterDot = prevKind === PUNCT && prevText === '.';
         while (i < n) {
           const d = text[i]!;
-          if (/[0-9A-Za-z_]/.test(d)) i++;
+          // A signed exponent belongs to a decimal literal; in `0x1E+2` the `E` is a hex digit and `+` adds.
+          if ((d === 'e' || d === 'E') && /^[+-][0-9]/.test(text.slice(i + 1, i + 3)) && /^[0-9][0-9_]*(\.[0-9_]*)?$/.test(text.slice(start, i))) i += 2;
+          else if (/[0-9A-Za-z_]/.test(d)) i++;
           else if (d === '.' && /[0-9]/.test(text[i + 1] ?? '')) i++;
-          // `1.` is a complete literal; only a plain decimal integer can take a trailing dot.
-          else if (d === '.' && !afterDot && /^(0|[1-9][0-9_]*)$/.test(text.slice(start, i))) i++;
+          // `1.` is a complete literal; only a plain decimal integer can take a trailing dot. A name
+          // written against the dot (`1.toString`) is not valid code and stays a token; an exponent is not a name.
+          else if (
+            d === '.' && !afterDot && /^(0|[1-9][0-9_]*)$/.test(text.slice(start, i)) &&
+            (!isIdStart(text[i + 1] ?? ' ') || /^[eE][+-]?[0-9]/.test(text.slice(i + 1, i + 4)))
+          ) i++;
           else break;
         }
         prevKind = OPERAND;
