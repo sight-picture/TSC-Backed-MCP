@@ -16,7 +16,7 @@ ci_equivalent: npm run typecheck && npm test
 
 ## parallel_safety
 
-All local builds and tests use the shared machine-wide validation gate in `../../AGENTS.md` §Machine-wide validation. Do not create repository locks or use retired engine lock commands.
+All local builds and tests use the shared machine-wide validation gate in `../../AGENTS.md` §Validation runtime. Do not create repository locks or use retired engine lock commands.
 
 
 ```
