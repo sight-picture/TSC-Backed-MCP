@@ -35,7 +35,7 @@ npm test
 ## Coding Conventions
 
 - TypeScript `strict` mode, ES modules (`"type": "module"`).
-- Follow the existing layering (full map in [`AGENTS.md`](AGENTS.md) § Architecture):
+- Follow the existing layering (full map in [`ai_docs/architecture.md`](ai_docs/architecture.md) § Layer rules):
   - `src/core/` — pure logic, no compiler import.
   - `src/compiler/` — the adapter over the workspace's own `typescript`.
   - `src/worker/` — one forked process per workspace.

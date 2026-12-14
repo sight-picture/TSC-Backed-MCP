@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_CAP } from '../core/caps.js';
 
 // zod fragments shared by every agent-facing position tool, so the schema an agent pays for in
 // tools/list is stated once and identically.
@@ -20,7 +21,7 @@ export const sequenceField = z.number().int().min(1).describe('An apply result\'
 // position tool, so each character here is paid ~12 times in tools/list (TOOLS_LIST_BYTES_CEILING).
 export const fileField = z.string().describe('Relative/absolute path: any program file; rename/diagnostics: tsconfig-listed.');
 
-export const capField = z.number().int().min(1).optional().describe('Maximum hits returned (default 100). `total` is always the true count.');
+export const capField = z.number().int().min(1).max(MAX_CAP).optional().describe('Maximum hits returned (default 100). `total` is always the true count.');
 
 export const positionFields = {
   file: fileField,

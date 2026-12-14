@@ -21,6 +21,16 @@ export class TsResolutionError extends Error {
   }
 }
 
+// The workspace's typescript resolved, but its version is outside the supported range. A
+// separate `name` (hence a separate error code) from the other resolution failures: nothing
+// about the install is broken, so the caller has to fall back rather than repair and retry.
+export class TsUnsupportedVersionError extends TsResolutionError {
+  constructor(message: string, chain: string[]) {
+    super(message, chain);
+    this.name = 'TsUnsupportedVersionError';
+  }
+}
+
 interface ParsedVersion {
   parts: number[];
   prerelease: boolean;
@@ -110,8 +120,10 @@ export function resolveTypeScript(
   // package doesn't just lack a member here or there, it lacks the shape
   // entirely.
   if (cmpSemver(version, MIN_TS_VERSION) < 0 || cmpSemver(version, MAX_TS_VERSION) >= 0) {
-    throw new TsResolutionError(
-      `typescript supported range is >=${MIN_TS_VERSION} <${MAX_TS_VERSION}; found ${version} (resolved from ${resolvedFrom}).`,
+    throw new TsUnsupportedVersionError(
+      `typescript supported range is >=${MIN_TS_VERSION} <${MAX_TS_VERSION}; found ${version} (resolved from ${resolvedFrom}). ` +
+        'Semantic tools cannot analyse this project; use `tsc --noEmit` and text search instead. ' +
+        'Retrying workspace_load will not help while this TypeScript version is installed.',
       chain,
     );
   }

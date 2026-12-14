@@ -47,7 +47,7 @@ export const DEFAULT_MAX_MATERIALIZED = 32;
 export function parseMaxMaterialized(raw: string | undefined): number {
   if (raw === undefined || raw === '') return DEFAULT_MAX_MATERIALIZED;
   if (!/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
-    throw new Error(`${MAX_MATERIALIZED_ENV} must be a positive integer (the most projects kept materialized); got ${JSON.stringify(raw)}`);
+    throw new InvalidArgumentError(`${MAX_MATERIALIZED_ENV} must be a positive integer (the most projects kept materialized); got ${JSON.stringify(raw)}`);
   }
   return Number(raw);
 }

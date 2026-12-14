@@ -30,6 +30,7 @@ vi.mock('node:child_process', () => ({
 }));
 
 import { fork } from 'node:child_process';
+import { errorCodeOf } from '../src/core/error-codes.js';
 import {
   DEFAULT_WORKER_MAX_OLD_SPACE_MB,
   InvalidWorkerHeapLimitError,
@@ -110,7 +111,9 @@ describe('Supervisor: request bookkeeping (M5)', () => {
   it('a synchronous child.send throw rejects the request AND removes its pending entry', async () => {
     await sup.spawn('ws_1', 'C:/x/tsconfig.json');
     children[0]!.sendThrows = new Error('channel closed');
-    await expect(sup.request('ws_1', { kind: 'ping' })).rejects.toThrowError(/channel closed/);
+    const err = await sup.request('ws_1', { kind: 'ping' }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ name: 'WorkerNotRunningError', message: '[ws_1] could not reach worker: channel closed' });
+    expect(errorCodeOf(err)).toBe('WorkerNotRunning');
     expect(sup.pendingCount('ws_1')).toBe(0);
   });
 
@@ -119,10 +122,14 @@ describe('Supervisor: request bookkeeping (M5)', () => {
     const pending = sup.request('ws_1', { kind: 'hang' });
     expect(sup.pendingCount('ws_1')).toBe(1);
     children[0]!.emit('error', new Error('IPC broke'));
-    await expect(pending).rejects.toThrowError(/worker error: IPC broke/);
+    const broke = await pending.catch((e: unknown) => e);
+    expect(broke).toMatchObject({ name: 'WorkerNotRunningError', message: '[ws_1] worker error: IPC broke' });
+    expect(errorCodeOf(broke)).toBe('WorkerNotRunning');
     expect(sup.has('ws_1')).toBe(false);
     expect(children[0]!.killed).toBe(true);
-    await expect(sup.request('ws_1', { kind: 'ping' })).rejects.toThrowError(/not loaded/);
+    const after = await sup.request('ws_1', { kind: 'ping' }).catch((e: unknown) => e);
+    expect(after).toMatchObject({ name: 'WorkerNotRunningError', message: 'Workspace ws_1 is not loaded.' });
+    expect(errorCodeOf(after)).toBe('WorkerNotRunning');
   });
 
   it("an 'error' from a stale (already replaced) child does not unregister the new worker", async () => {
