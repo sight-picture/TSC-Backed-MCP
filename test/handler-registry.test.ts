@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { registeredKinds } from '../src/worker/handlers.js';
+import { buildRegistry, registeredKinds } from '../src/worker/handlers.js';
 
 describe('worker handler registry', () => {
   it('registers the read and edit kinds by name, each exactly once', () => {
@@ -21,4 +21,17 @@ describe('worker handler registry', () => {
       'workspaceDiagnostics',
     ]);
   });
+
+  it.each(['ping', 'info', 'scriptVersion', 'invalidate', 'reload', 'retainEdits', 'projects', 'diagnostics', 'boom', 'crash'])(
+    'refuses a group handler for the reserved kind %s',
+    (kind) => {
+      const group = new Map([[kind, () => undefined]]);
+      expect(() => buildRegistry([group])).toThrowError(
+        expect.objectContaining({
+          name: 'WorkerKindCollisionError',
+          message: `worker handler kind collides with a lifecycle kind: ${kind}`,
+        }),
+      );
+    },
+  );
 });
