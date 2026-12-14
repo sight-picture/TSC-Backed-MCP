@@ -108,6 +108,10 @@ describe('rename', () => {
     await expect(rename(idx(), 'return', 'x')).rejects.toThrowError(/not renameable/i);
   });
 
+  it('refuses a rename to the current name', async () => {
+    await expect(rename(idx(), 'greet', 'greet')).rejects.toMatchObject({ name: 'InvalidIdentifierError', code: 'InvalidIdentifier' });
+  });
+
   it.each([
     ['', 'empty'],
     ['not valid', 'not an identifier'],

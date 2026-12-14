@@ -14,7 +14,7 @@ import { SourceUnreadableError } from '../src/core/request-errors.js';
 const SRC = 'let a = 1; a = a + 1;';
 const ts = { flattenDiagnosticMessageText: (m: unknown) => String(m) };
 const stub = (locations: RenameLocation[] | undefined, canRename = true) => ({
-  getRenameInfo: () => ({ canRename, localizedErrorMessage: 'nope' }),
+  getRenameInfo: () => ({ canRename, localizedErrorMessage: 'nope', triggerSpan: { start: 4, length: 1 } }),
   findRenameLocations: () => locations,
   getSemanticDiagnostics: () => [],
   getSyntacticDiagnostics: () => [],
@@ -108,7 +108,7 @@ describe('assertValidIdentifier', () => {
     },
   );
 
-  it.each([['', 'empty'], ['1abc', 'not an identifier'], ['a-b', 'not an identifier'], ['x;y', 'not an identifier'], ['a b', 'not an identifier']])(
+  it.each([['', 'empty'], ['1abc', 'not an identifier'], ['a-b', 'not an identifier'], ['x;y', 'not an identifier'], ['a b', 'not an identifier'], [String.raw`a\b`, 'not an identifier']])(
     'rejects %j with the reason %j',
     (name, reason) => {
       expect(() => assertValidIdentifier(name)).toThrowError(new InvalidIdentifierError(name, reason));

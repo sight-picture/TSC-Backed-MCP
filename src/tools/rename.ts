@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { capList } from '../core/caps.js';
+import { InvalidArgumentError } from '../core/request-errors.js';
 import type { Relativizer } from '../core/results.js';
 import type { EditPreview } from '../core/types.js';
 import { editIdField, positionFields, workspaceIdField, writerWorkspaceIdField } from './schema.js';
@@ -81,7 +82,7 @@ export function summarizePreview(
   opts: { cap?: number; diffLimit?: number; rel?: Relativizer } = {},
 ): RenamePreviewSummary {
   const limit = opts.diffLimit ?? DEFAULT_DIFF_LIMIT;
-  if (!Number.isInteger(limit) || limit < 0) throw new Error('diffLimit must be a non-negative integer');
+  if (!Number.isInteger(limit) || limit < 0) throw new InvalidArgumentError('diffLimit must be a non-negative integer');
   const perFile = p.fileChanges.map((fc) => ({
     fileName: opts.rel ? opts.rel(fc.fileName).path : fc.fileName,
     changes: fc.textChanges.length,

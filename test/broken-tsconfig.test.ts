@@ -194,6 +194,18 @@ describe('a sibling tsconfig that is broken when the workspace is first loaded',
     expect(loaded.projects).toHaveLength(2);
   });
 
+  it.each(['"./tsconfig.a.json"', '{}', '[null]', '[{}]', '[{"path":5}]'])(
+    'a sibling whose `references` is %s is reported as InvalidTsconfig, not fatal',
+    async (references) => {
+      writeFileSync(join(root, 'tsconfig.c.json'), `{ "include": ["src/c"], "references": ${references} }`);
+      const loaded = await load();
+      expect(loaded.failed).toHaveLength(1);
+      expect(loaded.failed![0]).toMatchObject({ code: 'InvalidTsconfig', project: expect.stringMatching(/tsconfig\.c\.json$/) });
+      expect(loaded.failed![0]!.message).toMatch(/Invalid tsconfig .*tsconfig\.c\.json: "references" must be/);
+      expect(loaded.projects).toHaveLength(2);
+    },
+  );
+
   it('repairing the sibling brings it back on the next project-wide request', async () => {
     const good = readFileSync(join(root, 'tsconfig.c.json'), 'utf8');
     writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
