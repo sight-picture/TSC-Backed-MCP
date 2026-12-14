@@ -1,6 +1,6 @@
 # lexer-slash-grammar-cases — Handle slash after await, yield and type arguments
 
-**row:** `lexer-slash-grammar-cases` · **pri:** `Low` · **size:** `S` · **verified:** `fc5f8cd8e007abfa24db7e06fd1d05095f2590cd` · **deps:** `lexer-slash-context-followups`
+**row:** `lexer-slash-grammar-cases` · **pri:** `Low` · **size:** `S` · **verified:** `fc5f8cd8e007abfa24db7e06fd1d05095f2590cd`
 
 ## Anchors
 
