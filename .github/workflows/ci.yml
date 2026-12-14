@@ -42,12 +42,21 @@ jobs:
         run: |
           if [ "$EVENT" = pull_request ]; then base=$PR_BASE; head=$PR_HEAD; else base=$PUSH_BEFORE; head=$PUSH_AFTER; fi
           # Docs = ai_docs/** and Markdown at any depth. No test or source reads them (verified 2026-09-24).
-          if files=$(git diff --no-renames --name-only "$base...$head" 2>/dev/null) && [ -n "$files" ]; then
-            code=$(printf '%s\n' "$files" | grep -Ev '^ai_docs/|\.md$' >/dev/null && echo true || echo false)
-          else
-            code=true
+          # -z: raw NUL-terminated paths; line output C-quotes non-ASCII and special names. A file, not a
+          # pipe or `<(...)`, so the diff's own exit status is what proves the list complete.
+          code=true
+          list=$(mktemp)
+          if git diff -z --no-renames --name-only "$base...$head" >"$list" 2>/dev/null && [ -s "$list" ]; then
+            code=false
+            while IFS= read -r -d '' path; do
+              # %q behind a prefix: a raw name must never start a log line (`::` is a workflow command).
+              printf 'changed: %q\n' "$path"
+              case $path in
+                ai_docs/* | *.md) ;;
+                *) code=true ;;
+              esac
+            done <"$list"
           fi
-          printf 'changed files:\n%s\n' "$files"
           echo "code=$code" | tee -a "$GITHUB_OUTPUT"
 
   test:
