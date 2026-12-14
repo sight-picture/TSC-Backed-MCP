@@ -286,12 +286,40 @@ export function discoverTools(file: string, code: string): ToolDecl[] {
   return out;
 }
 
-// --- rule: a worker handler never throws a bare Error ---------------------------------------------
+// --- rule: a request-path module never throws or rejects with a bare Error ------------------------
 
 /**
- * `throw new Error(...)` in comment-stripped code. A bare Error crosses the worker IPC with code
- * 'Unknown'; handlers must throw a named class from core/request-errors.ts instead.
+ * `throw [new] Error(...)` or `reject(new Error(...))` in comment-stripped code. A bare Error
+ * reaches the client with no code ('Unknown' across the worker IPC); throw a named class that
+ * core/error-codes.ts maps instead.
  */
 export function throwsBareError(code: string): boolean {
-  return /\bthrow\s+new\s+Error\s*\(/.test(code);
+  return /\bthrow\s+(?:new\s+)?Error\s*\(|\breject\s*\(\s*new\s+Error\s*\(/.test(code);
+}
+
+// The modules whose failures reach a client by name and code: every handler group, plus these.
+export const NAMED_ERROR_MODULES: readonly string[] = [
+  'src/compiler/edits.ts',
+  'src/core/splice.ts',
+  'src/tools/rename.ts',
+  'src/worker/context.ts',
+  'src/worker/entry.ts',
+];
+
+/** The in-scope files (forward-slash paths) that throw or reject with a bare Error. */
+export function bareThrowViolations(files: readonly { file: string; code: string }[]): string[] {
+  return files
+    .filter((f) => f.file.startsWith('src/worker/handlers/') || NAMED_ERROR_MODULES.includes(f.file))
+    .filter((f) => throwsBareError(f.code))
+    .map((f) => f.file);
+}
+
+// --- rule: tool descriptors and the worker registry name the same kinds ------------------------
+export function registryParityViolations(declared: readonly string[], registered: readonly string[]): string[] {
+  const duplicated = new Set(declared.filter((k, i) => declared.indexOf(k) !== i));
+  return [
+    ...[...duplicated].map((k) => `two tools declare workerKind ${k}`),
+    ...[...new Set(declared)].filter((k) => !registered.includes(k)).map((k) => `no handler for declared workerKind ${k}`),
+    ...registered.filter((k) => !declared.includes(k)).map((k) => `no tool declares handler kind ${k}`),
+  ];
 }

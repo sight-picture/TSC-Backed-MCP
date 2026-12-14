@@ -1,8 +1,8 @@
 import { cutUnits } from './text.js';
 
 // Named request/argument failures. Worker errors cross the IPC as (name, code, message)
-// (core/error-codes.ts): a bare `Error` always resolves to 'Unknown', so every handler-local
-// failure gets a class here and a code in error-codes.ts.
+// (core/error-codes.ts): a bare `Error` always resolves to 'Unknown', so a request-path
+// failure gets a named class (here, or in the module that owns it) and a code in error-codes.ts.
 //
 // Only the message crosses the IPC (worker/entry.ts), so every agent-supplied string a message
 // interpolates goes through `echo`: one oversized argument must not become an oversized error.
@@ -32,6 +32,14 @@ export class UnknownRequestKindError extends Error {
   constructor(readonly kind: string) {
     super(`unknown request kind: ${echo(kind)}`);
     this.name = 'UnknownRequestKindError';
+  }
+}
+
+/** No live, initialised worker can serve the request: not loaded, crashed, unreachable or before `init`. */
+export class WorkerNotRunningError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'WorkerNotRunningError';
   }
 }
 

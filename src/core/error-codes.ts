@@ -1,18 +1,20 @@
-// Stable, client-facing identity for a failure raised inside a worker. The worker's
-// error classes cannot cross the IPC boundary (structured clone drops the prototype), so
-// the identity travels as this string union alongside the class name.
+// Stable, client-facing identity for a failure, raised in the host or inside a worker. A
+// worker's error classes cannot cross the IPC boundary (structured clone drops the prototype),
+// so the identity travels as this string union alongside the class name.
 //
 // Deliberately a central name -> code map rather than a `code` field on each error class:
-// the classes live in five different modules, and a field on each would spread the change
+// the classes live in many modules, and a field on each would spread the change
 // across them for no extra signal. `name` is already set by every class constructor.
-export type WorkerErrorCode =
+export type ErrorCode =
   | 'NotRenameable'
   | 'InvalidIdentifier'
   | 'NoOwner'
   | 'OverlappingChange'
+  | 'InvalidChange'
   | 'TsResolution'
   | 'TsUnsupportedVersion'
   | 'TsconfigCycle'
+  | 'EmptyGraph'
   | 'InvalidArgument'
   | 'UnknownRequest'
   | 'SourceUnreadable'
@@ -24,17 +26,23 @@ export type WorkerErrorCode =
   | 'NotCallable'
   | 'NoDiagnostic'
   | 'TsInternal'
+  | 'NothingToRevert'
+  | 'UnknownApplySequence'
+  | 'WorkerNotRunning'
   | 'Unknown';
 
-/** The worker-reachable error classes, keyed by the `name` their constructors set. */
-const CODE_BY_ERROR_NAME: Readonly<Record<string, WorkerErrorCode>> = {
+/** The coded error classes, keyed by the `name` their constructors set. */
+const CODE_BY_ERROR_NAME: Readonly<Record<string, ErrorCode>> = {
   NotRenameableError: 'NotRenameable', // compiler/edits.ts
   InvalidIdentifierError: 'InvalidIdentifier', // compiler/edits.ts
   NoOwnerError: 'NoOwner', // core/ownership.ts
   OverlappingChangeError: 'OverlappingChange', // core/splice.ts
+  ConflictingRenameLocationsError: 'OverlappingChange', // compiler/edits.ts
+  InvalidChangeError: 'InvalidChange', // core/splice.ts
   TsResolutionError: 'TsResolution', // compiler/resolve-typescript.ts
   TsUnsupportedVersionError: 'TsUnsupportedVersion', // compiler/resolve-typescript.ts
   TsconfigCycleError: 'TsconfigCycle', // core/tsconfig-graph.ts
+  EmptyGraphError: 'EmptyGraph', // core/tsconfig-graph.ts
   InvalidArgumentError: 'InvalidArgument', // core/request-errors.ts
   UnknownRequestKindError: 'UnknownRequest', // core/request-errors.ts
   SourceUnreadableError: 'SourceUnreadable', // core/request-errors.ts
@@ -45,10 +53,13 @@ const CODE_BY_ERROR_NAME: Readonly<Record<string, WorkerErrorCode>> = {
   NoSymbolError: 'NoSymbol', // core/request-errors.ts
   NotCallableError: 'NotCallable', // core/request-errors.ts
   NoDiagnosticError: 'NoDiagnostic', // core/request-errors.ts
+  WorkerNotRunningError: 'WorkerNotRunning', // core/request-errors.ts
+  NothingToRevertError: 'NothingToRevert', // host/edit-store.ts
+  UnknownApplySequenceError: 'UnknownApplySequence', // host/edit-store.ts
 };
 
 /** Every error `name` with a mapped code — lets a test pin that each one is covered. */
-export function workerErrorNames(): string[] {
+export function codedErrorNames(): string[] {
   return Object.keys(CODE_BY_ERROR_NAME);
 }
 
@@ -57,8 +68,8 @@ export function workerErrorNames(): string[] {
 // failure came from inside the compiler rather than from our code; a heuristic, but a narrow one.
 const TS_ASSERTION_PREFIX = 'Debug Failure.';
 
-/** Classify a thrown value for transport across the worker IPC boundary. */
-export function errorCodeOf(e: unknown): WorkerErrorCode {
+/** Classify a thrown value: for the worker IPC reply, and for a host-thrown error's `[Code]`. */
+export function errorCodeOf(e: unknown): ErrorCode {
   if (!(e instanceof Error)) return 'Unknown';
   // Own-key check: a name like 'toString' or 'constructor' must not resolve to an inherited
   // Object.prototype member and escape as a function where a code is expected.

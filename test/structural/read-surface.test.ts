@@ -9,7 +9,14 @@ import { createApplyIo } from '../../src/tools/apply-io.js';
 import { createServer } from '../../src/host/server.js';
 import { Runtime } from '../../src/host/runtime.js';
 import { registeredKinds } from '../../src/worker/handlers.js';
-import { srcFiles, stripComments, throwsBareError } from './scan.js';
+import {
+  NAMED_ERROR_MODULES,
+  bareThrowViolations,
+  registryParityViolations,
+  srcFiles,
+  stripComments,
+  throwsBareError,
+} from './scan.js';
 
 // Agent-cost guards for the read surface (S1 design, "tools/list budget" and "Structural guards").
 
@@ -52,6 +59,13 @@ describe('scanner sanity: throwsBareError sees real violations', () => {
   it('flags `throw new Error(...)` however it is spaced', () => {
     expect(throwsBareError("throw new Error('x');")).toBe(true);
     expect(throwsBareError('throw   new  Error (`x`)')).toBe(true);
+  });
+
+  it('flags `throw Error(` and `reject(new Error(` too', () => {
+    expect(throwsBareError("throw Error('x');")).toBe(true);
+    expect(throwsBareError("reject(new Error('x'));")).toBe(true);
+    expect(throwsBareError("return Promise.reject(\n  new Error('x'),\n);")).toBe(true);
+    expect(throwsBareError("reject(new WorkerNotRunningError('x'));")).toBe(false);
   });
 
   it('does not flag a named error class, a non-throw `new Error`, or a commented-out throw', () => {
@@ -164,22 +178,32 @@ describe('structural: every worker kind is served by exactly one tool, and every
       const kind = (t as { workerKind?: string }).workerKind;
       return kind ? [kind] : [];
     });
-    expect(new Set(declared).size, 'two tools declare the same workerKind').toBe(declared.length);
-    expect([...declared].sort()).toEqual(registeredKinds());
+    expect(registryParityViolations(declared, registeredKinds())).toEqual([]);
+  });
+
+  it('the parity rule fails on a duplicate kind, a missing handler and an orphan handler', () => {
+    expect(registryParityViolations(['a', 'a'], ['a'])).toEqual(['two tools declare workerKind a']);
+    expect(registryParityViolations(['a', 'b'], ['a'])).toEqual(['no handler for declared workerKind b']);
+    expect(registryParityViolations(['a'], ['a', 'c'])).toEqual(['no tool declares handler kind c']);
   });
 });
 
-describe('structural: worker handlers throw named errors only', () => {
-  const handlers = srcFiles().filter((f) => f.file.replace(/\\/g, '/').startsWith('src/worker/handlers/'));
+describe('structural: request-path modules throw named errors only', () => {
+  const files = srcFiles();
 
-  it('the scan is not vacuous: it covers every handler group', () => {
-    const names = handlers.map((f) => f.file.replace(/\\/g, '/').split('/').pop());
-    for (const must of ['navigation.ts', 'symbols.ts', 'hierarchy.ts', 'diagnostics.ts', 'structure.ts', 'edits.ts', 'queries.ts']) {
-      expect(names, must).toContain(must);
+  it('the scan is not vacuous: every handler group and listed module exists', () => {
+    const paths = files.map((f) => f.file);
+    const handlers = ['navigation', 'symbols', 'hierarchy', 'diagnostics', 'structure', 'edits', 'queries'];
+    for (const must of [...handlers.map((n) => `src/worker/handlers/${n}.ts`), ...NAMED_ERROR_MODULES]) {
+      expect(paths, must).toContain(must);
     }
   });
 
-  it('no handler module contains `throw new Error(`', () => {
-    expect(handlers.filter((f) => throwsBareError(f.code)).map((f) => f.file)).toEqual([]);
+  it.each(['src/worker/handlers/edits.ts', ...NAMED_ERROR_MODULES])('a bare throw in %s is reported', (file) => {
+    expect(bareThrowViolations([{ file, code: "throw new Error('x');" }])).toEqual([file]);
+  });
+
+  it('no request-path module throws or rejects with a bare Error', () => {
+    expect(bareThrowViolations(files)).toEqual([]);
   });
 });

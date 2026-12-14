@@ -68,7 +68,7 @@ Mutating tool (rename_apply, revert_*) additionally routes through:
 | Routing | Usage tools fan out over projects that see the file; property tools use the owner | same, D1 |
 | Ownership | One rule for every tool: a file listed by several projects is owned by the first in graph order | `core/ownership.ts` (`ownerMap`) |
 | Broken tsconfig | `InvalidTsconfig` names the path; fan-outs report `failed` and continue; an owner-broken request throws; a non-root sibling broken at build is skipped, listed in `failed` (also by `workspace_load`) and rebuilt in once it parses | `worker/context.ts`, `compiler/project.ts` |
-| Worker errors | Named classes only, mapped to codes in `core/error-codes.ts` | `test/structural/read-surface.test.ts` |
+| Request-path errors | No bare `Error` thrown or rejected under `worker/handlers/` or in the `NAMED_ERROR_MODULES` of `test/structural/scan.ts`; codes by class name in `core/error-codes.ts` | `test/structural/read-surface.test.ts` |
 
 ## Known Gaps
 
