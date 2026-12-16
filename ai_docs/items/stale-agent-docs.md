@@ -1,6 +1,6 @@
 # stale-agent-docs — Correct semantic MCP routing guidance
 
-**row:** `stale-agent-docs` · **pri:** `Low` · **size:** `S` · **deps:** `stale-agent-changelog-helper,stale-agent-ci-guidance`
+**row:** `stale-agent-docs` · **pri:** `Low` · **size:** `S`
 
 ## Anchors
 
