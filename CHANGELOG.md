@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Validate exact-root path tests against native canonical identity, including aliased temporary directories.
+- Fall back to a writable temporary directory when the missing-compiler test fixture encounters a read-only filesystem root.
+
 - Preserve split UTF-8 characters in worker stderr tails and related process consumers.
 
 ### Migration — next minor release
