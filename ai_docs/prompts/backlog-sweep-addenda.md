@@ -111,7 +111,7 @@ None — no `.claude/settings.json` in this repo.
 
 ## changelogConvention
 
-`CHANGELOG.md` exists; there is no `changelog.d/`. The orchestrator adds each landed initiative's entry under `## [Unreleased]` via `bsweep-state.mjs changelog-reconcile`. Executors write no changelog entry.
+`CHANGELOG.md` exists; there is no `changelog.d/`. The orchestrator adds each landed initiative's entry under `## [Unreleased]` directly. Executors write no changelog entry.
 
 ```
 changelogConvention: direct
