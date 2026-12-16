@@ -1,18 +1,16 @@
-# ts7-spike-driver-defects — Fix the TS 7 spike driver POSIX and error-diff gaps
+# ts7-spike-driver-defects — Preserve spike diagnostics errors
 
 **row:** `ts7-spike-driver-defects` · **pri:** `Low` · **size:** `S`
 
 ## Anchors
 
-- `scripts/ts7-lsp-spike.mjs`
-- `ai_docs/design/2026-09-24-ts7-lsp-spike.md`
+- `scripts/ts7-lsp-spike.mjs:659`
+- `scripts/ts7-lsp-spike.mjs:686`
 
 ## Acceptance
 
-- [ ] On Linux a clean run reports `leftover pids: []` and exits 0.
-- [ ] A backend `{error}` diagnostics result diffs as error-on-one-side, never SAME.
-- [ ] The memory/latency ranges in the design doc cover every run they claim to.
+- [ ] Backend diagnostics {error}, LSP per-file {error}, and mixed LSP success/error remain error comparisons with original details; never SAME. Real [] versus [] remains successful zero diagnostics.
 
 ## Evidence
 
-- HEAD `scripts/ts7-lsp-spike.mjs:292` `execFileSync('ps', ['-o', 'pid=', '--ppid', String(pid)], ...)` inside a catch returning null; `:687` `diffHits(lDiag, Array.isArray(bDiag) ? bDiag : bDiag ? [] : undefined)`. Reviewer (cycle 1, #104): design doc :64 ranges omit the fix-pass `before` runs.
+L0, pre-existing, P2, I5: compare():686-688 converts error objects to empty arrays, falsely matching zero diagnostics. Re-derived at 91d2bd8; same mechanism affects both sides. Original AC2 retained; AC1/AC3 moved to companions.
