@@ -18,14 +18,14 @@ const MATRIX_VERSION = '5.6.3';
 const realProject = resolve('test/matrix', `ts-${MATRIX_VERSION}`);
 
 // Keep the fixture outside the repo so it cannot inherit the repo's TypeScript.
-function scratchWithoutTypeScript(onTestFinished: OnTestFinished): string {
+function scratchWithoutTypeScript(onTestFinished: OnTestFinished, allocate: (prefix: string) => string): string {
   let dir: string;
   try {
-    dir = mkdtempSync(join(parse(process.cwd()).root, 'tsc-mcp-noresolve-'));
+    dir = allocate(join(parse(process.cwd()).root, 'tsc-mcp-noresolve-'));
   } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
-    if (code !== 'EACCES' && code !== 'EPERM') throw e;
-    dir = mkdtempSync(join(tmpdir(), 'tsc-mcp-noresolve-'));
+    if (code !== 'EACCES' && code !== 'EPERM' && code !== 'EROFS') throw e;
+    dir = allocate(join(tmpdir(), 'tsc-mcp-noresolve-'));
   }
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const workspaceDir = join(dir, 'workspace');
@@ -45,8 +45,20 @@ describe('resolveTypeScript', () => {
     expect(r.resolvedFrom.replace(/\\/g, '/')).toContain(`/ts-${MATRIX_VERSION}/node_modules/typescript/`);
   });
 
-  it('throws with the attempted chain when ancestor node_modules contains only an unrelated cache', ({ onTestFinished }) => {
-    const dir = scratchWithoutTypeScript(onTestFinished);
+  it.each(['native', 'EACCES', 'EPERM', 'EROFS'])('throws with the attempted chain when ancestor node_modules contains only an unrelated cache (%s)', (allocation) => {
+    const attempted: string[] = [];
+    const dir = scratchWithoutTypeScript(onTestFinished, (prefix) => {
+      attempted.push(prefix);
+      if (allocation !== 'native' && attempted.length === 1) {
+        throw Object.assign(new Error(allocation), { code: allocation });
+      }
+      return mkdtempSync(prefix);
+    });
+    expect(attempted[0]).toBe(join(parse(process.cwd()).root, 'tsc-mcp-noresolve-'));
+    if (allocation !== 'native') {
+      expect(attempted).toHaveLength(2);
+      expect(attempted[1]).toBe(join(tmpdir(), 'tsc-mcp-noresolve-'));
+    }
     expect(() => resolveTypeScript(dir)).toThrowError(TsResolutionError);
     try {
       resolveTypeScript(dir);
