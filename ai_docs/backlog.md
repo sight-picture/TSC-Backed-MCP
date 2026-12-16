@@ -3,17 +3,14 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-10-20T18:05:18Z
 
-<!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
-     Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
 
 ## Agent contract
 
 | | |
 |---|---|
 | **Scope** | This file lists unfinished work only. It is not a changelog. |
-| **MUST** | Write rows via the only sanctioned writer, **not** by hand-editing this file: `node ~/.claude/scripts/backlog.mjs <add\|close\|update\|note\|restore\|touch> <repo-root> …` (absolute path — the script is NOT in the repo; run `backlog.mjs --help` for flags). It lint-checks transactionally, keeps the slim row + `items/<id>.md` in lockstep, and bumps `updated_at`. If Node or the writer is unavailable, stop and report the blocker; non-v15 requires `/doc-audit initial`. |
+| **MUST** | Write backlog changes only with `node ~/.claude/scripts/backlog.mjs <subcommand> <repo-root> …` (absolute global path; `--help` lists the current CLI). The writer lint-checks transactionally and keeps slim rows and detail files in lockstep. Git history and per-item `verified` SHAs track recency. If Node or the writer is unavailable, stop and report; non-v15 requires `/doc-audit initial`. |
 | **MUST** | Remove or update backlog rows when work ships; do it in the same PR or an immediate follow-up. Closing a row also deletes its `ai_docs/items/<id>.md` — use `/close-backlog-rows` (or `backlog.mjs close`), which does both atomically. |
 | **MUST** | End implementation plans with a final todo: `backlog: sync ai_docs/backlog.md`. |
 | **MUST** | Use stable, kebab-case `id` values per open row. |
@@ -58,6 +55,7 @@
 | `ts7-version-dispatch` | High | ts7-read-tools, ts7-rename-pipeline | **Route TypeScript >= 7 workspaces to the LSP backend** — replace the >= 7 refusal with dispatch, return a coded unsupported error for tools with no LSP handler, and prove this repo's own workspace loads. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-version-dispatch.md |
 | `ts7-matrix-tree` | High | ts7-version-dispatch | **Run the version-matrix suites on a TypeScript 7 tree** — add 7.x to the single `VERSIONS` list, give every contract-table row a TS 7 expectation, and move the suites' JS-API calls to backend-neutral checks. [type: test] [source: ts7-lsp-spike-20260924] | L | items/ts7-matrix-tree.md |
 | `ts7-lsp-client` | High | — | BLOCKED: native RC graceful shutdown unverified — **Build the TS 7 LSP client** — re-derive pinned lifecycle and ship only with exact-head green proof. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-lsp-client.md |
+| `worker-read-full-suite-timeouts` | High | — | **Repair worker read timeouts** — Diagnose and fix base-proven hierarchy and unresolved rename/navigation full-suite timeouts without weakening gates. [type: bug] [source: remediation-20261216] | M | items/worker-read-full-suite-timeouts.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Medium
@@ -67,14 +65,12 @@
 | `plan-wider-tool-catalog` | Medium | — | **BLOCKED: D6 budget and writer promotion (claude-config#1983).** **Publish catalog slice plans** — Complete reviewed S2-S5 docs and tracking. [type: docs] [source: plan-closeout-2026-09-23] | S | — |
 | `mcp-cancel-ignored` | Medium | — | **BLOCKED: V3/D6 cancellation contract and scope approval pending.** Propagate explicit cancellation with safe worker cleanup; reviewed plan needs cooperative granularity and 12 files. [type: defect] [source: remediation-plan-review-20261210] | M | items/mcp-cancel-ignored.md |
 | `mcp-cancel-falsy-request-id` | Medium | — | **BLOCKED: awaiting upstream SDK backport (typescript-sdk PR 3044), else operator choice.** Cancel falsy request IDs. [type: defect] [source: remediation-20261214] | M | items/mcp-cancel-falsy-request-id.md |
-| `type-hierarchy-value-binding-gaps` | Medium | — | **Report supertypes and subtypes of class values** [type: bug] [source: remediation-20261214] | M | items/type-hierarchy-value-binding-gaps.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `readme-over-private-warn-budget` | Low | — | **Decide README.md size policy** — root README stays over the private-repo 600-token warn budget (under the 1200 hard cap); no docs/ dir exists yet to offload its tool-table/safety-properties content to. [type: docs] [source: doc-audit-refresh-20260923] | S | items/readme-over-private-warn-budget.md |
 | `diagnostics-tool-followups` | Low | — | **Close diagnostics tool gaps** — diagnostic_details: spanless diagnostics, uncapped messages, no `external` on related paths, related cap untested. project_diagnostics: unmarked top-N tail, loose `files` validation, owner rule undocumented. [type: defect] [source: s1-read-surface-review-20260923] | M | items/diagnostics-tool-followups.md |
 | `projects-seeing-materializes-all` | Low | — | **Stop fan-outs materializing every project** — projectsSeeing builds every program, so under the new LRU cap each fan-out re-materializes evicted projects; pre-filter before getProgram. [type: enhancement] [source: backlog-remediate-20260924T150322Z] | S | items/projects-seeing-materializes-all.md |
 | `publish-release-tooling` | Low | publish-plugin-packaging | **Add release workflow and version tooling** — a tag-triggered npm publish workflow plus release-cut/bump/publish-preflight skills keeping package and plugin versions in lockstep. [type: chore] [source: publish-readiness-20260924] | M | items/publish-release-tooling.md |
@@ -84,11 +80,10 @@
 | `ci-changes-job-push-event-residue` | Low | — | **Simplify the `changes` classify step to the pull_request range** — add an explicit workflow_dispatch fallback; the push-event `PUSH_BEFORE`/`PUSH_AFTER` branch has no event to serve since PR #135 removed the push trigger. [type: cleanup] [source: pr-135-ci-pr-only-20261109] | S | items/ci-changes-job-push-event-residue.md |
 | `ci-guidance-dead-pointers` | Low | — | **BLOCKED: backlog.mjs cannot edit the Refs footer.** Repoint the backlog footer merge-gate link. [type: docs] [source: remediation-20261214] | S | items/ci-guidance-dead-pointers.md |
 | `mcp-e2e-initialize-timeout` | Low | — | **Find why one stdio initialize exceeded 10 s** — The cause of the timeout is established from a captured log, or the row closes after loaded runs show no recurrence. [type: test] [source: remediation-20261214] | S | items/mcp-e2e-initialize-timeout.md |
-| `stale-agent-docs` | Low | — | **Correct semantic MCP routing guidance** — Discover and probe supplied tools; qualify supported workspace versions. [type: docs] [source: remediation-20261216] | S | items/stale-agent-docs.md |
 | `lexer-slash-grammar-cases` | Low | — | **Handle slash after await, yield and type arguments** — A divisor is addressable after `await` or `yield` used as identifiers and after a type-argument `>`, or the limit is documented as accepted. [type: bug] [source: remediation-20261214] | S | items/lexer-slash-grammar-cases.md |
 | `supervisor-stderr-utf8-chunk-split` | Low | — | **Decode worker stderr across chunk boundaries** — A UTF-8 sequence split across two stderr chunks is decoded intact. [type: bug] [source: remediation-20261214] | S | items/supervisor-stderr-utf8-chunk-split.md |
 | `symbol-info-cycle-any-ts56` | Low | — | **Do not render recursive types as any on TS 5.6** [type: bug] [source: remediation-20261214] | S | items/symbol-info-cycle-any-ts56.md |
-| `workspace-load-failed-project-absolute` | Low | — | **Return failed projects as workspace-relative paths** [type: bug] [source: remediation-20261214] | S | items/workspace-load-failed-project-absolute.md |
+| `workspace-load-failed-project-absolute` | Low | — | **BLOCKED: D8 public response-path approval pending.** **Return failed projects as workspace-relative paths** — Align contained load/status failure paths with fan-outs. [type: bug] [source: remediation-20261214] | S | items/workspace-load-failed-project-absolute.md |
 | `uncoded-host-errors` | Low | — | **BLOCKED: operator approval of new public error codes.** Give the remaining named host errors codes. [type: bug] [source: remediation-20261214] | L | items/uncoded-host-errors.md |
 | `post-merge-build-without-dependencies` | Low | — | **Handle absent dependencies before post-merge rebuild** — Correct the hook rebuild contract. [type: bug] [source: remediation-20261216] | S | items/post-merge-build-without-dependencies.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
