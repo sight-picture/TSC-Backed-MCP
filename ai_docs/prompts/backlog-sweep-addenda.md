@@ -44,10 +44,10 @@ fast_cross_cutting_gates:
 
 ## preferred_read_side_tools
 
-No language MCP server (Roslyn/Jedi) applies to this Node/TypeScript repo. Executors default to Grep/Glob.
+Check repository MCP declarations separately from the tools supplied by the harness. Discover deferred mcp__typescript__* tools and call server_info to verify liveness. For a workspace whose own TypeScript is >=5.6 and <7, call workspace_load with its absolute tsconfig path. After a successful load, prefer the semantic reads below and close the owned workspace when finished. For this repository root (TypeScript 7), an absent server, or a failed probe or load, report the reason and use rg, ast-grep and the workspace compiler as applicable. Never substitute a different compiler.
 
 ```
-preferred_read_side_tools: []
+preferred_read_side_tools: [document_symbols, symbol_search, goto_definition, find_references]
 ```
 
 ## hotspot_files
