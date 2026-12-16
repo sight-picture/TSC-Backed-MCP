@@ -12,8 +12,9 @@ export const NAVIGATION_HANDLERS: ReadonlyMap<string, Handler> = new Map<string,
   [
     'documentSymbols',
     (state, req) => {
-      const file = normalizePath(String(req.file));
+      let file = normalizePath(String(req.file));
       const owner = readerOf(state, file);
+      file = owner.sourceFile(file).fileName;
       const tree = owner.getLanguageService().getNavigationTree(file);
       const { index, tokens } = owner.sourcePositions(file);
       const children = tree?.childItems ?? [];
