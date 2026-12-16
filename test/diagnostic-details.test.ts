@@ -1,10 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Supervisor, WorkerRemoteError } from '../src/host/supervisor.js';
 import { Runtime } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { diagnosticDetailsTool } from '../src/tools/diagnostic-details.js';
+
+import { DIAGNOSTICS_HANDLERS } from '../src/worker/handlers/diagnostics.js';
+import { initState, projectsOf, ownerOf } from '../src/worker/context.js';
+import type { TsDiagnostic } from '../src/compiler/ts-types.js';
+import { normalizePath } from '../src/core/paths.js';
 
 let sup: Supervisor;
 let rt: Runtime | undefined;
@@ -112,6 +117,55 @@ describe('diagnosticDetails', () => {
     const err = await fail(sup.request('ws_1', { kind: 'diagnosticDetails', file, line: 3, code: 2304, text: 'nope3' }));
     expect(err.code).toBe('NoDiagnostic');
     expect(err.message).toMatch(/nope3/);
+  });
+
+  it.each([5, 6])('keeps the first five of %i related entries and counts only the omitted tail', async (count) => {
+    const dir = workspace();
+    const state = initState(join(dir, 'tsconfig.json'), 'ws_related_cap');
+    let semanticSpy: { mockRestore(): void } | undefined;
+    let fixesSpy: { mockRestore(): void } | undefined;
+    try {
+      projectsOf(state);
+      const file = normalizePath(join(dir, 'src/bad.ts'));
+      const owner = ownerOf(state, file);
+      const source = owner.sourceFile(file);
+      const ls = owner.getLanguageService();
+      const original = ls.getSemanticDiagnostics(file).find((d) =>
+        d.code === 2322 && d.file !== undefined && d.start !== undefined && d.length !== undefined);
+      expect(original).toBeDefined();
+      const diagnostic: TsDiagnostic = {
+        ...original!,
+        relatedInformation: Array.from({ length: count }, (_, i) => ({
+          file: source,
+          start: original!.start,
+          length: original!.length,
+          category: original!.category,
+          code: original!.code,
+          messageText: `related ${i + 1}`,
+        })),
+      };
+      semanticSpy = vi.spyOn(ls, 'getSemanticDiagnostics').mockReturnValue([diagnostic]);
+      fixesSpy = vi.spyOn(ls, 'getCodeFixesAtPosition').mockReturnValue([]);
+      const result = await DIAGNOSTICS_HANDLERS.get('diagnosticDetails')!(state, {
+        kind: 'diagnosticDetails', file, line: 1, code: 2322,
+      }) as Details;
+      expect(result.diagnostic.code).toBe(2322);
+      expect(result.related).toEqual([1, 2, 3, 4, 5].map((i) => ({
+        file: normalizePath(source.fileName), line: 1, message: `related ${i}`,
+      })));
+      expect(Object.hasOwn(result, 'relatedOmitted')).toBe(count === 6);
+      if (count === 6) expect(result.relatedOmitted).toBe(1);
+    } finally {
+      try {
+        semanticSpy?.mockRestore();
+      } finally {
+        try {
+          fixesSpy?.mockRestore();
+        } finally {
+          for (const project of state.projects ?? []) project.evict();
+        }
+      }
+    }
   });
 
   it('reports related information with its file and line', async () => {
