@@ -1,6 +1,6 @@
 # workspace-load-failed-project-absolute — Return failed projects as workspace-relative paths
 
-**row:** `workspace-load-failed-project-absolute` · **pri:** `Low` · **size:** `S`
+**row:** `workspace-load-failed-project-absolute` · **pri:** `Low` · **size:** `S` · **verified:** `81f1e6b8e6c1c237552c7c9767fecea6943f7e6d`
 
 ## Anchors
 

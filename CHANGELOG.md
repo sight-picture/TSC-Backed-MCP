@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Fix TS 7 spike cleanup on Linux and macOS so clean exits report no leftover processes while enumeration failures remain unknown.
 - Preserve TS 7 spike diagnostics errors from either backend instead of comparing them as empty results.
 - Resolve division operands and regex literals using the workspace compiler when source contains code slashes, including code after comments or hashbangs ended by Unicode or carriage-return line breaks.
 - Validate the complete test suite on hosted macOS alongside Windows and Linux.
