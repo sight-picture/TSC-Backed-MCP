@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Preserve TS 7 spike diagnostics errors from either backend instead of comparing them as empty results.
+- Resolve division operands and regex literals using the workspace compiler when source contains code slashes, including code after comments or hashbangs ended by Unicode or carriage-return line breaks.
 - Validate the complete test suite on hosted macOS alongside Windows and Linux.
 - Run the complete CI suite deliberately on manual dispatch, without attempting an inapplicable git range.
 - State first-in-graph-order ownership explicitly in project diagnostics tool metadata.

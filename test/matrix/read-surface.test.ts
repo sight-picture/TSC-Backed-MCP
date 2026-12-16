@@ -3,7 +3,7 @@ import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { resolveTypeScript } from '../../src/compiler/resolve-typescript.js';
 import { sourcePositions } from '../../src/compiler/source-positions.js';
-import { codeIdentifiers, describeSpan, resolveToken } from '../../src/core/position.js';
+import { scanCodeIdentifiers, codeIdentifiers, describeSpan, resolveToken } from '../../src/core/position.js';
 import { buildKindNamer } from '../../src/core/syntax-kind-names.js';
 import { Runtime } from '../../src/host/runtime.js';
 import { Supervisor } from '../../src/host/supervisor.js';
@@ -196,15 +196,130 @@ describe.each(VERSIONS)('JSX positions on TypeScript %s', (version) => {
 
 type PositionTestCompiler = Parameters<typeof sourcePositions>[0] & {
   ScriptTarget: { Latest: number };
-  createSourceFile(file: string, text: string, target: number, parents: boolean): Parameters<typeof sourcePositions>[1];
+  createSourceFile(file: string, text: string, target: number, parents: boolean): Parameters<typeof sourcePositions>[1] & { parseDiagnostics: unknown[] };
 };
 
 describe.each(VERSIONS)('source spelling and JSX selection on TypeScript %s', version => {
   const compiler = () => resolveTypeScript(resolve('test/matrix', `ts-${version}`)).ts as PositionTestCompiler;
 
+  it('round-trips worker division references without regex pollution', async () => {
+    const copy = matrixCopy(version, 'oop', scratch, '.slash-');
+    const file = join(copy, 'src/slashes.ts');
+    const lines = ['export const divisor = 2;', 'declare function factory<T>(): number;',
+      'export const value = factory<number> / divisor / divisor; if (value) /hidden/.test("x");'];
+    writeFileSync(file, lines.join('\n'));
+    const sup = new Supervisor();
+    type Answer = { at: {line: number; character: number}; items: {line: number; text: string; occ: number; start: number}[] };
+    try {
+      await sup.spawn('ws_slash', join(copy, 'tsconfig.json'));
+      for (const occurrence of [1, 2]) {
+        const result = await sup.request('ws_slash', {kind: 'gotoDefinition', file, line: 3, text: 'divisor', occurrence}) as Answer;
+        expect(result.at).toEqual({line: 3, character: (occurrence === 1 ? lines[2]!.indexOf('divisor') : lines[2]!.lastIndexOf('divisor')) + 1});
+        expect(result.items).toHaveLength(1);
+        expect(result.items[0]).toMatchObject({line: 1, text: 'divisor'});
+      }
+      const refs = await sup.request('ws_slash', {kind: 'findReferences', file, line: 1, text: 'divisor'}) as Answer;
+      expect(refs.items).toHaveLength(3);
+      for (const hit of refs.items) {
+        const resolved = await sup.request('ws_slash', {kind: 'gotoDefinition', file, line: hit.line, text: hit.text, occurrence: hit.occ}) as Answer;
+        expect(resolved.items[0]).toMatchObject({line: 1, text: 'divisor'});
+      }
+      await expect(sup.request('ws_slash', {kind: 'gotoDefinition', file, line: 3, text: 'hidden'})).rejects.toMatchObject({code: 'SymbolNotOnLine'});
+    } finally { sup.killAll(); }
+  }, 60_000);
+
+  it('preserves raw private/escaped names and excludes JSDoc on the slash path', () => {
+    const ts = compiler();
+    const text = String.raw`/** @param hidden */ class C { #value = 1; m() { const \u0061bc = this.#value / divisor; return \u0061bc; } }`;
+    const source = ts.createSourceFile('sample.ts', text, ts.ScriptTarget.Latest, true);
+    expect(source.parseDiagnostics).toHaveLength(0);
+    const {index, tokens} = sourcePositions(ts, source);
+    expect(tokens.some(t => ['hidden', 'abc'].includes(t.text))).toBe(false);
+    for (const name of ['#value', 'u0061bc']) {
+      const starts = [text.indexOf(name), text.lastIndexOf(name)];
+      expect(tokens.filter(t => t.text === name).map(t => t.start)).toEqual(starts);
+      for (let i = 0; i < starts.length; i++)
+        expect(resolveToken(index, {line: 1, text: name, occurrence: i + 1}, tokens).offset).toBe(starts[i]);
+    }
+  });
+
+  it.each([
+    '// hidden /', '/* hidden / */', '#! hidden /',
+    "'hidden /'", '"hidden /"', '`hidden / `',
+    "'hidden\u2028/\u2029'", '"hidden\u2028/\u2029"',
+    String.raw`'quote\' /'`, String.raw`"backslash\\ /"`,
+    '`escaped\\` /\\${hidden /} `',
+    '`outer ${`inner / ${value}`}`',
+    ...['\n', '\r\n', '\r', '\u2028', '\u2029'].map(sep => "'continued\\" + sep + "/'"),
+  ])('selects scanner for literal slashes and compiler for following code: %s', text => {
+    const ts = compiler();
+    for (const suffix of ['', '\na / divisor / tail;']) {
+      const input = text + suffix;
+      const source = ts.createSourceFile('sample.js', input, ts.ScriptTarget.Latest, true);
+      expect(source.parseDiagnostics).toHaveLength(0);
+      expect(scanCodeIdentifiers(input).hasCodeSlash).toBe(Boolean(suffix));
+      const original = source.getChildren.bind(source);
+      let visits = 0;
+      source.getChildren = (...args) => { visits++; return original(...args); };
+      const result = sourcePositions(ts, source);
+      expect(visits > 0).toBe(Boolean(suffix));
+      if (!suffix) expect(result.tokens).toEqual(codeIdentifiers(input));
+      else expect(result.tokens.some(t => t.text === 'divisor')).toBe(true);
+    }
+  });
+
+  it.each([
+    'const t = `outer ${`inner ${a / divisor / tail}`}`;',
+    'const t = `outer ${/hidden/.test(value)}`;', 'a /= divisor;',
+  ])('selects compiler for substitution and assignment slashes: %s', text => {
+    const ts = compiler();
+    const source = ts.createSourceFile('sample.ts', text, ts.ScriptTarget.Latest, true);
+    expect(source.parseDiagnostics).toHaveLength(0);
+    expect(scanCodeIdentifiers(text).hasCodeSlash).toBe(true);
+    expect(sourcePositions(ts, source).tokens.some(t => t.text === 'hidden')).toBe(false);
+  });
+
+
+  it.each([
+    ['sample.js', 'var await = 4; await / divisor / tail;', 'divisor'],
+    ['sample.js', 'var yield = 4; yield / divisor / tail;', 'divisor'],
+    ['sample.ts', 'factory<T> / divisor / tail;', 'divisor'],
+    ['sample.ts', 'factory<Map<K,V>> /* gap */ / divisor / tail;', 'divisor'],
+    ...['if (ok)', 'if (ok) {}', 'if (ok)!', 'if (ok) {} !'].map(prefix =>
+      ['sample.ts', prefix + ' /hidden/.test(value); hidden;', 'hidden']),
+    ...['\n', '\r\n', '\r', '\u2028', '\u2029'].flatMap(sep =>
+      ['// hidden /', '#! hidden /'].map(prefix =>
+        ['sample.js', prefix + sep + 'a / divisor / tail; if (ok) /hidden/.test(visible);', 'divisor'])),
+    ...[
+      'async function f() { await /hidden/.test(value); }',
+      'function* f() { yield /hidden/.test(value); }',
+      'function f() { return /hidden/.test(value); }',
+      'function f() { return\n /hidden/.test(value); }',
+      'a > /hidden/g.test(value);',
+      String.raw`const re = /hid[den\/]hidden/gi;`,
+    ].map(text => ['sample.ts', text, '']),
+  ])('classifies valid slash grammar %s: %s', (file, text, query) => {
+    const ts = compiler();
+    const source = ts.createSourceFile(file!, text!, ts.ScriptTarget.Latest, true);
+    expect(source.parseDiagnostics).toHaveLength(0);
+    const { index, tokens } = sourcePositions(ts, source);
+    const hidden = tokens.filter(t => t.text === 'hidden');
+    expect(hidden.map(t => t.start)).toEqual(text!.endsWith('hidden;') ? [text!.lastIndexOf('hidden')] : []);
+    if (query) {
+      const expected = text!.lastIndexOf(query);
+      const pos = index.positionAt(expected);
+      expect(resolveToken(index, { line: pos.line, text: query }, tokens)).toEqual({
+        offset: expected, ...pos, occurrences: 1,
+      });
+      const span = describeSpan(index, tokens, expected, query.length);
+      expect(resolveToken(index, { line: span.line, text: span.text, occurrence: span.occ }, tokens).offset).toBe(expected);
+    }
+    if (!hidden.length) expect(() => resolveToken(index, {line: index.lineCount, text: 'hidden'}, tokens)).toThrow();
+    if (text!.includes('var yield')) expect(() => resolveToken(index, {line: 1, text: 'yield'}, tokens)).toThrow();
+  });
   it.each(['sample.ts', 'sample.js', 'sample.jsx', 'sample.tsx'])('preserves scanner tokens when %s has no JSX', file => {
     const ts = compiler();
-    const text = 'if (ok) /hidden/.test(value); a.of / b / c; /* comment */ "string"; `raw ${code}`;';
+    const text = 'const value = a.of; /* comment / */ "string /"; `raw / ${code}`;';
     const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
     expect(sourcePositions(ts, source).tokens).toEqual(codeIdentifiers(text));
   });

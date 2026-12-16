@@ -423,3 +423,12 @@ describe('slash context after `of`, postfix `!`, `default` and trailing-dot numb
     expect(names('0x1E+of / d / t')).toEqual(['of', 'd', 't']);
   });
 });
+import { scanCodeIdentifiers } from '../src/core/position.js';
+
+describe('code slash metadata', () => {
+  it.each([['// /', false], ['/* / */', false], ['#!/bin/node', false], ["'/';", false], ['a / b', true], ['a /= b', true], ['/re/', true]] as const)('tracks code slashes in %s', (text, expected) => {
+    const result = scanCodeIdentifiers(text);
+    expect(result.hasCodeSlash).toBe(expected);
+    expect(result.tokens).toEqual(codeIdentifiers(text));
+  });
+});
