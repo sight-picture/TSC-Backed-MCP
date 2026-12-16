@@ -3,17 +3,14 @@
 <!-- purpose: Open work only. Slim-index format — triage in the table, implementation detail in items/<id>.md. Sync rows on ship. -->
 <!-- scope: in-repo -->
 
-**updated_at:** 2026-10-20T18:05:18Z
 
-<!-- Replace the updated_at value above with a FULL ISO 8601 datetime on every change.
-     Date-only values (2026-01-01) are INVALID — they invite placeholder drift. -->
 
 ## Agent contract
 
 | | |
 |---|---|
 | **Scope** | This file lists unfinished work only. It is not a changelog. |
-| **MUST** | Write rows via the only sanctioned writer, **not** by hand-editing this file: `node ~/.claude/scripts/backlog.mjs <add\|close\|update\|note\|restore\|touch> <repo-root> …` (absolute path — the script is NOT in the repo; run `backlog.mjs --help` for flags). It lint-checks transactionally, keeps the slim row + `items/<id>.md` in lockstep, and bumps `updated_at`. If Node or the writer is unavailable, stop and report the blocker; non-v15 requires `/doc-audit initial`. |
+| **MUST** | Write backlog changes only with `node ~/.claude/scripts/backlog.mjs <subcommand> <repo-root> …` (absolute global path; `--help` lists the current CLI). The writer lint-checks transactionally and keeps slim rows and detail files in lockstep. Git history and per-item `verified` SHAs track recency. If Node or the writer is unavailable, stop and report; non-v15 requires `/doc-audit initial`. |
 | **MUST** | Remove or update backlog rows when work ships; do it in the same PR or an immediate follow-up. Closing a row also deletes its `ai_docs/items/<id>.md` — use `/close-backlog-rows` (or `backlog.mjs close`), which does both atomically. |
 | **MUST** | End implementation plans with a final todo: `backlog: sync ai_docs/backlog.md`. |
 | **MUST** | Use stable, kebab-case `id` values per open row. |
@@ -58,6 +55,7 @@
 | `ts7-version-dispatch` | High | ts7-read-tools, ts7-rename-pipeline | **Route TypeScript >= 7 workspaces to the LSP backend** — replace the >= 7 refusal with dispatch, return a coded unsupported error for tools with no LSP handler, and prove this repo's own workspace loads. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-version-dispatch.md |
 | `ts7-matrix-tree` | High | ts7-version-dispatch | **Run the version-matrix suites on a TypeScript 7 tree** — add 7.x to the single `VERSIONS` list, give every contract-table row a TS 7 expectation, and move the suites' JS-API calls to backend-neutral checks. [type: test] [source: ts7-lsp-spike-20260924] | L | items/ts7-matrix-tree.md |
 | `ts7-lsp-client` | High | — | BLOCKED: native RC graceful shutdown unverified — **Build the TS 7 LSP client** — re-derive pinned lifecycle and ship only with exact-head green proof. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-lsp-client.md |
+| `worker-read-full-suite-timeouts` | High | — | **Repair worker read timeouts** — Diagnose and fix base-proven hierarchy and unresolved rename/navigation full-suite timeouts without weakening gates. [type: bug] [source: remediation-20261216] | M | items/worker-read-full-suite-timeouts.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Medium
