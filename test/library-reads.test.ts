@@ -196,10 +196,10 @@ describe('library and declaration addresses across physical aliases', () => {
   it('excludes the queried type from subtypes across program spellings at a usage site', async () => {
     const base = join(real, 'shared');
     mkdirSync(base);
-    writeFileSync(join(base, 'base.ts'), 'export class Base {}\nexport const sample: Base = new Base();\nexport function leaf() { return 1; }\nexport function middle() { return leaf(); }\nexport function outer() { return middle(); }\n');
+    writeFileSync(join(base, 'base.ts'), 'export class Base {}\nexport const sample: Base = new Base();\nexport function leaf() { return 1; }\nexport function middle() { return leaf(); }\nexport function outer() { return middle(); }\nexport const Shared = class extends Base {};\n');
     symlinkSync(base, join(real, 'alias'), 'junction');
     writeFileSync(join(real, 'a.ts'), "import { Base } from './shared/base'; export const a = new Base();");
-    writeFileSync(join(real, 'b.ts'), "import { Base } from './alias/base'; export class Derived extends Base {}");
+    writeFileSync(join(real, 'b.ts'), "import { Base } from './alias/base'; export class Derived extends Base {}\nexport const K = class extends Base {};\nexport class Deep extends K {}");
     for (const name of ['a', 'b']) writeFileSync(join(real, name + '.json'), JSON.stringify({ compilerOptions: { strict: true, target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler' }, files: [name + '.ts'] }));
     writeFileSync(join(real, 'solution.json'), JSON.stringify({ files: [], references: [{ path: './a.json' }, { path: './b.json' }] }));
     const ts = resolveTypeScript(real).ts;
@@ -217,6 +217,11 @@ describe('library and declaration addresses across physical aliases', () => {
     expect(result.projects).toHaveLength(2);
     expect(result.subs.map(s => s.name)).toContain('Derived');
     expect(result.subs.map(s => s.name)).not.toContain('Base');
+    expect(result.subs.map(s => s.name).sort()).toEqual(['Deep', 'Derived', 'K', 'Shared']);
+    const capped = await typeHierarchyTool.run(rt, { ...addr, cap: 1 }) as { subs: unknown[]; subsTotal: number; subsOmitted: number; truncated: boolean };
+    expect(capped.subs).toHaveLength(1);
+    expect(capped).toMatchObject({ subsTotal: 4, subsOmitted: 3, truncated: true });
+
     const impl = await findImplementationsTool.run(rt, addr) as Grouped;
     expect(Object.values(impl.results).flat().some(h => h.text === 'Derived')).toBe(true);
     const call = await callersCalleesTool.run(rt, { file: 'alias/base.ts', line: 4, text: 'middle', direction: 'both' }) as { callers: Grouped; callees: Grouped };

@@ -30,7 +30,7 @@ export type TsPropertyAccessExpression = TsNode & { name: TsNode };
 export type TsNewExpression = TsNode & { expression: TsNode };
 export type TsComputedPropertyName = TsNode & { expression: TsNode };
 export type TsHeritageClause = TsNode & { token: number; types: readonly TsNode[] };
-/** A class or interface declaration. */
+/** A class-like (declaration or expression) or interface declaration. */
 export type TsTypeDecl = TsNode & { name?: TsNode; heritageClauses?: readonly TsHeritageClause[] };
 
 export type TsSymbol = { name: string; flags: number; declarations?: TsNode[] };
@@ -188,7 +188,7 @@ export type TsModule = {
   isPrivateIdentifier(node: TsNode): node is TsIdentifier;
   isClassDeclaration(node: TsNode): node is TsTypeDecl;
   isInterfaceDeclaration(node: TsNode): node is TsTypeDecl;
-  isClassLike(node: TsNode): boolean;
+  isClassLike(node: TsNode): node is TsTypeDecl;
   isComputedPropertyName(node: TsNode): node is TsComputedPropertyName;
   isQualifiedName(node: TsNode): node is TsQualifiedName;
   isPropertyAccessExpression(node: TsNode): node is TsPropertyAccessExpression;
