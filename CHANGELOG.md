@@ -16,6 +16,12 @@
 
 ### Fixed
 
+- Keep the private marker when renaming private fields, methods and accessors; private no-op renames are refused.
+- Reuse library addresses returned from linked workspaces, and keep rename edits and snapshots consistent across physical aliases.
+- Admit developer post-merge builds through the installed Windows machine validation gate and preserve admission/build failures.
+- The unresolved-TypeScript test fixture now tolerates unrelated ancestor node_modules directories while checking actual compiler resolution.
+- Agent changelog and CI guidance now point to the current direct Unreleased convention and existing workflow.
+
 - Fixed: a workspace root reached through a junction or symlink now yields correct workspace-relative paths for files the compiler spells through the link target (they were cut mid-name), and such hits are ordered as in-root before the result cap.
 - Fixed: bounded text (a hit's `src`, a diagnostic message, a worker's stderr tail) is no longer cut inside a surrogate pair.
 - CI's docs-only classification now reads raw NUL-terminated paths, so a docs-only diff with a non-ASCII or specially quoted Markdown or `ai_docs/` filename skips the test matrix as intended; an unprovable diff still runs it, and no filename can start a log line.
