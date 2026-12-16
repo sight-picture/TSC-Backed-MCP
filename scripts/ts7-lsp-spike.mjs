@@ -186,8 +186,9 @@ class LspClient {
     this.#child = child;
     this.#trace = trace;
     child.stdout.on('data', (d) => this.#onData(d));
+    child.stderr.setEncoding('utf8');
     child.stderr.on('data', (d) => {
-      if (this.stderr.length < 8000) this.stderr += d.toString('utf8');
+      if (this.stderr.length < 8000) this.stderr += d;
     });
     child.on('exit', (code, signal) => {
       this.exited = { code, signal };
