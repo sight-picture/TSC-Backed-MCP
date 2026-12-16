@@ -2,7 +2,7 @@ name: CI
 
 # Runs the documented validation gate (AGENTS.md "Validation runtime"; addenda `ci_equivalent`):
 #   npm run typecheck && npm test
-# on a windows + ubuntu matrix (`test`). `gate` is the required check (ruleset on main): it always
+# on a Windows, Ubuntu and macOS matrix (`test`). `gate` is the required check (ruleset on main): it always
 # runs and passes only for a proven docs-only change or a fully green matrix, so a docs PR merges
 # in seconds without the suite and nothing else can pass without it.
 
@@ -70,7 +70,8 @@ jobs:
       matrix:
         # windows: the platform the server ships on (case-folding paths, rename-over-read-only);
         # ubuntu: POSIX semantics (case-sensitive paths, directory-governed writes), ~5x faster.
-        os: [windows-latest, ubuntu-latest]
+        # macOS: Darwin realpath and default filesystem behavior.
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     # A healthy Windows run takes ~11 min; the 6 h default would burn 2x-billed minutes on a hang.
     timeout-minutes: 25

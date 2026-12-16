@@ -47,11 +47,11 @@ No `lint` script exists in `package.json` — `npm run typecheck` is the sole st
 
 | Item | Value |
 |---|---|
-| Workflow | `.github/workflows/ci.yml`: `changes` (ubuntu, ~10 s) classifies the diff → `test` matrix (`windows-latest` + `ubuntu-latest`, `fail-fast: false`) runs the suite → `gate` (ubuntu, the REQUIRED check via the `main` ruleset) decides |
+| Workflow | `.github/workflows/ci.yml`: `changes` (ubuntu, ~10 s) classifies the diff → `test` matrix (`windows-latest`, `ubuntu-latest`, `macos-latest`, `fail-fast: false`) runs the suite → `gate` (ubuntu, the REQUIRED check via the `main` ruleset) decides |
 | Docs-only classification | A successful classification proves docs-only when every raw path from `git diff -z --no-renames --name-only` matches the rule for names under `ai_docs/` or ending in `.md` at any depth. CI skips the `test` matrix for that result, and the required `gate` still runs and succeeds. A nonmatching path takes the matrix path. The gate also requires a successful matrix for an unknown or empty diff or a failed `changes` job. Production code and tests must not read documentation. |
 | Ruleset | `main`: PR required, squash only, 0 approvals, required check `gate` (branches need not be up to date) |
 | Triggers | `pull_request` → main and `workflow_dispatch`; no `push` → main run (operator decision 2026-11-09: a squash merge re-tested the tree the PR run had already proved, on 2x-billed Windows minutes); in-flight PR runs cancelled on a new push |
-| Runner | `windows-latest` (ship platform: case-folding paths, rename-over-read-only) + `ubuntu-latest` (POSIX: case-sensitive paths, directory-governed writes). Platform-specific tests pair `it.skipIf(win32)` / `it.skipIf(!win32)` twins |
+| Runner | `windows-latest` (ship platform: case-folding paths, rename-over-read-only) + `ubuntu-latest` (POSIX: case-sensitive paths, directory-governed writes) + `macos-latest` (Darwin realpath and default filesystem behavior). Platform-specific tests pair `it.skipIf(win32)` / `it.skipIf(!win32)` twins |
 | Steps | per leg: long-form `TEMP` (Windows only), `actions/checkout@v7`, `actions/setup-node@v7` (Node 24, npm cache), `npm ci`, `npm run typecheck`, `npm test` (globalSetup builds `dist/`) |
 | Smoke | `test/smoke/` is excluded from `npm test`, so CI never reads sibling repos (none exist on a runner); it runs locally via `npm run test:smoke` |
 | Duration | measured on PR #67: windows leg ~11 min (suite 618 s), ubuntu leg ~7.5 min (suite 444 s on the 4-vCPU runner); legs run in parallel, so wall-clock ≈ the windows leg; `timeout-minutes: 25`; a docs-only run ~15 s |
