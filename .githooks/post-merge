@@ -7,7 +7,20 @@
 changed=$(git diff --name-only ORIG_HEAD HEAD -- src package.json package-lock.json tsconfig.json 2>/dev/null)
 [ -z "$changed" ] && exit 0
 echo "post-merge: build inputs changed; running npm run build"
-npm run build --silent || {
+# Reuse the Windows host's installed admission gate without requiring global tooling on public clones.
+run_build() {
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+      gate="${USERPROFILE:-$HOME}/.claude/scripts/validation-gate.mjs"
+      if [ -f "$gate" ]; then
+        node "$gate" -- pwsh -NoProfile -Command 'npm run build --silent; exit $LASTEXITCODE'
+        return $?
+      fi
+      ;;
+  esac
+  npm run build --silent
+}
+run_build || {
   status=$?
   echo "post-merge: npm run build FAILED (exit $status); dist/ may be stale or incomplete" >&2
   exit "$status"
