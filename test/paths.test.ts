@@ -219,14 +219,21 @@ describe('assertWithinRoot', () => {
     }
   });
 
-  it('accepts the candidate exactly equal to the root', function() {
+  it.each(['direct', 'alias'])('accepts the candidate exactly equal to the root (%s)', function(spelling) {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-exact-'));
+    const physicalRoot = spelling === 'alias' ? path.join(tmpDir, 'physical') : tmpDir;
     try {
+      if (spelling === 'alias') {
+        fs.mkdirSync(physicalRoot);
+        expect(pathKey(tmpDir)).not.toBe(pathKey(physicalRoot));
+        pathsModule._setRealpathForTest((p) => pathKey(p) === pathKey(tmpDir) ? fs.realpathSync.native(physicalRoot) : fs.realpathSync.native(p));
+      }
       const root = tmpDir;
       const result = assertWithinRoot(root, root);
-      // Should return the normalized root path
-      expect(result.toLowerCase()).toBe(normalizePath(root).toLowerCase());
+      // Returns the normalized physical root, including when its given spelling is an alias.
+      expect(result).toBe(normalizePath(fs.realpathSync.native(physicalRoot)));
     } finally {
+      pathsModule._resetRealpathForTest();
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
