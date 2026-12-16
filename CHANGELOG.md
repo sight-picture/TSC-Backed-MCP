@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- Validate the complete test suite on hosted macOS alongside Windows and Linux.
+- Run the complete CI suite deliberately on manual dispatch, without attempting an inapplicable git range.
+- State first-in-graph-order ownership explicitly in project diagnostics tool metadata.
+- Guard diagnostic related-information limits at five and six entries, including exact omission accounting.
+
 - Validate exact-root path tests against native canonical identity, including aliased temporary directories.
 - Fall back to a writable temporary directory when the missing-compiler test fixture encounters a read-only filesystem root.
 
