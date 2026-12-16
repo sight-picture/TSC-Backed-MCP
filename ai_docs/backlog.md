@@ -55,7 +55,6 @@
 | `ts7-version-dispatch` | High | ts7-read-tools, ts7-rename-pipeline | **Route TypeScript >= 7 workspaces to the LSP backend** — replace the >= 7 refusal with dispatch, return a coded unsupported error for tools with no LSP handler, and prove this repo's own workspace loads. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-version-dispatch.md |
 | `ts7-matrix-tree` | High | ts7-version-dispatch | **Run the version-matrix suites on a TypeScript 7 tree** — add 7.x to the single `VERSIONS` list, give every contract-table row a TS 7 expectation, and move the suites' JS-API calls to backend-neutral checks. [type: test] [source: ts7-lsp-spike-20260924] | L | items/ts7-matrix-tree.md |
 | `ts7-lsp-client` | High | — | BLOCKED: native RC graceful shutdown unverified — **Build the TS 7 LSP client** — re-derive pinned lifecycle and ship only with exact-head green proof. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-lsp-client.md |
-| `worker-read-full-suite-timeouts` | High | — | **Repair worker read timeouts** — Diagnose and fix base-proven hierarchy and unresolved rename/navigation full-suite timeouts without weakening gates. [type: bug] [source: remediation-20261216] | M | items/worker-read-full-suite-timeouts.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Medium
@@ -85,7 +84,6 @@
 | `symbol-info-cycle-any-ts56` | Low | — | **Do not render recursive types as any on TS 5.6** [type: bug] [source: remediation-20261214] | S | items/symbol-info-cycle-any-ts56.md |
 | `workspace-load-failed-project-absolute` | Low | — | **BLOCKED: D8 public response-path approval pending.** **Return failed projects as workspace-relative paths** — Align contained load/status failure paths with fan-outs. [type: bug] [source: remediation-20261214] | S | items/workspace-load-failed-project-absolute.md |
 | `uncoded-host-errors` | Low | — | **BLOCKED: operator approval of new public error codes.** Give the remaining named host errors codes. [type: bug] [source: remediation-20261214] | L | items/uncoded-host-errors.md |
-| `post-merge-build-without-dependencies` | Low | — | **Handle absent dependencies before post-merge rebuild** — Correct the hook rebuild contract. [type: bug] [source: remediation-20261216] | S | items/post-merge-build-without-dependencies.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer
