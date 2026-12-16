@@ -1,5 +1,5 @@
-import { programSource, projectsSeeing, type ProjectHost } from '../../compiler/project.js';
-import type { TsCallItem, TsChecker, TsModule, TsNode, TsSpan, TsSymbol, TsTypeDecl } from '../../compiler/ts-types.js';
+import { physicalSourceLookup, programSource, projectsSeeing, type ProjectHost } from '../../compiler/project.js';
+import type { TsCallItem, TsChecker, TsModule, TsNode, TsProgram, TsSpan, TsSymbol, TsTypeDecl } from '../../compiler/ts-types.js';
 import { nodeAt, symbolAt } from '../../compiler/reference-roles.js';
 import { normalizePath, parentDir, pathKey } from '../../core/paths.js';
 import { InvalidArgumentError, NotCallableError, echo } from '../../core/request-errors.js';
@@ -16,7 +16,7 @@ import {
 import { isDeclarationName } from './navigation.js';
 import { collect } from './queries.js';
 
-const isTypeDecl = (ts: TsModule, d: TsNode): d is TsTypeDecl => ts.isClassDeclaration(d) || ts.isInterfaceDeclaration(d);
+const isTypeDecl = (ts: TsModule, d: TsNode): d is TsTypeDecl => ts.isClassLike(d) || ts.isInterfaceDeclaration(d);
 
 // What has a hierarchy: a class, interface or type alias; a value that can be constructed
 // (`const K = class {}`, a `new () => T` binding, nullable or not); or a class-like node itself, since
@@ -29,31 +29,117 @@ function hasHierarchy(ts: TsModule, checker: TsChecker, node: TsNode | undefined
   return checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(sym, node)).getConstructSignatures().length > 0;
 }
 
-// Breadth-first over heritage clauses, so results are nearest first and each declaration carries
-// its SHORTEST depth. Every class/interface declaration appears ONCE: `seen` is marked on enqueue
-// (and seeded with the roots), which also breaks reference cycles. Expressions that do not resolve
-// to a class/interface (mixins) are skipped. A nameless declaration (`export default class {}`)
-// cannot be reported, but the walk still passes through it so its named ancestors keep true depths.
-function walkSupers(ts: TsModule, checker: TsChecker, roots: TsTypeDecl[], seen: Set<TsNode>, out: { decl: TsTypeDecl; rel: 'extends' | 'implements'; depth: number }[]): void {
-  let level: TsTypeDecl[] = roots;
+// Values and their class-expression types have different symbols. Only accepted constructible
+// values use the value-side type; structural aliases retain their existing LS fallback.
+function hierarchyRoots(ts: TsModule, checker: TsChecker, node: TsNode, sym: TsSymbol | undefined): TsTypeDecl[] {
+  if (isTypeDecl(ts, node)) return [node];
+  const declared = (sym?.declarations ?? []).filter(d => isTypeDecl(ts, d));
+  if (declared.length || !sym) return declared;
+  const type = checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(sym, node));
+  return type.getConstructSignatures().length ? (type.symbol?.declarations ?? []).filter(d => isTypeDecl(ts, d)) : [];
+}
+
+// Shared semantic edge resolver: expressions, generics and imports use compiler identity rather
+// than heritage text. Unresolved/mixin expressions without a class-like declaration add no edge.
+function heritage(ts: TsModule, checker: TsChecker, decl: TsTypeDecl): { decl: TsTypeDecl; rel: 'extends' | 'implements' }[] {
+  return (decl.heritageClauses ?? []).flatMap(clause => clause.types.flatMap(typeNode => {
+    const rel = clause.token === ts.SyntaxKind.ImplementsKeyword ? 'implements' as const : 'extends' as const;
+    return (checker.getTypeAtLocation(typeNode).symbol?.declarations ?? [])
+      .filter(d => isTypeDecl(ts, d)).map(d => ({ decl: d, rel }));
+  }));
+}
+
+// Canonicalize across the consulted Programs, including preserveSymlinks duplicate spellings.
+// Offsets identify physical declarations; semantic edges still come from each Program separately.
+function declarationKey(programs: TsProgram[], sources: Map<TsProgram, ReturnType<typeof physicalSourceLookup>>): (decl: TsTypeDecl) => string {
+  const files = new Map<string, string>();
+  return decl => {
+    const sf = decl.getSourceFile();
+    const file = pathKey(sf.fileName);
+    let canonical = files.get(file);
+    if (!canonical) {
+      const program = programs.find(p => p.getSourceFile(sf.fileName) || sources.get(p)!(sf.fileName).length > 0);
+      const members = program ? sources.get(program)!(sf.fileName) : [];
+      canonical = pathKey(members[0]?.fileName ?? sf.fileName);
+      for (const member of members) files.set(pathKey(member.fileName), canonical);
+      files.set(file, canonical);
+    }
+    return canonical + ':' + decl.getStart(sf);
+  };
+}
+
+// Breadth-first gives shortest depth, nearest first, including through unnamed ancestors.
+function walkSupers(ts: TsModule, checker: TsChecker, roots: TsTypeDecl[], key: (decl: TsTypeDecl) => string): { decl: TsTypeDecl; rel: 'extends' | 'implements'; depth: number }[] {
+  const seen = new Set(roots.map(key));
+  const out: { decl: TsTypeDecl; rel: 'extends' | 'implements'; depth: number }[] = [];
+  let level = roots;
   for (let depth = 1; level.length > 0; depth++) {
     const next: TsTypeDecl[] = [];
-    for (const decl of level) {
-      for (const clause of decl.heritageClauses ?? []) {
-        const rel = clause.token === ts.SyntaxKind.ImplementsKeyword ? 'implements' : 'extends';
-        for (const typeNode of clause.types) {
-          const type = checker.getTypeAtLocation(typeNode);
-          for (const d of (type.symbol?.declarations ?? []).filter((x) => isTypeDecl(ts, x))) {
-            if (seen.has(d)) continue;
-            seen.add(d);
-            if (d.name) out.push({ decl: d, rel, depth });
-            next.push(d);
-          }
-        }
-      }
+    for (const decl of level) for (const edge of heritage(ts, checker, decl)) {
+      const id = key(edge.decl);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      if (edge.decl.name) out.push({ ...edge, depth });
+      next.push(edge.decl);
     }
     level = next;
   }
+  return out;
+}
+
+// A bound class expression has one semantic identity even when it also has an internal name.
+// Prefer its binding for returned subtype hits. Unbound anonymous classes retain whole-node spans.
+function subtypeAnchor(ts: TsModule, checker: TsChecker, decl: TsTypeDecl): TsNode {
+  if (ts.isClassLike(decl)) {
+    let container = decl.parent;
+    while (container?.parent) {
+      const binding = ts.getNameOfDeclaration(container);
+      if (binding) {
+        if (checker.getTypeAtLocation(binding).symbol?.declarations?.includes(decl)) return binding;
+        break;
+      }
+      // Parentheses, non-null assertions and other expression wrappers can retain class identity.
+      if (!checker.getTypeAtLocation(container).symbol?.declarations?.includes(decl)) break;
+      container = container.parent;
+    }
+  }
+  return decl.name ?? decl;
+}
+
+// LS implementations omit descendants reached through a class-value binding and cannot answer raw
+// anonymous nodes. Complete the recorded transitive heritage relation directly in each Program.
+function descendants(ts: TsModule, program: TsProgram, roots: TsTypeDecl[], key: (decl: TsTypeDecl) => string): TsTypeDecl[] {
+  const checker = program.getTypeChecker();
+  const children = new Map<string, TsTypeDecl[]>();
+  const rootKeys = new Set<string>();
+  for (const root of roots) {
+    const source = programSource(program, root.getSourceFile().fileName);
+    if (!source) continue;
+    let local = nodeAt(ts, source, root.getStart(root.getSourceFile()));
+    while (local && !isTypeDecl(ts, local)) local = local.parent;
+    if (local && isTypeDecl(ts, local)) rootKeys.add(key(local));
+  }
+  const visit = (node: TsNode): void => {
+    if (isTypeDecl(ts, node)) for (const edge of heritage(ts, checker, node)) {
+      const id = key(edge.decl);
+      const list = children.get(id);
+      if (list) list.push(node);
+      else children.set(id, [node]);
+    }
+    ts.forEachChild(node, visit);
+  };
+  for (const sf of program.getSourceFiles()) visit(sf);
+  const seen = new Set(rootKeys);
+  const queue = [...rootKeys];
+  const out: TsTypeDecl[] = [];
+  for (let i = 0; i < queue.length; i++) for (const decl of children.get(queue[i]!) ?? []) {
+    const id = key(decl);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    queue.push(id);
+    out.push(decl);
+  }
+  return out;
 }
 
 export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
@@ -70,64 +156,65 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       const checker = program.getTypeChecker();
       const sf = program.getSourceFile(file);
       const node = sf ? nodeAt(ts, sf, loc.position) : undefined;
-      // through imports: at a use site the identifier's own symbol is the import alias, whose only
-      // declaration is the import specifier (no roots: empty supers, and the type among its own subs)
+      // Resolve import aliases before recovering the semantic heritage roots.
       const sym = node ? symbolAt(ts, checker, node) : undefined;
       if (!hasHierarchy(ts, checker, node, sym)) {
         throw new InvalidArgumentError(
           `"${echo(String(req.text ?? ''))}" at ${file}:${loc.at.line} has no type hierarchy: type_hierarchy takes a class, interface, type alias or constructible value. For the implementations of a member or another symbol use find_implementations.`,
         );
       }
-      const roots = (sym?.declarations ?? []).filter((d) => isTypeDecl(ts, d));
+      const roots = hierarchyRoots(ts, checker, node!, sym);
       const mk = hitFactory();
+      // Owned by this synchronous hierarchy operation, shared by supers and subs.
+      const seeing = projectsSeeing(healthy(state, all), file);
+      const seeingPrograms = seeing.map(p => p.getProgram());
+      const sources = new Map([...new Set([program, ...seeingPrograms])].map(p => [p, physicalSourceLookup(p)]));
 
       // supers: transitive heritage walk, owner-scoped (the answer does not depend on who asks)
-      const seen = new Set<TsNode>(roots);
-      const found: { decl: TsTypeDecl; rel: 'extends' | 'implements'; depth: number }[] = [];
-      walkSupers(ts, checker, roots, seen, found);
+      const found = walkSupers(ts, checker, roots, declarationKey([program], sources));
       const supers: SuperRef[] = found.map(({ decl, rel, depth }) => {
         const name = decl.name!;
         const start = name.getStart(decl.getSourceFile());
         return {
           ...mk(owner, decl.getSourceFile().fileName, start, name.end - start),
-          kind: ts.isClassDeclaration(decl) ? ('class' as const) : ('interface' as const),
+          kind: ts.isClassLike(decl) ? ('class' as const) : ('interface' as const),
           rel,
           depth,
         };
       });
 
       // subs: everything that derives from / implements it, across every project that sees the file
-      const seeing = projectsSeeing(healthy(state, all), file);
       const subHits: RawHit[] = [];
-      // The queried type's own name spans: asked from a USAGE site (`extends Multi`) the compiler
-      // still lists the type itself among its implementations, and `skipSelf`'s position-inside-span
-      // check only catches a query made at the declaration.
-      // Resolve roots within each consulted Program: compiler spellings can differ across aliases.
+      const subKey = declarationKey(seeingPrograms, sources);
+      const emitted = new Set<string>();
       for (const p of seeing) {
         const projectProgram = p.getProgram();
-        const rootNames = roots.filter(d => d.name).flatMap(d => {
-          const member = programSource(projectProgram, d.getSourceFile().fileName);
-          return member ? [{ key: pathKey(member.fileName), start: d.name!.getStart(d.getSourceFile()) }] : [];
-        });
-        const member = p.sourceFile(file).fileName;
-        const impls = p.getLanguageService().getImplementationAtPosition(member, loc.position) ?? [];
-        collect(
-          p,
-          impls,
-          member,
-          loc.position,
-          mk,
-          {
+        const projectChecker = projectProgram.getTypeChecker();
+        if (roots.length) {
+          for (const decl of descendants(ts, projectProgram, roots, subKey)) {
+            const id = subKey(decl);
+            if (emitted.has(id)) continue;
+            emitted.add(id);
+            const anchor = subtypeAnchor(ts, projectChecker, decl);
+            const source = decl.getSourceFile();
+            const start = anchor.getStart(source);
+            subHits.push({ ...mk(p, source.fileName, start, anchor.end - start), kind: ts.isClassLike(decl) ? 'class' : 'interface' });
+          }
+        } else {
+          // Accepted structural aliases and rootless constructor signatures retain LS semantics.
+          const member = p.sourceFile(file).fileName;
+          collect(p, p.getLanguageService().getImplementationAtPosition(member, loc.position) ?? [], member, loc.position, mk, {
             skipSelf: true,
-            keep: (span) => {
-              const key = pathKey(span.fileName);
-              if (rootNames.some((r) => r.key === key && r.start === span.textSpan.start)) return false;
-              const sourceFile = projectProgram.getSourceFile(span.fileName);
-              return !!sourceFile && isDeclarationName(state.ts, sourceFile, span.textSpan.start);
+            keep: span => {
+              const source = projectProgram.getSourceFile(span.fileName);
+              if (!source) return false;
+              const target = nodeAt(ts, source, span.textSpan.start);
+              const direct = target ? projectChecker.getSymbolAtLocation(target) : undefined;
+              if (direct && (direct.flags & ts.SymbolFlags.Alias) !== 0) return false;
+              return !!target && (isTypeDecl(ts, target) || isDeclarationName(ts, source, span.textSpan.start));
             },
-          },
-          subHits,
-        );
+          }, subHits);
+        }
       }
       const failed = failedOf(state);
       return {

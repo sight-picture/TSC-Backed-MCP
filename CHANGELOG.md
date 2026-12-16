@@ -16,6 +16,12 @@
 
 ### Fixed
 
+- Preserve existing build output and report setup steps when a post-merge rebuild lacks a usable local compiler.
+- Avoid repeated physical-source resolution that could stall hierarchy and rename requests, retaining per-request aliases and matching edit snapshots.
+
+- Type hierarchy now reports supertypes and transitive subtypes for accepted class values, including bound and anonymous class expressions.
+- Agent guidance now discovers and probes semantic tools; the README audit applies the ordinary public-repository budget.
+
 - Keep the private marker when renaming private fields, methods and accessors; private no-op renames are refused.
 - Reuse library addresses returned from linked workspaces, and keep rename edits and snapshots consistent across physical aliases.
 - Admit developer post-merge builds through the installed Windows machine validation gate and preserve admission/build failures.
