@@ -83,7 +83,10 @@ export async function buildRenamePreview(
   // A rename to the current name is a no-op for the caller but not for the splice (a shorthand
   // property `{ x }` would become `{ x: x }`): refuse it rather than stage it.
   const { start, length } = info.triggerSpan;
-  if (readFile(file)?.slice(start, start + length) === newName) {
+  const currentName = readFile(file)?.slice(start, start + length);
+  // Private identifier spans include their #; the caller supplies the bare name.
+  const replacementName = currentName?.startsWith('#') ? `#${newName}` : newName;
+  if (currentName === replacementName) {
     throw new InvalidIdentifierError(newName, 'same as the current name');
   }
 
@@ -101,7 +104,7 @@ export async function buildRenamePreview(
     const perFile = byFile.get(f) ?? new Map<string, TextChange>();
     // The same span can be reported twice; identical spans would trip the overlap guard.
     const key = `${loc.textSpan.start}:${loc.textSpan.length}`;
-    const newText = `${loc.prefixText ?? ''}${newName}${loc.suffixText ?? ''}`;
+    const newText = `${loc.prefixText ?? ''}${replacementName}${loc.suffixText ?? ''}`;
     // ... but the same span with DIFFERENT text is a disagreement we must not resolve by picking one.
     const prior = perFile.get(key);
     if (prior && prior.newText !== newText) {
