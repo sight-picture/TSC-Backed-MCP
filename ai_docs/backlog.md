@@ -80,7 +80,6 @@
 | `workspace-load-failed-project-absolute` | Low | — | **BLOCKED: D8 public response-path approval pending.** **Return failed projects as workspace-relative paths** — Align contained load/status failure paths with fan-outs. [type: bug] [source: remediation-20261214] | S | items/workspace-load-failed-project-absolute.md |
 | `uncoded-host-errors` | Low | — | **BLOCKED: operator approval of new public error codes.** Give the remaining named host errors codes. [type: bug] [source: remediation-20261214] | L | items/uncoded-host-errors.md |
 | `diagnostic-summary-tail-accounting` | Low | — | **BLOCKED: D8 name/units/zero presence.** **Expose diagnostic-code omission accounting** [type: defect] [source: s1-read-surface-review-20260923] | S | items/diagnostic-summary-tail-accounting.md |
-| `ts7-spike-posix-clean-pids` | Low | — | **Report clean Linux spike cleanup** — Make a clean Linux run report leftover pids [] and exit 0, preserving unknown enumeration failures. [type: bug] [source: backlog-remediate-20260924T201124Z] | S | items/ts7-spike-posix-clean-pids.md |
 | `ts7-spike-metric-ranges` | Low | — | BLOCKED: original run receipts not located. **Recompute historical spike ranges** — Establish provenance then align claimed runs. [type: docs] [source: backlog-remediate-20260924T201124Z] | S | items/ts7-spike-metric-ranges.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
