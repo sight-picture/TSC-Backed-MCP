@@ -12,7 +12,7 @@ export const projectDiagnosticsTool = {
   inputSchema: {
     workspaceId: workspaceIdField,
     project: z.string().optional().describe(
-      'Workspace-relative or absolute tsconfig path of one project: checks the files it owns (a file listed by several projects belongs to the first). Ignored when `files` is set.',
+      'Workspace-relative or absolute tsconfig path. Checks owned files. When several projects list a file, the first in graph order owns it. Ignored when `files` is set.',
     ),
     files: z.array(z.string()).min(1).optional().describe('Workspace-relative or absolute files to check (each by its owning project).'),
     severity: z.enum(['error', 'warning', 'suggestion', 'message']).optional().describe('Keep only this severity.'),
