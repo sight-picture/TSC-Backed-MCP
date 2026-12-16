@@ -1,4 +1,4 @@
-import { physicalProgramSources, programSource, projectsSeeing, type ProjectHost } from '../../compiler/project.js';
+import { physicalSourceLookup, programSource, projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import type { TsCallItem, TsChecker, TsModule, TsNode, TsProgram, TsSpan, TsSymbol, TsTypeDecl } from '../../compiler/ts-types.js';
 import { nodeAt, symbolAt } from '../../compiler/reference-roles.js';
 import { normalizePath, parentDir, pathKey } from '../../core/paths.js';
@@ -51,15 +51,15 @@ function heritage(ts: TsModule, checker: TsChecker, decl: TsTypeDecl): { decl: T
 
 // Canonicalize across the consulted Programs, including preserveSymlinks duplicate spellings.
 // Offsets identify physical declarations; semantic edges still come from each Program separately.
-function declarationKey(programs: TsProgram[]): (decl: TsTypeDecl) => string {
+function declarationKey(programs: TsProgram[], sources: Map<TsProgram, ReturnType<typeof physicalSourceLookup>>): (decl: TsTypeDecl) => string {
   const files = new Map<string, string>();
   return decl => {
     const sf = decl.getSourceFile();
     const file = pathKey(sf.fileName);
     let canonical = files.get(file);
     if (!canonical) {
-      const program = programs.find(p => programSource(p, sf.fileName));
-      const members = program ? physicalProgramSources(program, sf.fileName) : [];
+      const program = programs.find(p => p.getSourceFile(sf.fileName) || sources.get(p)!(sf.fileName).length > 0);
+      const members = program ? sources.get(program)!(sf.fileName) : [];
       canonical = pathKey(members[0]?.fileName ?? sf.fileName);
       for (const member of members) files.set(pathKey(member.fileName), canonical);
       files.set(file, canonical);
@@ -165,9 +165,13 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       }
       const roots = hierarchyRoots(ts, checker, node!, sym);
       const mk = hitFactory();
+      // Owned by this synchronous hierarchy operation, shared by supers and subs.
+      const seeing = projectsSeeing(healthy(state, all), file);
+      const seeingPrograms = seeing.map(p => p.getProgram());
+      const sources = new Map([...new Set([program, ...seeingPrograms])].map(p => [p, physicalSourceLookup(p)]));
 
       // supers: transitive heritage walk, owner-scoped (the answer does not depend on who asks)
-      const found = walkSupers(ts, checker, roots, declarationKey([program]));
+      const found = walkSupers(ts, checker, roots, declarationKey([program], sources));
       const supers: SuperRef[] = found.map(({ decl, rel, depth }) => {
         const name = decl.name!;
         const start = name.getStart(decl.getSourceFile());
@@ -180,9 +184,8 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       });
 
       // subs: everything that derives from / implements it, across every project that sees the file
-      const seeing = projectsSeeing(healthy(state, all), file);
       const subHits: RawHit[] = [];
-      const subKey = declarationKey(seeing.map(p => p.getProgram()));
+      const subKey = declarationKey(seeingPrograms, sources);
       const emitted = new Set<string>();
       for (const p of seeing) {
         const projectProgram = p.getProgram();

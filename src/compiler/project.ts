@@ -271,11 +271,28 @@ function physical(name: string): string | undefined {
 
 /** All members of one physical source, in stable Program order (independent of input spelling). */
 export function physicalProgramSources(program: TsProgram, file: string): TsSourceFile[] {
-  const real = physical(file);
-  if (real === undefined) return [];
-  const want = pathKey(real);
-  return program.getSourceFiles().filter(source => {
-    const candidate = physical(source.fileName);
-    return candidate !== undefined && pathKey(candidate) === want;
-  });
+  return physicalSourceLookup(program)(file);
+}
+
+/** Reuse the ordered physical membership scan within one synchronous operation only. */
+export function physicalSourceLookup(program: TsProgram): (file: string) => TsSourceFile[] {
+  let groups: Map<string, TsSourceFile[]> | undefined;
+  return file => {
+    // Resolve each input anew, including missing targets; never retain an alias across requests.
+    const real = physical(file);
+    if (real === undefined) return [];
+    if (!groups) {
+      const ordered = new Map<string, TsSourceFile[]>();
+      for (const source of program.getSourceFiles()) {
+        const candidate = physical(source.fileName);
+        if (candidate === undefined) continue;
+        const key = pathKey(candidate);
+        const members = ordered.get(key);
+        if (members) members.push(source);
+        else ordered.set(key, [source]);
+      }
+      groups = ordered;
+    }
+    return groups.get(pathKey(real)) ?? [];
+  };
 }
