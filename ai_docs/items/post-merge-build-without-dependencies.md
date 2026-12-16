@@ -1,6 +1,6 @@
 # post-merge-build-without-dependencies — Handle absent dependencies before post-merge rebuild
 
-**row:** `post-merge-build-without-dependencies` · **pri:** `Low` · **size:** `S` · **verified:** `18003b6ae63eb1283034584a7753eef30b2c781d` · **deps:** `post-merge-build-validation-admission`
+**row:** `post-merge-build-without-dependencies` · **pri:** `Low` · **size:** `S` · **verified:** `18003b6ae63eb1283034584a7753eef30b2c781d`
 
 ## Anchors
 
