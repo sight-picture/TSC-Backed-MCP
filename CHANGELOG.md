@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve split UTF-8 characters in worker stderr tails and related process consumers.
+
 ### Migration — next minor release
 
 - **BREAKING:** each `symbol_info` `type` and `signatures` entry is now capped at 4000 UTF-16 units on every supported TypeScript version and ends `… (truncated)` when cut. Strings previously returned whole can be shortened (a signature with a long literal or parameter list, or a long entry in a workspace with `noErrorTruncation`), and the full text is not retrievable through the tool. Within the cap, TypeScript 5.9 and 6.0 no longer elide members (`... 22 more ...`); 5.6 elides members as before; 5.7 and 5.8 are untested. Treat a value ending `… (truncated)` as incomplete. See [ADR 0007](docs/adr/0007-bounded-symbol-info-types.md).
@@ -15,6 +19,9 @@
 - Raw internal `ApplyResult`/`VerifyResult` warnings and `RawWriterResult` input change from `string[]` to `ApplyWarning[]`: ordinary strings or `{ kind: 'unchecked-files'; files: string[] }`. Deep-import integrations should migrate to supported MCP calls. Deliberate unsupported internal callers must distinguish strings from the payload and render its files relative to the workspace before presentation. MCP result warnings remain `string[]` with no schema change; unchecked in-root paths now render relative to the workspace, while external paths retain the existing `external` metadata. This change is scheduled for the next minor release; no version bump is included here.
 
 ### Fixed
+
+- Preserve existing build output and report setup steps when a post-merge rebuild lacks a usable local compiler.
+- Avoid repeated physical-source resolution that could stall hierarchy and rename requests, retaining per-request aliases and matching edit snapshots.
 
 - Type hierarchy now reports supertypes and transitive subtypes for accepted class values, including bound and anonymous class expressions.
 - Agent guidance now discovers and probes semantic tools; the README audit applies the ordinary public-repository budget.

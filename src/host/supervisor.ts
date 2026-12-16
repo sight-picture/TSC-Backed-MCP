@@ -114,8 +114,9 @@ export class Supervisor {
     // Per CHILD, not per workspace id: a late chunk from a killed/exited child must not leak into
     // (or resurrect state for) a worker later spawned under the same id.
     let stderrTail = '';
-    child.stderr?.on('data', (b: Buffer) => {
-      stderrTail = tailUnits(stderrTail + b.toString('utf8'), STDERR_TAIL_BYTES);
+    child.stderr?.setEncoding('utf8');
+    child.stderr?.on('data', (text: string) => {
+      stderrTail = tailUnits(stderrTail + text, STDERR_TAIL_BYTES);
     });
 
     child.on('message', (m: Reply) => {

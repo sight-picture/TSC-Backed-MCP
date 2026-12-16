@@ -55,7 +55,6 @@
 | `ts7-version-dispatch` | High | ts7-read-tools, ts7-rename-pipeline | **Route TypeScript >= 7 workspaces to the LSP backend** — replace the >= 7 refusal with dispatch, return a coded unsupported error for tools with no LSP handler, and prove this repo's own workspace loads. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-version-dispatch.md |
 | `ts7-matrix-tree` | High | ts7-version-dispatch | **Run the version-matrix suites on a TypeScript 7 tree** — add 7.x to the single `VERSIONS` list, give every contract-table row a TS 7 expectation, and move the suites' JS-API calls to backend-neutral checks. [type: test] [source: ts7-lsp-spike-20260924] | L | items/ts7-matrix-tree.md |
 | `ts7-lsp-client` | High | — | BLOCKED: native RC graceful shutdown unverified — **Build the TS 7 LSP client** — re-derive pinned lifecycle and ship only with exact-head green proof. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-lsp-client.md |
-| `worker-read-full-suite-timeouts` | High | — | **Repair worker read timeouts** — Diagnose and fix base-proven hierarchy and unresolved rename/navigation full-suite timeouts without weakening gates. [type: bug] [source: remediation-20261216] | M | items/worker-read-full-suite-timeouts.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Medium
@@ -71,7 +70,7 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `diagnostics-tool-followups` | Low | — | **Close diagnostics tool gaps** — diagnostic_details: spanless diagnostics, uncapped messages, no `external` on related paths, related cap untested. project_diagnostics: unmarked top-N tail, loose `files` validation, owner rule undocumented. [type: defect] [source: s1-read-surface-review-20260923] | M | items/diagnostics-tool-followups.md |
+| `diagnostics-tool-followups` | Low | — | **BLOCKED: D8 surfaces/representation.** **Classify external diagnostic paths** [type: defect] [source: s1-read-surface-review-20260923] | M | items/diagnostics-tool-followups.md |
 | `projects-seeing-materializes-all` | Low | — | **Stop fan-outs materializing every project** — projectsSeeing builds every program, so under the new LRU cap each fan-out re-materializes evicted projects; pre-filter before getProgram. [type: enhancement] [source: backlog-remediate-20260924T150322Z] | S | items/projects-seeing-materializes-all.md |
 | `publish-release-tooling` | Low | publish-plugin-packaging | **Add release workflow and version tooling** — a tag-triggered npm publish workflow plus release-cut/bump/publish-preflight skills keeping package and plugin versions in lockstep. [type: chore] [source: publish-readiness-20260924] | M | items/publish-release-tooling.md |
 | `ci-macos-leg` | Low | — | **Add macOS to the CI matrix** — CI runs Windows and Ubuntu only; add macos-latest and fix or document any path-handling failures. [type: test] [source: publish-readiness-20260924] | S | items/ci-macos-leg.md |
@@ -81,11 +80,12 @@
 | `ci-guidance-dead-pointers` | Low | — | **BLOCKED: backlog.mjs cannot edit the Refs footer.** Repoint the backlog footer merge-gate link. [type: docs] [source: remediation-20261214] | S | items/ci-guidance-dead-pointers.md |
 | `mcp-e2e-initialize-timeout` | Low | — | **Find why one stdio initialize exceeded 10 s** — The cause of the timeout is established from a captured log, or the row closes after loaded runs show no recurrence. [type: test] [source: remediation-20261214] | S | items/mcp-e2e-initialize-timeout.md |
 | `lexer-slash-grammar-cases` | Low | — | **Handle slash after await, yield and type arguments** — A divisor is addressable after `await` or `yield` used as identifiers and after a type-argument `>`, or the limit is documented as accepted. [type: bug] [source: remediation-20261214] | S | items/lexer-slash-grammar-cases.md |
-| `supervisor-stderr-utf8-chunk-split` | Low | — | **Decode worker stderr across chunk boundaries** — A UTF-8 sequence split across two stderr chunks is decoded intact. [type: bug] [source: remediation-20261214] | S | items/supervisor-stderr-utf8-chunk-split.md |
 | `symbol-info-cycle-any-ts56` | Low | — | **Do not render recursive types as any on TS 5.6** [type: bug] [source: remediation-20261214] | S | items/symbol-info-cycle-any-ts56.md |
 | `workspace-load-failed-project-absolute` | Low | — | **BLOCKED: D8 public response-path approval pending.** **Return failed projects as workspace-relative paths** — Align contained load/status failure paths with fan-outs. [type: bug] [source: remediation-20261214] | S | items/workspace-load-failed-project-absolute.md |
 | `uncoded-host-errors` | Low | — | **BLOCKED: operator approval of new public error codes.** Give the remaining named host errors codes. [type: bug] [source: remediation-20261214] | L | items/uncoded-host-errors.md |
-| `post-merge-build-without-dependencies` | Low | — | **Handle absent dependencies before post-merge rebuild** — Correct the hook rebuild contract. [type: bug] [source: remediation-20261216] | S | items/post-merge-build-without-dependencies.md |
+| `diagnostic-summary-tail-accounting` | Low | — | **BLOCKED: D8 name/units/zero presence.** **Expose diagnostic-code omission accounting** [type: defect] [source: s1-read-surface-review-20260923] | S | items/diagnostic-summary-tail-accounting.md |
+| `diagnostic-owner-description` | Low | — | **State first-in-graph-order diagnostic ownership** [type: defect] [source: s1-read-surface-review-20260923] | S | items/diagnostic-owner-description.md |
+| `diagnostic-related-cap-coverage` | Low | — | **Cover the specified diagnostic related-information boundary** [type: test] [source: s1-read-surface-review-20260923] | S | items/diagnostic-related-cap-coverage.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer
