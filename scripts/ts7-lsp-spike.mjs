@@ -280,7 +280,7 @@ function memoryMb(pid) {
 
 // Direct children of `pid`, or null when they could not be enumerated: null is NOT "none", so the
 // leftover check reports it as unknown instead of passing.
-function childPids(pid) {
+export function childPids(pid) {
   try {
     if (process.platform === 'win32') {
       const out = execFileSync(
@@ -290,8 +290,17 @@ function childPids(pid) {
       );
       return out.split(/\s+/).filter(Boolean).map(Number);
     }
-    const out = execFileSync('ps', ['-o', 'pid=', '--ppid', String(pid)], { encoding: 'utf8' });
-    return out.split(/\s+/).filter(Boolean).map(Number);
+    const out = execFileSync('ps', ['-e', '-o', 'pid=,ppid='], { encoding: 'utf8' });
+    const children = [];
+    for (const row of out.split(/\r?\n/)) {
+      if (!row.trim()) continue;
+      const fields = row.trim().split(/\s+/);
+      if (fields.length !== 2 || !fields.every((field) => /^\d+$/.test(field))) return null;
+      const [child, parent] = fields.map(Number);
+      if (!Number.isSafeInteger(child) || child <= 0 || !Number.isSafeInteger(parent) || parent < 0) return null;
+      if (parent === pid) children.push(child);
+    }
+    return children;
   } catch {
     return null;
   }
@@ -299,7 +308,7 @@ function childPids(pid) {
 
 // Alive pids among `known` plus the current children of `parent`; null when the children could
 // not be enumerated (the caller reports "unknown").
-function leftovers(known, parent) {
+export function leftovers(known, parent) {
   const kids = childPids(parent);
   return kids === null ? null : [...new Set([...known, ...kids])].filter(alive);
 }
