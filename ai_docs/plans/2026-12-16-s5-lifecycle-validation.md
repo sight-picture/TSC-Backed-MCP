@@ -31,11 +31,7 @@ Required R1: distinguish original S5 objective (already implemented) from parent
 
 Enabling R1/R2: execution checklist uses actual current smoke config and opt-in, isolated state directory, primary baseline status/HEAD/worktrees, dependency graft, no affected graft paths, apply/revert hash restoration and teardown target survival. Local only, alone; never turn on in CI or parallel gates. If configured real repo or dependencies are unavailable, record the concrete missing prerequisite, not a pass or silent skip.
 
-Existing LRU verification commands are proposed future commands through machine validation:
-- node C:/Users/daryl/.claude/scripts/validation-gate.mjs -- node node_modules/vitest/vitest.mjs run test/lru-eviction.test.ts test/project.test.ts test/runtime.test.ts test/request-scoped-sync.test.ts test/rename.test.ts
-- TSC_MCP_SMOKE_APPLY=1 with node C:/Users/daryl/.claude/scripts/validation-gate.mjs -- npx vitest run --config vitest.smoke.config.ts test/smoke/worktree-apply.test.ts (set env via script-bridge; run alone).
-- Future changed production slices run current typecheck/full suite cadence as required; these commands do not imply a run happened.
-
+Use the single command list below for future LRU and solitary opt-in smoke checks; dependency preflight and script-bridge environment rules apply. No validation run is claimed here.
 
 ## Tracked work and ordering
 
