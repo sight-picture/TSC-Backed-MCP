@@ -62,7 +62,8 @@ describe('MCP server over stdio', () => {
     const exited = new Promise<void>((resolve) => child.once('close', () => resolve()));
     const lines = createInterface({ input: child.stdout });
     let stderr = '';
-    child.stderr.on('data', (data) => { stderr += String(data); });
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', (data: string) => { stderr += data; });
     let sequence = 0;
     const pending = new Map<number, (message: { result?: unknown; error?: unknown }) => void>();
     lines.on('line', (line) => {
