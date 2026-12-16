@@ -1,4 +1,4 @@
-import { projectsSeeing, type ProjectHost } from '../../compiler/project.js';
+import { programSource, projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import type { TsCallItem, TsChecker, TsModule, TsNode, TsSpan, TsSymbol, TsTypeDecl } from '../../compiler/ts-types.js';
 import { nodeAt, symbolAt } from '../../compiler/reference-roles.js';
 import { normalizePath, parentDir, pathKey } from '../../core/paths.js';
@@ -61,9 +61,10 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
     'typeHierarchy',
     (state, req) => {
       const ts = state.ts;
-      const file = normalizePath(String(req.file));
+      let file = normalizePath(String(req.file));
       const { projects: all } = refreshProjects(state);
       const owner = resolveReader(state, all, file);
+      file = owner.sourceFile(file).fileName;
       const loc = locate(owner, file, req);
       const program = owner.getProgram();
       const checker = program.getTypeChecker();
@@ -101,17 +102,19 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       // The queried type's own name spans: asked from a USAGE site (`extends Multi`) the compiler
       // still lists the type itself among its implementations, and `skipSelf`'s position-inside-span
       // check only catches a query made at the declaration.
-      // (files compared by pathKey, never the raw string: the agent's spelling may differ in case)
-      const rootNames = roots
-        .filter((d) => d.name)
-        .map((d) => ({ key: pathKey(d.getSourceFile().fileName), start: d.name!.getStart(d.getSourceFile()) }));
+      // Resolve roots within each consulted Program: compiler spellings can differ across aliases.
       for (const p of seeing) {
         const projectProgram = p.getProgram();
-        const impls = p.getLanguageService().getImplementationAtPosition(file, loc.position) ?? [];
+        const rootNames = roots.filter(d => d.name).flatMap(d => {
+          const member = programSource(projectProgram, d.getSourceFile().fileName);
+          return member ? [{ key: pathKey(member.fileName), start: d.name!.getStart(d.getSourceFile()) }] : [];
+        });
+        const member = p.sourceFile(file).fileName;
+        const impls = p.getLanguageService().getImplementationAtPosition(member, loc.position) ?? [];
         collect(
           p,
           impls,
-          file,
+          member,
           loc.position,
           mk,
           {
@@ -145,9 +148,10 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       if (direction !== 'callers' && direction !== 'callees' && direction !== 'both') {
         throw new InvalidArgumentError(`direction must be "callers", "callees" or "both"; got ${JSON.stringify(direction)}`);
       }
-      const file = normalizePath(String(req.file));
+      let file = normalizePath(String(req.file));
       const { projects: all } = refreshProjects(state);
       const owner = resolveReader(state, all, file);
+      file = owner.sourceFile(file).fileName;
       const loc = locate(owner, file, req);
       const prepared = owner.getLanguageService().prepareCallHierarchy(file, loc.position);
       if (!(Array.isArray(prepared) ? prepared[0] : prepared)) {
@@ -173,7 +177,7 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       const callerHits: RawHit[] = [];
       if (direction !== 'callees') {
         for (const p of seeing) {
-          const incoming = p.getLanguageService().provideCallHierarchyIncomingCalls(file, loc.position) ?? [];
+          const incoming = p.getLanguageService().provideCallHierarchyIncomingCalls(p.sourceFile(file).fileName, loc.position) ?? [];
           for (const c of incoming) callerHits.push(callerHit(p, c));
         }
       }

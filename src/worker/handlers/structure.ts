@@ -37,8 +37,9 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
     'syntaxTree',
     (state, req) => {
       const ts = state.ts;
-      const file = normalizePath(String(req.file));
+      let file = normalizePath(String(req.file));
       const owner = readerOf(state, file);
+      file = owner.sourceFile(file).fileName;
       const text = sourceOf(owner, file);
       const index = new LineIndex(text);
       const depth = intArg('depth', req.depth, DEFAULT_DEPTH, 0, MAX_DEPTH);
