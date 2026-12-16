@@ -18,7 +18,7 @@
 // with inherited stdio (on POSIX it execve()s into the exe). Memory is then sampled on the launcher,
 // not tsc.exe, so the default spawns the exe directly.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -675,7 +675,7 @@ function diffRename(lspHits, backendFiles) {
   return { lspEdits: lspHits.length, backendEdits: Object.values(b).reduce((s, n) => s + n, 0), mismatch };
 }
 
-function compare(lspReport, backendReport) {
+export function compare(lspReport, backendReport) {
   const out = {};
   for (const tool of ['references', 'rename', 'implementation', 'callers', 'symbols']) {
     const l = lspReport.tools[tool] ?? {};
@@ -683,9 +683,11 @@ function compare(lspReport, backendReport) {
     out[tool] = {};
     for (const key of Object.keys(l)) out[tool][key] = tool === 'rename' ? diffRename(l[key], b[key]) : diffHits(l[key], b[key]);
   }
-  const lDiag = Object.values(lspReport.tools.diagnostics ?? {}).flatMap((x) => (Array.isArray(x) ? x : []));
+  const byFile = lspReport.tools.diagnostics ?? {};
+  const results = Object.values(byFile);
+  const lDiag = results.every(Array.isArray) ? results.flat() : byFile;
   const bDiag = backendReport?.tools.diagnostics?.files;
-  out.diagnostics = { all: diffHits(lDiag, Array.isArray(bDiag) ? bDiag : bDiag ? [] : undefined) };
+  out.diagnostics = { all: diffHits(lDiag, bDiag) };
   return out;
 }
 
@@ -757,7 +759,9 @@ async function main() {
   }
 }
 
-main().catch((e) => {
-  console.error(e?.stack ?? e);
-  process.exitCode = 1;
-});
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  main().catch((e) => {
+    console.error(e?.stack ?? e);
+    process.exitCode = 1;
+  });
+}
