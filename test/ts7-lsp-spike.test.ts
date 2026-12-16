@@ -96,7 +96,7 @@ it('preserves unknown enumeration and unions live known children without duplica
 });
 
 it.skipIf(process.platform === 'win32')('enumerates an owned live Node child with real ps', async () => {
-  const child = spawn(process.execPath, ['-e', "process.stdout.write('ready');process.stdin.resume()"], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, ['-e', "process.stdout.write('ready');process.stdin.resume()"], { stdio: ['pipe', 'pipe', 'pipe'], timeout: 5000, killSignal: 'SIGKILL' });
   const exited = new Promise<void>((resolve, reject) => {
     child.once('exit', () => resolve());
     child.once('error', reject);
