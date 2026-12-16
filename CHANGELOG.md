@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve split UTF-8 characters in worker stderr tails and related process consumers.
+
 ### Migration — next minor release
 
 - **BREAKING:** each `symbol_info` `type` and `signatures` entry is now capped at 4000 UTF-16 units on every supported TypeScript version and ends `… (truncated)` when cut. Strings previously returned whole can be shortened (a signature with a long literal or parameter list, or a long entry in a workspace with `noErrorTruncation`), and the full text is not retrievable through the tool. Within the cap, TypeScript 5.9 and 6.0 no longer elide members (`... 22 more ...`); 5.6 elides members as before; 5.7 and 5.8 are untested. Treat a value ending `… (truncated)` as incomplete. See [ADR 0007](docs/adr/0007-bounded-symbol-info-types.md).
