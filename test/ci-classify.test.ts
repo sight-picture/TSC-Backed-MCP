@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -50,7 +50,7 @@ function commit(tree: Tree, parent?: string): string {
   return scratchGit(dir, ['commit-tree', writeTree(tree), '-m', 'c', ...(parent ? ['-p', parent] : [])]);
 }
 
-function classify(base: string, head: string, prelude = ''): { code: string; stdout: string } {
+function classify(event: 'pull_request' | 'workflow_dispatch', base: string, head: string, prelude = ''): { code: string; stdout: string } {
   const script = join(dir, 'classify.sh');
   const output = join(dir, 'github-output');
   writeFileSync(script, `${prelude}\n${classifyScript()}\n`);
@@ -58,7 +58,7 @@ function classify(base: string, head: string, prelude = ''): { code: string; std
   // `bash -e` is how Actions runs a `run:` block that names no shell.
   const res = spawnSync(bash, ['-e', 'classify.sh'], {
     cwd: dir,
-    env: scratchEnv({ EVENT: 'pull_request', PR_BASE: base, PR_HEAD: head, GITHUB_OUTPUT: output.replace(/\\/g, '/') }),
+    env: scratchEnv({ EVENT: event, PR_BASE: base, PR_HEAD: head, GITHUB_OUTPUT: output.replace(/\\/g, '/') }),
     encoding: 'utf8',
     timeout: 20_000,
   });
@@ -73,7 +73,7 @@ const BASE: Tree = { 'README.md': 'readme\n', 'src/a.ts': 'export const a = 1;\n
 // The head is a child of the base, as a PR head is: `base...head` needs a merge base.
 function diffOf(head: Tree): { code: string; stdout: string } {
   const base = commit(BASE);
-  return classify(base, commit(head, base));
+  return classify('pull_request', base, commit(head, base));
 }
 const changed = (extra: Tree): string => diffOf({ ...BASE, ...extra }).code;
 
@@ -119,16 +119,22 @@ describe('ci.yml classify step', () => {
     expect(diffOf({ 'src/a.ts': BASE['src/a.ts']!, 'src/readme.ts': 'readme\n' }).code).toBe('true');
   });
 
+  it('dispatch runs the matrix without calling git', () => {
+    const result = classify('workflow_dispatch', '', '', 'git() { touch git-called; return 128; }');
+    expect(result.code).toBe('true');
+    expect(existsSync(join(dir, 'git-called'))).toBe(false);
+  });
+
   it('an empty diff, an unknown commit or a missing base runs the matrix', () => {
     const head = commit(BASE);
-    expect(classify(head, head).code).toBe('true');
-    expect(classify('0'.repeat(40), head).code).toBe('true');
-    expect(classify('', head).code).toBe('true');
+    expect(classify('pull_request', head, head).code).toBe('true');
+    expect(classify('pull_request', '0'.repeat(40), head).code).toBe('true');
+    expect(classify('pull_request', '', head).code).toBe('true');
   });
 
   it('a diff that fails after printing a docs path runs the matrix', () => {
     const head = commit(BASE);
-    expect(classify(head, head, "git() { printf 'README.md\\0'; return 128; }").code).toBe('true');
+    expect(classify('pull_request', head, head, "git() { printf 'README.md\\0'; return 128; }").code).toBe('true');
   });
 
   it('no file name can start a log line with a workflow command', () => {
