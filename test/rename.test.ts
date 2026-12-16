@@ -64,6 +64,42 @@ describe('rename', () => {
     expect(after).toContain('greeting'); // an unrelated identifier that merely starts with the old name is untouched
   });
 
+  it.each([
+    ['field', '#p = 1; q = 2; read(x: C) { return this.#p + (#p in x ? 1 : 0); }'],
+    ['static field', 'static #p = 1; static q = 2; static read() { return C.#p; }'],
+    ['method', '#p() { return 1; } q = 2; read() { return this.#p(); }'],
+    ['accessor', 'get #p() { return 1; } set #p(value: number) {} q = 2; read() { this.#p = 3; return this.#p; }'],
+  ])('preserves privacy renaming a private %s from declaration and reference', async (_kind, members) => {
+    const before = 'export class C { ' + members + ' }\n';
+    for (const reference of [false, true]) {
+      writeFileSync(idx(), before);
+      await rt.supervisor.request(W, { kind: 'invalidate', fileNames: [normalizePath(idx())] });
+      const position = reference ? before.lastIndexOf('#p') + 1 : before.indexOf('#p');
+      const p = await rt.renamePreview({ workspaceId: W, file: idx(), position, newName: 'q' });
+      expect(readFileSync(idx(), 'utf8')).toBe(before);
+      await rt.renameApply({ workspaceId: W, editId: p.editId });
+      expect(readFileSync(idx(), 'utf8')).toBe(before.replaceAll('#p', '#q'));
+      const ts = resolveTypeScript(root).ts;
+      const project = buildProjects(ts, join(root, 'tsconfig.json'))[0]!;
+      try {
+        const ls = project.getLanguageService();
+        expect(ls.getSyntacticDiagnostics(normalizePath(idx()))).toEqual([]);
+        expect(ls.getSemanticDiagnostics(normalizePath(idx()))).toEqual([]);
+      } finally {
+        project.evict();
+      }
+    }
+  });
+
+  it('refuses a private rename to its current bare name', async () => {
+    const before = 'export class C { #p = 1; read() { return this.#p; } }\n';
+    writeFileSync(idx(), before);
+    await expect(rename(idx(), '#p', 'p')).rejects.toMatchObject({
+      name: 'InvalidIdentifierError', code: 'InvalidIdentifier',
+    });
+    expect(readFileSync(idx(), 'utf8')).toBe(before);
+  });
+
   it('preserves surrounding formatting exactly (including CRLF)', async () => {
     writeFileSync(idx(), 'export function greet( who : string ) : string {\r\n  return who;\r\n}\r\n');
     const p = await rename(idx(), 'greet', 'salute');
