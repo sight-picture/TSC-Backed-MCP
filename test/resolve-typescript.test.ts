@@ -1,8 +1,8 @@
 import { describe, expect, it, onTestFinished, type TestContext } from 'vitest';
 import { createRequire } from 'node:module';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, parse, resolve } from 'node:path';
+import { join, parse, resolve } from 'node:path';
 import {
   MAX_TS_VERSION,
   MIN_TS_VERSION,
@@ -17,10 +17,8 @@ import { errorCodeOf } from '../src/core/error-codes.js';
 const MATRIX_VERSION = '5.6.3';
 const realProject = resolve('test/matrix', `ts-${MATRIX_VERSION}`);
 
-// A scratch dir with no node_modules anywhere above it: directly under the filesystem root where
-// that is writable (Windows), else under the OS temp dir (POSIX `/` needs root). The ancestor check
-// keeps the "unresolvable" premise honest whichever location is used.
-function scratchWithoutNodeModules(onTestFinished: OnTestFinished): string {
+// Keep the fixture outside the repo so it cannot inherit the repo's TypeScript.
+function scratchWithoutTypeScript(onTestFinished: OnTestFinished): string {
   let dir: string;
   try {
     dir = mkdtempSync(join(parse(process.cwd()).root, 'tsc-mcp-noresolve-'));
@@ -30,11 +28,14 @@ function scratchWithoutNodeModules(onTestFinished: OnTestFinished): string {
     dir = mkdtempSync(join(tmpdir(), 'tsc-mcp-noresolve-'));
   }
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
-  for (let p = dirname(dir); ; p = dirname(p)) {
-    expect(existsSync(join(p, 'node_modules')), `${p}/node_modules would make typescript resolvable`).toBe(false);
-    if (dirname(p) === p) break;
-  }
-  return dir;
+  const workspaceDir = join(dir, 'workspace');
+  mkdirSync(join(dir, 'node_modules', '.vite'), { recursive: true });
+  mkdirSync(workspaceDir);
+  const require = createRequire(import.meta.url);
+  expect(() => require.resolve('typescript', { paths: [workspaceDir] })).toThrowError(
+    expect.objectContaining({ code: 'MODULE_NOT_FOUND' }),
+  );
+  return workspaceDir;
 }
 
 describe('resolveTypeScript', () => {
@@ -44,8 +45,8 @@ describe('resolveTypeScript', () => {
     expect(r.resolvedFrom.replace(/\\/g, '/')).toContain(`/ts-${MATRIX_VERSION}/node_modules/typescript/`);
   });
 
-  it('throws with the attempted chain when typescript is unresolvable', ({ onTestFinished }) => {
-    const dir = scratchWithoutNodeModules(onTestFinished);
+  it('throws with the attempted chain when ancestor node_modules contains only an unrelated cache', ({ onTestFinished }) => {
+    const dir = scratchWithoutTypeScript(onTestFinished);
     expect(() => resolveTypeScript(dir)).toThrowError(TsResolutionError);
     try {
       resolveTypeScript(dir);
