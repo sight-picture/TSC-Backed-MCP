@@ -137,8 +137,7 @@ describe.skipIf(process.platform !== 'win32')('typeHierarchy with a case-variant
     expect(subs(h)).toEqual(['Derived', 'Leaf']);
   });
 
-  // A class expression bound to a const has no heritage roots, so only the position-inside-span
-  // check drops the queried declaration itself: it must hold under a case-variant spelling too.
+  // Bound class expressions also exclude their semantic root under a case-variant spelling.
   it('asked at `const K = class` through an upper-cased path: not among its own subs', async () => {
     const p = tmpProject({ 'k.ts': 'export const K = class {};\n' });
     const file = join(p.src, 'k.ts');
@@ -262,5 +261,38 @@ describe('typeHierarchy: subs across projects', () => {
     const h = await hierarchy(join(dir, 'tsconfig.json'), at(file, 'Root'));
     expect(subs(h)).toEqual(['FromA', 'FromB']);
     expect((h as Hier & { projects: string[] }).projects).toHaveLength(2);
+  });
+});
+
+
+describe('typeHierarchy: semantic class-value heritage', () => {
+  it.each(['K =', 'Inner extends', 'K {}', 'ctor'])('resolves bound, internal, usage and nullable constructor identity at %s', async (needle) => {
+    const p = tmpProject({ 'v.ts': 'export interface I {}\nexport class Base implements I {}\nexport const K = class Inner extends Base {};\nexport class D extends K {}\nexport function f(ctor?: typeof K) {}\n' });
+    const file = join(p.src, 'v.ts');
+    const h = await hierarchy(p.tsconfig, at(file, needle));
+    expect(supers(h)).toEqual(['Base(class,extends,d1)', 'I(interface,implements,d2)']);
+    expect(subs(h)).toEqual(['D']);
+  });
+
+  it('finds transitive descendants through class values, excludes import bindings, and reports bound names once', async () => {
+    const p = tmpProject({
+      'base.ts': 'export class Base {}\nexport const K = (class Inner extends Base {});\nexport class D extends K {}\nexport const Anon = class extends Base {};\nexport class Leaf extends Anon {}\nexport default class extends Base {}\n',
+      'use.ts': "import { Base as B } from './base.js';\nexport class E extends B {}\n",
+    });
+    const h = await hierarchy(p.tsconfig, at(join(p.src, 'use.ts'), 'B }'));
+    expect(subs(h)).toEqual(['Anon', 'D', 'E', 'K', 'Leaf', 'export default class extends Base {}']);
+    expect(h.subs.total).toBe(6);
+    const k = h.subs.items.find(s => s.text === 'K')!;
+    expect(k.kind).toBe('class');
+    expect(supers(await hierarchy(p.tsconfig, at(join(p.src, 'base.ts'), 'Leaf extends')))).toEqual(['Base(class,extends,d2)']);
+    expect(supers(await hierarchy(p.tsconfig, at(join(p.src, 'base.ts'), 'D extends')))).toEqual(['Inner(class,extends,d1)', 'Base(class,extends,d2)']);
+  });
+
+  it.each(['class Inner', 'class extends'])('raw %s node has ancestry and never lists itself', async (needle) => {
+    const text = 'export class Base {}\nexport const K = class Inner extends Base {};\nexport class D extends K {}\nexport default class extends Base {}\n';
+    const p = tmpProject({ 'v.ts': text });
+    const h = await hierarchy(p.tsconfig, { file: join(p.src, 'v.ts'), position: text.indexOf(needle) });
+    expect(supers(h)).toEqual(['Base(class,extends,d1)']);
+    expect(subs(h)).toEqual(needle === 'class Inner' ? ['D'] : []);
   });
 });
