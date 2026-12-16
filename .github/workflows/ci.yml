@@ -2,7 +2,7 @@ name: CI
 
 # Runs the documented validation gate (AGENTS.md "Validation runtime"; addenda `ci_equivalent`):
 #   npm run typecheck && npm test
-# on a windows + ubuntu matrix (`test`). `gate` is the required check (ruleset on main): it always
+# on a Windows, Ubuntu and macOS matrix (`test`). `gate` is the required check (ruleset on main): it always
 # runs and passes only for a proven docs-only change or a fully green matrix, so a docs PR merges
 # in seconds without the suite and nothing else can pass without it.
 
@@ -16,6 +16,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
+  # A newer PR run cancels the in-progress run. Manual dispatches let it finish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -37,16 +38,17 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-          PUSH_AFTER: ${{ github.sha }}
         run: |
-          if [ "$EVENT" = pull_request ]; then base=$PR_BASE; head=$PR_HEAD; else base=$PUSH_BEFORE; head=$PUSH_AFTER; fi
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "code=true" | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # Docs = ai_docs/** and Markdown at any depth. No test or source reads them (verified 2026-09-24).
           # -z: raw NUL-terminated paths; line output C-quotes non-ASCII and special names. A file, not a
           # pipe or `<(...)`, so the diff's own exit status is what proves the list complete.
           code=true
           list=$(mktemp)
-          if git diff -z --no-renames --name-only "$base...$head" >"$list" 2>/dev/null && [ -s "$list" ]; then
+          if git diff -z --no-renames --name-only "$PR_BASE...$PR_HEAD" >"$list" 2>/dev/null && [ -s "$list" ]; then
             code=false
             while IFS= read -r -d '' path; do
               # %q behind a prefix: a raw name must never start a log line (`::` is a workflow command).
@@ -70,7 +72,8 @@ jobs:
       matrix:
         # windows: the platform the server ships on (case-folding paths, rename-over-read-only);
         # ubuntu: POSIX semantics (case-sensitive paths, directory-governed writes), ~5x faster.
-        os: [windows-latest, ubuntu-latest]
+        # macOS: Darwin realpath and default filesystem behavior.
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     # A healthy Windows run takes ~11 min; the 6 h default would burn 2x-billed minutes on a hang.
     timeout-minutes: 25
