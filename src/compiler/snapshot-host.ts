@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
+import { withReadHandle } from '../core/read-handle.js';
 
 const MISSING = 'missing';
 
@@ -38,14 +38,16 @@ export class ScriptVersions {
   version(fileName: string): string {
     const forced = this.#forced.get(fileName) ?? 0;
     try {
-      const s = statSync(fileName);
-      let cached = this.#hashes.get(fileName);
-      if (!cached || cached.mtimeMs !== s.mtimeMs || cached.size !== s.size) {
-        const hash = createHash('sha1').update(readFileSync(fileName)).digest('hex');
-        cached = { mtimeMs: s.mtimeMs, size: s.size, hash };
-        this.#hashes.set(fileName, cached);
-      }
-      return `${cached.hash}:${forced}`;
+      // One handle for stat + read: they describe the same file even if the path is swapped between them.
+      return withReadHandle(fileName, (s, read) => {
+        let cached = this.#hashes.get(fileName);
+        if (!cached || cached.mtimeMs !== s.mtimeMs || cached.size !== s.size) {
+          const hash = createHash('sha1').update(read()).digest('hex');
+          cached = { mtimeMs: s.mtimeMs, size: s.size, hash };
+          this.#hashes.set(fileName, cached);
+        }
+        return `${cached.hash}:${forced}`;
+      });
     } catch {
       this.#hashes.delete(fileName);
       return `${MISSING}:${forced}`;

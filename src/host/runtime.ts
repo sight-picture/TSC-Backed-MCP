@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
+import { withReadHandle } from '../core/read-handle.js';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { PathEscapeError, assertWithinRoot, normalizePath } from '../core/paths.js';
 import { WorkspaceRegistry, type WorkspaceEntry } from '../core/workspace-registry.js';
@@ -63,8 +64,14 @@ function resolveConfigPath(path: string): string {
   if (CONFIG_NAME.test(basename(path))) return path;
   let text: string;
   try {
-    text = readFileSync(path, 'utf8');
+    // The stat checks above only pick which path to open; the regular-file decision and the read both
+    // use the one open handle, so a path swapped after those checks cannot change what is parsed.
+    text = withReadHandle(path, (stat, read) => {
+      if (!stat.isFile()) throw new WorkspaceLoadError(`${echo(path)} is not a regular file`);
+      return read().toString('utf8');
+    });
   } catch (error) {
+    if (error instanceof WorkspaceLoadError) throw error;
     const reason =
       error instanceof Error
         ? 'code' in error && typeof error.code === 'string' ? error.code : error.message

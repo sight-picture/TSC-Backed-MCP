@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { hashContent } from '../core/hash.js';
@@ -9,8 +10,24 @@ export type UndoState = { records: UndoRecord[]; seq: number };
 
 // A session scratchpad, never the repo (design: ai_docs/design/2026-09-21-tsc-mcp-design.md:254).
 // Mirrors TS_MCP_READONLY (file-writer.ts:40): an env var override, with a sane default.
-function stateDir(): string {
-  return process.env.TS_MCP_STATE_DIR ?? join(tmpdir(), 'tsc-mcp-undo');
+// The default lives in the shared temp dir, so on POSIX it is per-user (a fixed name in a world-writable
+// /tmp could be pre-created by another user) and ensureStateDir() proves it is ours and private.
+// Windows' tmpdir() is already per-user.
+export function stateDir(): string {
+  if (process.env.TS_MCP_STATE_DIR) return process.env.TS_MCP_STATE_DIR;
+  const uid = typeof process.getuid === 'function' ? process.getuid() : undefined;
+  return join(tmpdir(), uid === undefined ? 'tsc-mcp-undo' : `tsc-mcp-undo-${uid}`);
+}
+
+/** Create the state dir 0o700 and, on POSIX, refuse one that is a symlink or owned by someone else. */
+function ensureStateDir(dir: string): void {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (typeof process.getuid !== 'function') return;
+  const st = lstatSync(dir);
+  if (!st.isDirectory() || st.uid !== process.getuid()) {
+    throw new Error(`state dir ${dir} is not a directory owned by the current user`);
+  }
+  if ((st.mode & 0o077) !== 0) chmodSync(dir, 0o700);
 }
 
 // Keyed by pathKey(configPath), NOT workspaceId: `ws_N` is an in-process counter reassigned from 0
@@ -48,8 +65,17 @@ export function loadUndoState(configPath: string): UndoState | undefined {
 export function saveUndoState(configPath: string, records: readonly UndoRecord[], seq: number): string[] {
   try {
     const file = stateFile(configPath);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify({ records, seq }), 'utf8');
+    ensureStateDir(dirname(file));
+    // Exclusive create (never follows a pre-planted path) at 0o600, then rename into place so a reader
+    // never sees a torn file.
+    const tmp = `${file}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
+    try {
+      writeFileSync(tmp, JSON.stringify({ records, seq }), { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+      renameSync(tmp, file);
+    } catch (e) {
+      rmSync(tmp, { force: true });
+      throw e;
+    }
     return [];
   } catch (e) {
     return [`could not persist undo state: ${e instanceof Error ? e.message : String(e)}`];
