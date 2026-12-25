@@ -15,7 +15,7 @@
 | Assumptions | Source establishes shipped presence; test files establish coverage intent, not current passing status |
 | Envelope | Agents use multiple workspaces and overlapping interruptible requests; each worker uses its workspace compiler. Do not narrow existing concurrency guarantees |
 | Prerequisites | Record operator decisions for public APIs, tools/list growth, new dependencies and persisted undo before dependent implementation; cold-plan each mechanism |
-| Budget | This planning change: documentation and backlog tracking only (31 files, approved over the 10-file budget 2026-12-25); zero production files/public interfaces. Future L rows need measured file lists and operator D6 check-in before over-budget work |
+| Budget | This planning change: documentation and backlog tracking only (31 files, over the 10-file check-in; landed on the operator instruction of 2026-12-25 to land this branch); zero production files/public interfaces. Future L rows need measured file lists and operator D6 check-in before over-budget work |
 | Optional work | None |
 
 Linked future rows are filed in the [backlog](../backlog.md); the operator approved publishing these plans and rows on 2026-12-25. Source citations were re-checked against 2e6d392. Publishing these plans does not approve them or any proposed API.
