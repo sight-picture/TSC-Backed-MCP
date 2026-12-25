@@ -1,0 +1,26 @@
+# catalog-s3-refactor-edits — BLOCKED: operator contract approval pending
+
+**row:** `catalog-s3-refactor-edits` · **pri:** `Medium` · **size:** `L` · **deps:** `catalog-s3-preview-builder`
+
+## Anchors
+
+- ai_docs/plans/2026-12-16-s3-language-service-edits.md
+- ai_docs/design/2026-09-21-tsc-mcp-design.md
+- src/tools/catalog.ts
+- src/compiler/edits.ts
+- src/worker/handlers/edits.ts
+- src/host/runtime.ts
+
+## Acceptance
+
+- refactor/extract_method/extract_variable pairs share TS refactor mechanism; discover and select expected refactor, extraction preserves code around edited spans Include opt-in layer-5 preview/apply/revert of every exposed operation in a disposable real-repo worktree; reject affected dependency-graft paths, prove exact edited tree/diagnostics policy, restore hashes and verify primary HEAD/status/worktree list plus dependency survival. Run alone; never in CI or parallel gates.
+
+## Evidence
+
+At d9e7dec7e7c926fb67bbf750bda553ae353f7ce1, src/tools/catalog.ts:22–47 registers the existing 24 descriptors; the proposed mechanisms are absent. Parent/S1 catalog and source seams substantiate this feature proposal, not a current failing-test claim.
+
+## Context
+
+refactor/extract_method/extract_variable pairs share TS refactor mechanism; discover and select expected refactor, extraction preserves code around edited spans
+
+Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Public/API/tools-list/dependency/undo decisions remain unapproved. Dependencies: catalog-s3-preview-builder. Re-derive provisional L scope and distinct mechanisms before cold implementation planning. New public contracts need operator approval. The text-only S3 subset refuses action output that requires file operations, never truncates it; supporting such output depends on catalog-s4-operation-transaction.

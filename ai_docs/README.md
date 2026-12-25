@@ -14,6 +14,7 @@ Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` �
 | Session workflow, PR process, backlog closure | `workflow.md` |
 | Open work / deferred items | `backlog.md` |
 | Design authority / binding spec | `design/2026-09-21-tsc-mcp-design.md` |
+| Future catalog implementation planning | [S2](plans/2026-12-16-s2-analysis-catalog.md), [S3](plans/2026-12-16-s3-language-service-edits.md), [S4](plans/2026-12-16-s4-file-operations.md), [S5](plans/2026-12-16-s5-lifecycle-validation.md) |
 | Tool input/output conventions, tool contracts, catalog roadmap | `design/2026-09-23-s1-read-surface-design.md` |
 
 ## Top-level anchors
@@ -34,6 +35,15 @@ Agent-facing documentation for tsc-backed-mcp. Bootstrap order: `../AGENTS.md` �
 | [design/2026-09-23-s1-read-surface-design.md](design/2026-09-23-s1-read-surface-design.md) | Catalog slice S1: agent-facing read surface conventions, tool contracts, and the S1–S5 roadmap |
 | [design/2026-09-24-ts7-lsp-spike.md](design/2026-09-24-ts7-lsp-spike.md) | TS 7 backend spike: `tsc --lsp` vs the LanguageService backend, per-tool diff, go/no-go and sized plan |
 | [plans/2026-12-16-project-membership-freshness.md](plans/2026-12-16-project-membership-freshness.md) | Reviewed retained project-membership and freshness design |
+
+## Catalog slice plans
+
+| Document | Purpose |
+|---|---|
+| [plans/2026-12-16-s2-analysis-catalog.md](plans/2026-12-16-s2-analysis-catalog.md) | S2 — analysis catalog plan; proposed contracts remain operator-gated |
+| [plans/2026-12-16-s3-language-service-edits.md](plans/2026-12-16-s3-language-service-edits.md) | S3 — LanguageService edit plan; proposed contracts remain operator-gated |
+| [plans/2026-12-16-s4-file-operations.md](plans/2026-12-16-s4-file-operations.md) | S4 — file operations and caller edits plan; proposed contracts remain operator-gated |
+| [plans/2026-12-16-s5-lifecycle-validation.md](plans/2026-12-16-s5-lifecycle-validation.md) | S5 — lifecycle evidence and writer validation plan; proposed contracts remain operator-gated |
 
 ## Reusable prompts
 
