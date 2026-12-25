@@ -102,7 +102,6 @@
 | `uncoded-host-errors` | Low | — | **BLOCKED: operator approval of new public error codes.** Give the remaining named host errors codes. [type: bug] [source: remediation-20261214] | L | items/uncoded-host-errors.md |
 | `diagnostic-summary-tail-accounting` | Low | — | **BLOCKED: D8 name/units/zero presence.** **Expose diagnostic-code omission accounting** [type: defect] [source: s1-read-surface-review-20260923] | S | items/diagnostic-summary-tail-accounting.md |
 | `ts7-spike-metric-ranges` | Low | — | BLOCKED: original run receipts not located. **Recompute historical spike ranges** — Establish provenance then align claimed runs. [type: docs] [source: backlog-remediate-20260924T201124Z] | S | items/ts7-spike-metric-ranges.md |
-| `mcp-e2e-eof-test-budget` | Low | — | **Fit the stdin-EOF test's inner budgets under its limit** — a slow step must fail with its own message; keep the 5 s exit assertion. [type: test] [source: remediation-20261225] | S | items/mcp-e2e-eof-test-budget.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer
