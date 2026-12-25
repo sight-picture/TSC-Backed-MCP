@@ -18,7 +18,7 @@
 | Budget | This planning change: six Markdown files, zero production files/public interfaces. Future L rows need measured file lists and operator D6 check-in before over-budget work |
 | Optional work | None |
 
-Publication is blocked until all linked future rows exist through backlog.mjs and the operator approves the complete documentation/bookkeeping budget. Item links in a local draft may be unresolved; draft-payload verification is not live-link proof. Approval of these plans does not approve proposed APIs.
+Linked future rows are filed in the [backlog](../backlog.md); the operator approved publishing these plans and rows on 2026-12-25. Source citations were re-checked against 2e6d392. Approval of these plans does not approve proposed APIs.
 
 ## Status and proposed scope
 
@@ -60,7 +60,7 @@ Use existing tests/fixtures before adding new ones; require observed failing bas
 
 | Mechanism | Source / existing tests |
 |---|---|
-| LRU and pinning | src/compiler/project.ts:116–136; src/worker/context.ts:71–100; src/worker/handlers.ts:57–62,141; src/worker/handlers/edits.ts:64–66; src/host/runtime.ts:267,276,285,326–330 |
+| LRU and pinning | src/compiler/project.ts:116–136; src/worker/context.ts:71–100; src/worker/handlers.ts:57–62,141; src/worker/handlers/edits.ts:73–75; src/host/runtime.ts:274,283,292,333–337 |
 | LRU coverage | test/lru-eviction.test.ts:59–143: rebuild, pins, retain filtering, overlapping request, under-cap and config cases |
 | Rename layer 5 | test/smoke/worktree-apply.test.ts:23–33,60,163–226: opt-in TradeWise preview/apply/revert, graft write guard, exact changed files, hash restoration and primary/dependency survival |
 

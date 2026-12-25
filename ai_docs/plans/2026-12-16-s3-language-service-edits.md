@@ -18,7 +18,7 @@
 | Budget | This planning change: six Markdown files, zero production files/public interfaces. Future L rows need measured file lists and operator D6 check-in before over-budget work |
 | Optional work | None |
 
-Publication is blocked until all linked future rows exist through backlog.mjs and the operator approves the complete documentation/bookkeeping budget. Item links in a local draft may be unresolved; draft-payload verification is not live-link proof. Approval of these plans does not approve proposed APIs.
+Linked future rows are filed in the [backlog](../backlog.md); the operator approved publishing these plans and rows on 2026-12-25. Source citations were re-checked against 2e6d392. Approval of these plans does not approve proposed APIs.
 
 ## Status and proposed scope
 
