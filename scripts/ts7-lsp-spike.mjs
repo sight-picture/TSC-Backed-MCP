@@ -18,7 +18,7 @@
 // with inherited stdio (on POSIX it execve()s into the exe). Memory is then sampled on the launcher,
 // not tsc.exe, so the default spawns the exe directly.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -186,8 +186,9 @@ class LspClient {
     this.#child = child;
     this.#trace = trace;
     child.stdout.on('data', (d) => this.#onData(d));
+    child.stderr.setEncoding('utf8');
     child.stderr.on('data', (d) => {
-      if (this.stderr.length < 8000) this.stderr += d.toString('utf8');
+      if (this.stderr.length < 8000) this.stderr += d;
     });
     child.on('exit', (code, signal) => {
       this.exited = { code, signal };
@@ -279,7 +280,7 @@ function memoryMb(pid) {
 
 // Direct children of `pid`, or null when they could not be enumerated: null is NOT "none", so the
 // leftover check reports it as unknown instead of passing.
-function childPids(pid) {
+export function childPids(pid) {
   try {
     if (process.platform === 'win32') {
       const out = execFileSync(
@@ -289,8 +290,17 @@ function childPids(pid) {
       );
       return out.split(/\s+/).filter(Boolean).map(Number);
     }
-    const out = execFileSync('ps', ['-o', 'pid=', '--ppid', String(pid)], { encoding: 'utf8' });
-    return out.split(/\s+/).filter(Boolean).map(Number);
+    const out = execFileSync('ps', ['-e', '-o', 'pid=,ppid='], { encoding: 'utf8' });
+    const children = [];
+    for (const row of out.split(/\r?\n/)) {
+      if (!row.trim()) continue;
+      const fields = row.trim().split(/\s+/);
+      if (fields.length !== 2 || !fields.every((field) => /^\d+$/.test(field))) return null;
+      const [child, parent] = fields.map(Number);
+      if (!Number.isSafeInteger(child) || child <= 0 || !Number.isSafeInteger(parent) || parent < 0) return null;
+      if (parent === pid) children.push(child);
+    }
+    return children;
   } catch {
     return null;
   }
@@ -298,7 +308,7 @@ function childPids(pid) {
 
 // Alive pids among `known` plus the current children of `parent`; null when the children could
 // not be enumerated (the caller reports "unknown").
-function leftovers(known, parent) {
+export function leftovers(known, parent) {
   const kids = childPids(parent);
   return kids === null ? null : [...new Set([...known, ...kids])].filter(alive);
 }
@@ -674,7 +684,7 @@ function diffRename(lspHits, backendFiles) {
   return { lspEdits: lspHits.length, backendEdits: Object.values(b).reduce((s, n) => s + n, 0), mismatch };
 }
 
-function compare(lspReport, backendReport) {
+export function compare(lspReport, backendReport) {
   const out = {};
   for (const tool of ['references', 'rename', 'implementation', 'callers', 'symbols']) {
     const l = lspReport.tools[tool] ?? {};
@@ -682,9 +692,11 @@ function compare(lspReport, backendReport) {
     out[tool] = {};
     for (const key of Object.keys(l)) out[tool][key] = tool === 'rename' ? diffRename(l[key], b[key]) : diffHits(l[key], b[key]);
   }
-  const lDiag = Object.values(lspReport.tools.diagnostics ?? {}).flatMap((x) => (Array.isArray(x) ? x : []));
+  const byFile = lspReport.tools.diagnostics ?? {};
+  const results = Object.values(byFile);
+  const lDiag = results.every(Array.isArray) ? results.flat() : byFile;
   const bDiag = backendReport?.tools.diagnostics?.files;
-  out.diagnostics = { all: diffHits(lDiag, Array.isArray(bDiag) ? bDiag : bDiag ? [] : undefined) };
+  out.diagnostics = { all: diffHits(lDiag, bDiag) };
   return out;
 }
 
@@ -756,7 +768,9 @@ async function main() {
   }
 }
 
-main().catch((e) => {
-  console.error(e?.stack ?? e);
-  process.exitCode = 1;
-});
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  main().catch((e) => {
+    console.error(e?.stack ?? e);
+    process.exitCode = 1;
+  });
+}

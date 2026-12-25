@@ -1,23 +1,23 @@
-# diagnostics-tool-followups — diagnostics-tool-followups
+# diagnostics-tool-followups — BLOCKED: D8 surfaces/representation
 
 **row:** `diagnostics-tool-followups` · **pri:** `Low` · **size:** `M`
 
 ## Anchors
 
-- `src/worker/handlers/diagnostics.ts`
 - `src/tools/shape.ts`
-- `src/tools/project-diagnostics.ts`
+- `test/tools-diagnostics.test.ts`
+- `test/diagnostic-details.test.ts`
 
 ## Acceptance
 
-- [ ] Each gap is fixed or documented, with tests, including the related-info cap.
-- [ ] The project_diagnostics description states the first-in-graph-order owner rule.
+- [ ] Obtain D8 operator decision on candidate surfaces and representation before implementation; examples in amended report are proposals only.
+- [ ] Implement only approved representation, preserving path spelling/relativization and existing fields; cover external/contained/alias paths for approved surfaces.
+- [ ] Update tool-surface to chosen contract. Related-cap coverage is separate; no arbitrary string limits or spanless fallback.
 
 ## Evidence
 
-- Code review of S1 Tasks 16-17. — cold code review of S1 Tasks 1-22 (2026-09-23).
-Field test 2026-09-24: diagnostic_details related[] on TS2551 in a TradeWise copy returned file 'C:/Code-Repo/TradeWise/frontend/node_modules/typescript/lib/lib.es5.d.ts' (absolute, outside the copy's root) with no external flag. NoDiagnostic/NoOwner messages also carry absolute paths (~350 B each under a long root).
+Reach L1; origin pre-existing; severity P2 conditional on intended classification contract; route I5. Historical related-path field test and current diagnosticDetailsResult dropping relativizer.external establish inherited external-related gap. S1 Results external group-key rule settles grouped project diagnostics but does not prescribe other flat surfaces. Candidates for same-mechanism sweep: diagnostic_details.file/related, workspace_diagnostics.topFiles, project_diagnostics.unchecked. No secret leak demonstrated. Explicitly exclude failed-project paths, workspace_load/status, and error prose.
 
 ## Notes
 
-2026-12-14 reviewed plan, not implemented (two review rounds still found gaps): keep spanless per-file diagnostics at line 1 (fixes [], no getCodeFixesAtPosition) but EXCLUDE them when `text` is given; red test = tagged template with a lib lacking TemplateStringsArray (noLib TS2318 is an options diagnostic); cap message and related[].message at 2000 and writer deltas at 300 with core/text cutUnits (delta identity is computed earlier in host/apply.ts); add external/queriedFileExternal on topFiles, related, unchecked and the diagnostic_details file; add byCodeOmitted; related-cap test through an extracted helper; the shorter `project` param text must still say first in graph order (tools/list is 21545 of 21548 bytes) with a test; document absolute paths in errors; record that files validation already refuses missing paths and directories. Additive output, no ADR.
+Supersedes Dec14 prescriptions and previous settled external-envelope claim. Production related cap5/relatedOmitted and missing path/directory/files.min1 validation are already satisfied. Tagged-template probe gives no per-file diagnostics; spanless reach unproved L4/I7, no row/fix.

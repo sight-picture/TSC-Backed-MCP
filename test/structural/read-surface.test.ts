@@ -123,8 +123,11 @@ describe('structural: tool descriptions are budgeted', () => {
     });
   });
 
-  it('describes symbol search substring matching on the wire', async () => {
-    const tool = (await listedTools()).find((entry) => entry.name === 'symbol_search');
+  it('describes symbol search matching and diagnostic ownership on the wire', async () => {
+    const tools = await listedTools();
+    const project = tools.find((entry) => entry.name === 'project_diagnostics')?.inputSchema.properties?.project;
+    expect.soft(project).toHaveProperty('description', expect.stringContaining('first in graph order'));
+    const tool = tools.find((entry) => entry.name === 'symbol_search');
     expect.soft(tool?.description).toContain('Substrings can match word starts or capitals.');
     expect.soft(tool?.description).toContain('Query chunks with capitals can match midword in exact case.');
     expect.soft(tool?.inputSchema.properties?.query).toHaveProperty('description', 'Name or pattern. See tool description.');

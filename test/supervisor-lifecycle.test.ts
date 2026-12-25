@@ -1,11 +1,12 @@
 import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Supervisor bookkeeping under hostile event orderings (late stderr chunks, a child that emits
 // 'error' but never 'exit', a synchronous send failure). Real workers cannot be made to do these on
 // demand, so `fork` is replaced by a controllable fake; everything else is the real Supervisor.
 class FakeChild extends EventEmitter {
-  stderr = new EventEmitter();
+  stderr = new PassThrough();
   sendThrows: Error | undefined;
   killed = false;
   send(msg: { id: number; kind: string }, cb?: (err: Error | null) => void): boolean {
@@ -50,15 +51,39 @@ afterEach(() => sup.killAll());
 const chunk = (s: string) => Buffer.from(s, 'utf8');
 
 describe('Supervisor: per-child stderr (M4)', () => {
+  const splitCases = ['é', '€', '😀'].flatMap((text) => {
+    const bytes = chunk(text);
+    return Array.from({ length: bytes.length - 1 }, (_, index) => ({
+      text, chunks: [bytes.subarray(0, index + 1), bytes.subarray(index + 1)],
+    }));
+  });
+  splitCases.push({ text: '😀', chunks: [...chunk('😀')].map((byte) => Buffer.from([byte])) });
+
+  it.each(splitCases)('preserves $text across stderr chunks $chunks', async ({ text, chunks }) => {
+    await sup.spawn('ws_1', 'C:/x/tsconfig.json');
+    const c = children[0]!;
+    c.stderr.write(chunk('before:'));
+    for (const bytes of chunks) c.stderr.write(bytes);
+    c.stderr.write(chunk(':after'));
+    const pending = sup.request('ws_1', { kind: 'hang' });
+    c.emit('exit', 3);
+    const err = (await pending.catch((e: unknown) => e)) as WorkerCrashError;
+    expect(err).toBeInstanceOf(WorkerCrashError);
+    expect(err.stderrTail).toBe('before:' + text + ':after');
+  });
+
   it("a respawned worker's crash tail holds only its own stderr, even if the killed one writes late", async () => {
     await sup.spawn('ws_1', 'C:/x/tsconfig.json');
     const [a] = children;
-    a!.stderr.emit('data', chunk('OLD-WORKER-NOISE'));
+    a!.stderr.write(chunk('OLD-WORKER-NOISE'));
+    const oldBytes = chunk('€');
+    a!.stderr.write(oldBytes.subarray(0, 1));
     sup.kill('ws_1');
     await sup.spawn('ws_1', 'C:/x/tsconfig.json');
     const b = children[1]!;
-    b.stderr.emit('data', chunk('NEW-WORKER-STDERR'));
-    a!.stderr.emit('data', chunk('LATE-CHUNK-FROM-KILLED-WORKER')); // arrives after the kill and the respawn
+    b.stderr.write(chunk('NEW-WORKER-STDERR-é'));
+    a!.stderr.write(oldBytes.subarray(1));
+    a!.stderr.write(chunk('LATE-CHUNK-FROM-KILLED-WORKER')); // arrives after the kill and the respawn
     a!.emit('exit', 0); // the killed child's exit must not disturb the new registration either
     expect(sup.has('ws_1')).toBe(true);
 
@@ -67,7 +92,7 @@ describe('Supervisor: per-child stderr (M4)', () => {
     const err = (await pending.catch((e: unknown) => e)) as WorkerCrashError;
     expect(err).toBeInstanceOf(WorkerCrashError);
     expect(err.exitCode).toBe(9);
-    expect(err.stderrTail).toBe('NEW-WORKER-STDERR');
+    expect(err.stderrTail).toBe('NEW-WORKER-STDERR-é');
   });
 
   it('a stderr chunk after exit or kill does not resurrect any state', async () => {
@@ -75,7 +100,7 @@ describe('Supervisor: per-child stderr (M4)', () => {
     const a = children[0]!;
     a.emit('exit', 1);
     expect(sup.has('ws_1')).toBe(false);
-    a.stderr.emit('data', chunk('after exit'));
+    a.stderr.write(chunk('after exit'));
     expect(sup.has('ws_1')).toBe(false);
     await sup.spawn('ws_1', 'C:/x/tsconfig.json');
     const pending = sup.request('ws_1', { kind: 'hang' });
@@ -87,8 +112,8 @@ describe('Supervisor: per-child stderr (M4)', () => {
   it('keeps only the last 2 KiB of a chatty worker', async () => {
     await sup.spawn('ws_1', 'C:/x/tsconfig.json');
     const c = children[0]!;
-    c.stderr.emit('data', chunk('a'.repeat(5000)));
-    c.stderr.emit('data', chunk('END'));
+    c.stderr.write(chunk('a'.repeat(5000)));
+    c.stderr.write(chunk('END'));
     const pending = sup.request('ws_1', { kind: 'hang' });
     c.emit('exit', 3);
     const err = (await pending.catch((e: unknown) => e)) as WorkerCrashError;
@@ -99,7 +124,7 @@ describe('Supervisor: per-child stderr (M4)', () => {
   it('never starts the tail with half a surrogate pair', async () => {
     await sup.spawn('ws_1', 'C:/x/tsconfig.json');
     const c = children[0]!;
-    c.stderr.emit('data', chunk('x\u{1F600}' + 'b'.repeat(2047)));
+    c.stderr.write(chunk('x\u{1F600}' + 'b'.repeat(2047)));
     const pending = sup.request('ws_1', { kind: 'hang' });
     c.emit('exit', 3);
     const err = (await pending.catch((e: unknown) => e)) as WorkerCrashError;

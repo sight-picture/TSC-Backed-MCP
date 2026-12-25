@@ -106,6 +106,12 @@ export const RESERVED_WORDS: ReadonlySet<string> = new Set([
  * (`if (x)!/re/.test(s)`), is read as division, so its letters read as code.
  */
 export function codeIdentifiers(text: string): Token[] {
+  return scanCodeIdentifiers(text).tokens;
+}
+
+/** Shared lexical scan; code slashes require compiler grammar for authoritative positions. */
+export function scanCodeIdentifiers(text: string): { tokens: Token[]; hasCodeSlash: boolean } {
+  let hasCodeSlash = false;
   const out: Token[] = [];
   const n = text.length;
   let i = 0;
@@ -183,7 +189,7 @@ export function codeIdentifiers(text: string): Token[] {
     while (i < n) {
       const c = text[i]!;
       if (c === '/' && text[i + 1] === '/') {
-        while (i < n && text[i] !== '\n') i++;
+        while (i < n && !isLineTerminator(text[i])) i++;
         continue;
       }
       if (c === '/' && text[i + 1] === '*') {
@@ -191,6 +197,7 @@ export function codeIdentifiers(text: string): Token[] {
         i = end < 0 ? n : end + 2;
         continue;
       }
+      if (c === '/') hasCodeSlash = true;
       if (c === '/' && regexAllowed() && regex()) {
         prevKind = OPERAND;
         continue;
@@ -280,11 +287,10 @@ export function codeIdentifiers(text: string): Token[] {
   }
 
   if (text.startsWith('#!')) {
-    const nl = text.indexOf('\n');
-    i = nl < 0 ? n : nl;
+    while (i < n && !isLineTerminator(text[i])) i++;
   }
   code(false);
-  return out;
+  return { tokens: out, hasCodeSlash };
 }
 
 /** Index of the first token whose start is >= `offset` (tokens are in source order). */

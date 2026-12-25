@@ -1,8 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ScriptVersions, createHostConfig } from '../src/compiler/snapshot-host.js';
+
+vi.mock('node:fs', { spy: true });
 
 let dir: string;
 let f: string;
@@ -14,6 +17,28 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('ScriptVersions', () => {
+  it('stats and reads through one open handle, never re-resolving the path (CodeQL js/file-system-race)', () => {
+    const statByPath = vi.spyOn(fs, 'statSync');
+    const fstat = vi.spyOn(fs, 'fstatSync');
+    const readByPath = vi.spyOn(fs, 'readFileSync');
+    try {
+      new ScriptVersions().version(f);
+      expect(statByPath).not.toHaveBeenCalledWith(f);
+      expect(readByPath).not.toHaveBeenCalledWith(f);
+      expect(readByPath).toHaveBeenCalledWith(expect.any(Number));
+      expect(fstat).toHaveBeenCalledTimes(1);
+    } finally {
+      fstat.mockRestore();
+      statByPath.mockRestore();
+      readByPath.mockRestore();
+    }
+  });
+
+  it('reports a missing file and a directory as the MISSING sentinel version', () => {
+    const v = new ScriptVersions();
+    expect(v.version(join(dir, 'gone.ts'))).toBe(v.version(dir));
+  });
+
   it('is stable across repeated reads of an unchanged file', () => {
     const v = new ScriptVersions();
     expect(v.version(f)).toBe(v.version(f));

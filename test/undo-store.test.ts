@@ -1,12 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadUndoState, saveUndoState } from '../src/host/undo-store.js';
+import { loadUndoState, saveUndoState, stateDir as defaultStateDir } from '../src/host/undo-store.js';
 import { commitEdit, revertLastEdit, type ApplyDeps } from '../src/host/apply.js';
 import { EditStore, type EditIo } from '../src/host/edit-store.js';
 import type { EditPreview, UndoRecord } from '../src/core/types.js';
 import { hashContent } from '../src/core/hash.js';
+
+vi.mock('node:fs', { spy: true });
 
 let tmpParent: string;
 let stateDir: string;
@@ -192,5 +195,53 @@ describe('undo-store', () => {
       expect((await commitEdit(deps, 'e1')).warnings).toEqual([]);
       expect((await revertLastEdit(deps)).warnings).toEqual([]);
     });
+  });
+});
+
+describe('undo-store file safety (CodeQL js/insecure-temporary-file)', () => {
+  it('publishes via exclusive-create temp file + rename, leaving no temp file behind', () => {
+    const rename = vi.spyOn(fs, 'renameSync');
+    const write = vi.spyOn(fs, 'writeFileSync');
+    try {
+      saveUndoState('/proj/tsconfig.json', [], 1);
+      expect(rename).toHaveBeenCalledTimes(1);
+      expect(write).toHaveBeenCalledWith(
+        expect.stringMatching(/\.tmp$/),
+        expect.any(String),
+        expect.objectContaining({ flag: 'wx', mode: 0o600 }),
+      );
+      expect(readdirSync(stateDir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+      expect(readdirSync(stateDir)).toHaveLength(1);
+    } finally {
+      rename.mockRestore();
+      write.mockRestore();
+    }
+  });
+
+  it('does not leave a temp file when the publish step fails', () => {
+    const rename = vi.spyOn(fs, 'renameSync').mockImplementation(() => {
+      throw new Error('rename boom');
+    });
+    try {
+      const warnings = saveUndoState('/proj/tsconfig.json', [], 1);
+      expect(warnings[0]).toContain('rename boom');
+      expect(readdirSync(stateDir)).toEqual([]);
+    } finally {
+      rename.mockRestore();
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('creates the state dir 0o700 and the file 0o600, tightening a loose dir', () => {
+    mkdirSync(stateDir, { mode: 0o777 });
+    chmodSync(stateDir, 0o777);
+    saveUndoState('/proj/tsconfig.json', [], 1);
+    expect(statSync(stateDir).mode & 0o777).toBe(0o700);
+    const [name] = readdirSync(stateDir);
+    expect(statSync(join(stateDir, name!)).mode & 0o777).toBe(0o600);
+  });
+
+  it.skipIf(process.platform === 'win32')('the default dir is per-user, not a fixed name in the shared temp dir', () => {
+    delete process.env.TS_MCP_STATE_DIR;
+    expect(defaultStateDir()).toBe(join(tmpdir(), `tsc-mcp-undo-${process.getuid!()}`));
   });
 });

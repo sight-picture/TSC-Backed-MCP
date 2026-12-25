@@ -252,12 +252,21 @@ describe('structural: FileWriter is the only write chokepoint', () => {
   // file-writer.ts is the sole writer to a WORKSPACE tree (its diskHasBom also opens read-only;
   // `open`/`openSync` count as write APIs because the flags are not decidable from text).
   // undo-store.ts persists undo state to the session scratchpad (TS_MCP_STATE_DIR, default
-  // os.tmpdir()/tsc-mcp-undo) — a target outside every workspace root, never derived from one, so
+  // os.tmpdir()/tsc-mcp-undo[-<uid>] on POSIX) — a target outside every workspace root, never derived from one, so
   // the invariant this guard actually protects (nothing writes into a loaded workspace except
   // FileWriter) still holds by construction.
-  it('no module other than file-writer.ts or undo-store.ts uses a node:fs write API', () => {
+  // core/read-handle.ts is the third, read-only exemption: it trips the scanner only because
+  // `openSync` is undecidable from text, so the next test pins that it opens with the literal 'r'.
+  it('no module other than file-writer.ts, undo-store.ts or core/read-handle.ts uses a node:fs write API', () => {
     const offenders = files.filter((f) => usesFsWriteApi(f.code)).map((f) => f.file);
-    expect(offenders.sort()).toEqual(['src/host/file-writer.ts', 'src/host/undo-store.ts']);
+    expect(offenders.sort()).toEqual(['src/core/read-handle.ts', 'src/host/file-writer.ts', 'src/host/undo-store.ts']);
+  });
+
+  it("core/read-handle.ts opens only with the literal 'r' flag and never writes", () => {
+    const code = files.find((f) => f.file === 'src/core/read-handle.ts')!.code;
+    const opens = [...code.matchAll(/\bopenSync\(([^)]*)\)/g)].map((m) => m[1]!.trim());
+    expect(opens).toEqual(["path, 'r'"]);
+    expect(code).not.toMatch(/\b(?:writeFile|appendFile|write|writeSync|truncate|ftruncate|unlink|rename|rm)\w*\s*\(/);
   });
 
   // An allow-listed importer that re-exports FileWriter stops being a chokepoint and becomes a

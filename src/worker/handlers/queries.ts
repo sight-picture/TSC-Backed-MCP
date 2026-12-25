@@ -68,14 +68,18 @@ export function usageQuery(
   ask: (p: ProjectHost, file: string, position: number) => readonly Span[],
   opts: QueryOpts = {},
 ): UsageRaw {
-  const file = normalizePath(String(req.file));
+  let file = normalizePath(String(req.file));
   const { projects: all } = refreshProjects(state);
   const owner = resolveReader(state, all, file);
+  file = owner.sourceFile(file).fileName;
   const loc = locate(owner, file, req);
   const seeing = projectsSeeing(healthy(state, all), file);
   const mk = hitFactory();
   const hits: RawHit[] = [];
-  for (const p of seeing) collect(p, ask(p, file, loc.position), file, loc.position, mk, opts, hits);
+  for (const p of seeing) {
+    const member = p.sourceFile(file).fileName;
+    collect(p, ask(p, member, loc.position), member, loc.position, mk, opts, hits);
+  }
   const failed = failedOf(state);
   return {
     ...capHits(hits, req.cap as number | undefined, parentDir(state.tsconfigPath)),
@@ -96,8 +100,9 @@ export function ownerQuery(
   ask: (owner: ProjectHost, file: string, position: number) => readonly Span[],
   opts: QueryOpts = {},
 ): UsageRaw {
-  const file = normalizePath(String(req.file));
+  let file = normalizePath(String(req.file));
   const owner = readerOf(state, file);
+  file = owner.sourceFile(file).fileName;
   const loc = locate(owner, file, req);
   const mk = hitFactory();
   const hits: RawHit[] = [];

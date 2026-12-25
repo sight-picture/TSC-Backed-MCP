@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { dirname } from 'node:path';
 import { ScriptVersions, createHostConfig } from './snapshot-host.js';
 import { readConfigTracked, resolveReferencePath, type ConfigInputs } from './config-inputs.js';
@@ -142,7 +143,7 @@ export class ProjectHost {
   }
 
   sourceFile(file: string): TsSourceFile {
-    const source = this.getProgram().getSourceFile(file);
+    const source = programSource(this.getProgram(), file);
     if (source === undefined) {
       throw new SourceUnreadableError(`cannot read ${file}: project ${this.node.path} lists it but no source text is available`);
     }
@@ -244,8 +245,54 @@ export function buildProjects(
 // for "which other projects already see this file", not "which one project owns it". The owner
 // is always included by construction: its own fileNames are config roots of its own Program.
 export function projectsSeeing(projects: ProjectHost[], file: string): ProjectHost[] {
-  const want = pathKey(file);
-  return projects.filter((p) =>
-    p.getProgram().getSourceFiles().some((sf) => pathKey(sf.fileName) === want),
-  );
+  return projects.filter((p) => programSource(p.getProgram(), file) !== undefined);
+}
+
+/** Resolve an existing Program member, retaining its compiler spelling across filesystem aliases. */
+export function programSource(program: TsProgram, file: string): TsSourceFile | undefined {
+  const direct = program.getSourceFile(file);
+  if (direct) return direct;
+  const real = physical(file);
+  if (real === undefined) return undefined;
+  const target = program.getSourceFile(real);
+  if (target) return target;
+  return physicalProgramSources(program, real)[0];
+}
+
+function physical(name: string): string | undefined {
+  try {
+    return fs.realpathSync.native(name);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
+    throw error;
+  }
+}
+
+/** All members of one physical source, in stable Program order (independent of input spelling). */
+export function physicalProgramSources(program: TsProgram, file: string): TsSourceFile[] {
+  return physicalSourceLookup(program)(file);
+}
+
+/** Reuse the ordered physical membership scan within one synchronous operation only. */
+export function physicalSourceLookup(program: TsProgram): (file: string) => TsSourceFile[] {
+  let groups: Map<string, TsSourceFile[]> | undefined;
+  return file => {
+    // Resolve each input anew, including missing targets; never retain an alias across requests.
+    const real = physical(file);
+    if (real === undefined) return [];
+    if (!groups) {
+      const ordered = new Map<string, TsSourceFile[]>();
+      for (const source of program.getSourceFiles()) {
+        const candidate = physical(source.fileName);
+        if (candidate === undefined) continue;
+        const key = pathKey(candidate);
+        const members = ordered.get(key);
+        if (members) members.push(source);
+        else ordered.set(key, [source]);
+      }
+      groups = ordered;
+    }
+    return groups.get(pathKey(real)) ?? [];
+  };
 }

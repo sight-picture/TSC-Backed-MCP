@@ -1,4 +1,4 @@
-import { LineIndex, codeIdentifiers, type Token } from '../core/position.js';
+import { LineIndex, codeIdentifiers, scanCodeIdentifiers, type Token } from '../core/position.js';
 import type { TsModule, TsNode, TsSourceFile } from './ts-types.js';
 
 type PositionCompiler = Pick<
@@ -13,14 +13,15 @@ type PositionCompiler = Pick<
   | 'forEachChild'
 >;
 
-/** Reuse the Program's JSX classification while retaining the pure scanner's source spellings. */
+/** Reuse the Program's slash grammar and JSX classification while retaining the pure scanner's source spellings. */
 export function sourcePositions(ts: PositionCompiler, source: TsSourceFile): { index: LineIndex; tokens: Token[] } {
   const index = new LineIndex(source.text);
+  const scanned = scanCodeIdentifiers(source.text);
   const containsJsx = (node: TsNode): boolean | undefined =>
     ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node) ||
     ts.forEachChild(node, containsJsx);
-  if (source.languageVariant !== ts.LanguageVariant.JSX || !containsJsx(source)) {
-    return { index, tokens: codeIdentifiers(source.text) };
+  if (!scanned.hasCodeSlash && (source.languageVariant !== ts.LanguageVariant.JSX || !containsJsx(source))) {
+    return { index, tokens: scanned.tokens };
   }
 
   const tokens: Token[] = [];

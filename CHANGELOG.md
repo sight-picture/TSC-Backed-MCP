@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Close three CodeQL file-system findings: persist undo state through an exclusive 0o600 temp file renamed into a per-user 0o700 directory on POSIX (the default dir is now `tsc-mcp-undo-<uid>` there, so undo history saved by an older build is not picked up once), and stat and read workspace configs and script versions through one open handle instead of re-resolving the path. No tool-surface change.
+- Fix TS 7 spike cleanup on Linux and macOS so clean exits report no leftover processes while enumeration failures remain unknown.
+- Preserve TS 7 spike diagnostics errors from either backend instead of comparing them as empty results.
+- Resolve division operands and regex literals using the workspace compiler when source contains code slashes, including code after comments or hashbangs ended by Unicode or carriage-return line breaks.
+- Validate the complete test suite on hosted macOS alongside Windows and Linux.
+- Run the complete CI suite deliberately on manual dispatch, without attempting an inapplicable git range.
+- State first-in-graph-order ownership explicitly in project diagnostics tool metadata.
+- Guard diagnostic related-information limits at five and six entries, including exact omission accounting.
+
+- Validate exact-root path tests against native canonical identity, including aliased temporary directories.
+- Fall back to a writable temporary directory when the missing-compiler test fixture encounters a read-only filesystem root.
+
+- Preserve split UTF-8 characters in worker stderr tails and related process consumers.
+
 ### Migration — next minor release
 
 - **BREAKING:** each `symbol_info` `type` and `signatures` entry is now capped at 4000 UTF-16 units on every supported TypeScript version and ends `… (truncated)` when cut. Strings previously returned whole can be shortened (a signature with a long literal or parameter list, or a long entry in a workspace with `noErrorTruncation`), and the full text is not retrievable through the tool. Within the cap, TypeScript 5.9 and 6.0 no longer elide members (`... 22 more ...`); 5.6 elides members as before; 5.7 and 5.8 are untested. Treat a value ending `… (truncated)` as incomplete. See [ADR 0007](docs/adr/0007-bounded-symbol-info-types.md).
@@ -15,6 +31,18 @@
 - Raw internal `ApplyResult`/`VerifyResult` warnings and `RawWriterResult` input change from `string[]` to `ApplyWarning[]`: ordinary strings or `{ kind: 'unchecked-files'; files: string[] }`. Deep-import integrations should migrate to supported MCP calls. Deliberate unsupported internal callers must distinguish strings from the payload and render its files relative to the workspace before presentation. MCP result warnings remain `string[]` with no schema change; unchecked in-root paths now render relative to the workspace, while external paths retain the existing `external` metadata. This change is scheduled for the next minor release; no version bump is included here.
 
 ### Fixed
+
+- Preserve existing build output and report setup steps when a post-merge rebuild lacks a usable local compiler.
+- Avoid repeated physical-source resolution that could stall hierarchy and rename requests, retaining per-request aliases and matching edit snapshots.
+
+- Type hierarchy now reports supertypes and transitive subtypes for accepted class values, including bound and anonymous class expressions.
+- Agent guidance now discovers and probes semantic tools; the README audit applies the ordinary public-repository budget.
+
+- Keep the private marker when renaming private fields, methods and accessors; private no-op renames are refused.
+- Reuse library addresses returned from linked workspaces, and keep rename edits and snapshots consistent across physical aliases.
+- Admit developer post-merge builds through the installed Windows machine validation gate and preserve admission/build failures.
+- The unresolved-TypeScript test fixture now tolerates unrelated ancestor node_modules directories while checking actual compiler resolution.
+- Agent changelog and CI guidance now point to the current direct Unreleased convention and existing workflow.
 
 - Fixed: a workspace root reached through a junction or symlink now yields correct workspace-relative paths for files the compiler spells through the link target (they were cut mid-name), and such hits are ordered as in-root before the result cap.
 - Fixed: bounded text (a hit's `src`, a diagnostic message, a worker's stderr tail) is no longer cut inside a surrogate pair.

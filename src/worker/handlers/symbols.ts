@@ -36,8 +36,9 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
     'symbolInfo',
     (state, req) => {
       const ts = state.ts;
-      const file = normalizePath(String(req.file));
+      let file = normalizePath(String(req.file));
       const owner = readerOf(state, file);
+      file = owner.sourceFile(file).fileName;
       const loc = locate(owner, file, req);
       const ls = owner.getLanguageService();
       const quick = ls.getQuickInfoAtPosition(file, loc.position);
@@ -108,8 +109,9 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
   [
     'enclosingSymbol',
     (state, req) => {
-      const file = normalizePath(String(req.file));
+      let file = normalizePath(String(req.file));
       const owner = readerOf(state, file);
+      file = owner.sourceFile(file).fileName;
       const { index, tokens } = owner.sourcePositions(file);
       let offset: number;
       let at: { line: number; character: number };

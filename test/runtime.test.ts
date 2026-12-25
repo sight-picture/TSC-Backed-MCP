@@ -97,8 +97,14 @@ describe('Runtime workspace lifecycle', () => {
       const metadata = vi.spyOn(fs, 'statSync').mockImplementation((...args) =>
         args[0] === path ? stat : actual.statSync(...args),
       );
+      // The config is read through an opened handle: hand back a real handle for a stand-in file and
+      // serve `{}` for reads of exactly that handle.
+      let standIn: number | undefined;
+      const open = vi.spyOn(fs, 'openSync').mockImplementation((...args) =>
+        args[0] === path ? (standIn = actual.openSync(tsconfig, 'r')) : actual.openSync(...args),
+      );
       const read = vi.spyOn(fs, 'readFileSync').mockImplementation((...args) =>
-        args[0] === path ? '{}' : actual.readFileSync(...args),
+        standIn !== undefined && args[0] === standIn ? Buffer.from('{}') : actual.readFileSync(...args),
       );
       const spawn = vi.spyOn(rt.supervisor, 'spawn');
       try {
@@ -120,6 +126,7 @@ describe('Runtime workspace lifecycle', () => {
       } finally {
         spawn.mockRestore();
         read.mockRestore();
+        open.mockRestore();
         metadata.mockRestore();
         exists.mockRestore();
         isFile.mockRestore();
@@ -165,6 +172,21 @@ describe('Runtime workspace lifecycle', () => {
     }
   });
 
+  it('reads a custom config through the handle it validated, never re-resolving the path (CodeQL js/file-system-race)', async () => {
+    const custom = join(root, 'build-config.json');
+    writeFileSync(custom, JSON.stringify({ extends: './tsconfig.json' }));
+    const readByPath = vi.spyOn(fs, 'readFileSync');
+    const spawn = vi.spyOn(rt.supervisor, 'spawn');
+    try {
+      await rt.load(custom).catch(() => undefined);
+      expect(readByPath).not.toHaveBeenCalledWith(custom, expect.anything());
+      expect(readByPath).toHaveBeenCalledWith(expect.any(Number));
+    } finally {
+      spawn.mockRestore();
+      readByPath.mockRestore();
+    }
+  });
+
   it('rejects a direct non-file input naming its path and kind', async () => {
     const stat = fs.statSync(tsconfig);
     const isFile = vi.spyOn(stat, 'isFile').mockReturnValue(false);
@@ -195,10 +217,10 @@ describe('Runtime workspace lifecycle', () => {
   ])('reports a custom config read failure using bounded %s', async (_label, failure, reason) => {
     const custom = join(root, 'build-config.json');
     writeFileSync(custom, JSON.stringify({ extends: './tsconfig.json' }));
-    const { readFileSync: actualRead } = await vi.importActual<typeof import('node:fs')>('node:fs');
-    const read = vi.spyOn(fs, 'readFileSync').mockImplementation((...args) => {
+    const { openSync: actualOpen } = await vi.importActual<typeof import('node:fs')>('node:fs');
+    const read = vi.spyOn(fs, 'openSync').mockImplementation((...args) => {
       if (args[0] === custom) throw failure;
-      return actualRead(...args);
+      return actualOpen(...args);
     });
     const spawn = vi.spyOn(rt.supervisor, 'spawn');
     try {
