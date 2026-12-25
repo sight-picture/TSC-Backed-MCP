@@ -65,6 +65,10 @@ describe('MCP server over stdio', () => {
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (data: string) => { stderr += data; });
     let sequence = 0;
+    // Everything before EOF shares one budget, so with the 5 s exit wait it stays under the 20 s test limit
+    // and a slow step fails with its own message instead of the runner's.
+    const setupDeadline = Date.now() + 14_000;
+    const setupLeft = () => Math.max(1, setupDeadline - Date.now());
     const pending = new Map<number, (message: { result?: unknown; error?: unknown }) => void>();
     lines.on('line', (line) => {
       const message = JSON.parse(line) as { id?: number; result?: unknown; error?: unknown };
@@ -75,7 +79,7 @@ describe('MCP server over stdio', () => {
       const timeout = setTimeout(() => {
         pending.delete(id);
         reject(new Error('Raw MCP request timed out: ' + method + '; ' + stderr));
-      }, 10_000);
+      }, Math.min(10_000, setupLeft()));
       pending.set(id, (message) => {
         clearTimeout(timeout);
         pending.delete(id);
@@ -91,7 +95,7 @@ describe('MCP server over stdio', () => {
       if (loaded) {
         const result = await request('tools/call', { name: 'workspace_load', arguments: { path: join(root, 'tsconfig.json') } }) as Result;
         expect(result.isError, JSON.stringify(result)).not.toBe(true);
-        workers = await workerPids(child.pid!);
+        workers = await workerPids(child.pid!, setupLeft());
         expect(workers.length).toBeGreaterThan(0);
       }
       const deadline = Date.now() + 5_000;
@@ -377,7 +381,7 @@ describe('MCP server over stdio', () => {
     const file = join(root, 'src/index.ts');
     await call(client, 'workspace_load', { path: tsconfig });
     // No tool exposes the crash hook; killing the worker from outside is what an OOM looks like.
-    const pids = await workerPids(serverPids.get(client)!);
+    const pids = await workerPids(serverPids.get(client)!, 10_000);
     expect(pids.length).toBeGreaterThan(0);
     for (const pid of pids) process.kill(pid);
     // Wait for the server to notice the exit (no fixed sleep): poll until the workspace reports not running.
@@ -429,17 +433,17 @@ describe('MCP server over stdio', () => {
 
 // Worker processes are children of THIS test's server process (other test files run their own
 // workers concurrently, so never match by command line alone).
-async function workerPids(serverPid: number): Promise<number[]> {
+async function workerPids(serverPid: number, timeout: number): Promise<number[]> {
   const { execFileSync } = await import('node:child_process');
   if (process.platform !== 'win32') {
-    const out = execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' });
+    const out = execFileSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8', timeout });
     return out.trim().split('\n').map((line) => line.trim().split(/\s+/).map(Number))
       .filter(([, ppid]) => ppid === serverPid).map(([pid]) => pid!);
   }
   const out = execFileSync(
     'powershell',
     ['-NoProfile', '-Command', `Get-CimInstance Win32_Process -Filter "ParentProcessId=${serverPid}" | Where-Object { $_.CommandLine -like '*worker*entry.js*' } | ForEach-Object { $_.ProcessId }`],
-    { encoding: 'utf8' },
+    { encoding: 'utf8', timeout },
   );
   return out.split(/\s+/).filter(Boolean).map(Number);
 }
