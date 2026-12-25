@@ -19,3 +19,7 @@
 
 - HEAD `532d9cb`: `.github/workflows/` has only `ci.yml`; no release skills under `.claude/`. Roslyn-Backed-MCP has `.github/workflows/publish-nuget.yml` and `.claude/skills/{release-cut,bump,publish-preflight,promote-tier,update}`. Depends on `publish-plugin-packaging`.
 backlog-remediate 20260924T201124Z: SERVER_VERSION is hardcoded at src/tools/server-info.ts:4 (a second copy of the package version, guarded only by test/packaging.test.ts lockstep); derive it from package.json. .claude-plugin/marketplace.json metadata.version is 1.0.0 while every other version is 0.1.0 and the lockstep test does not cover it.
+
+## Notes
+
+2026-12-25 remediation: not worked. Acceptance needs a tag-triggered npm publish with a repository secret; the repo is internal while testing (operator, 2026-09-24) and no publish decision or token exists, so the workflow cannot be run or verified.
