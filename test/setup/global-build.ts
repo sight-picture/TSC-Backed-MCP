@@ -32,7 +32,7 @@ export default function setup(): void {
   installFixtures();
   installMatrix();
   const purged = purgeStaleScratch();
-  // Evidence for backlog row test-scratch-leak-trigger: a leak means a previous run skipped cleanup.
+  // A leak means a previous run skipped cleanup: keep that run's full log to find the cause.
   if (purged.length > 0) console.warn(`[global-setup] purged ${purged.length} scratch dir(s) leaked by a previous run:\n  ${purged.join('\n  ')}`);
 }
 
