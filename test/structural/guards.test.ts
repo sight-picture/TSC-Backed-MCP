@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import vitestConfig from '../../vitest.config.js';
 import { SPINE_TOOLS } from '../../src/tools/catalog.js';
 import {
   discoverTools,
@@ -345,5 +346,14 @@ describe('structural: read-only annotations', () => {
 
   it('*_preview tools are read-only', () => {
     expect(tools.filter((t) => t.name.endsWith('_preview') && !t.readOnly)).toEqual([]);
+  });
+});
+
+describe('suite concurrency contract', () => {
+  // The shared Windows host admits 4 validation jobs at once; uncapped, each run forked about one worker
+  // per thread and three concurrent runs pushed tests past their time limits.
+  it('vitest.config.ts caps one run at 6 fork workers', () => {
+    expect(vitestConfig.test?.maxWorkers).toBeGreaterThanOrEqual(1);
+    expect(vitestConfig.test?.maxWorkers).toBeLessThanOrEqual(6);
   });
 });
