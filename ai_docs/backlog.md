@@ -87,7 +87,6 @@
 | `catalog-s4-operation-transaction` | Medium | catalog-s4-contract-decision | **BLOCKED: operator contract approval pending** — **s4 operation transaction** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-operation-transaction.md |
 | `catalog-s4-move-file` | Medium | catalog-s4-operation-transaction | **BLOCKED: operator contract approval pending** — **s4 move file** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-move-file.md |
 | `catalog-s4-caller-edits` | Medium | catalog-s4-operation-transaction | **BLOCKED: operator contract approval pending** — **s4 caller edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-caller-edits.md |
-| `test-timeouts-under-concurrent-suites` | Medium | — | **Fix three test timeouts under concurrent suites** — attribute the time in the LRU, stdin-EOF and library-reads tests and remove the cause. [type: test] [source: remediation-20261225] | S | items/test-timeouts-under-concurrent-suites.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
@@ -103,6 +102,7 @@
 | `uncoded-host-errors` | Low | — | **BLOCKED: operator approval of new public error codes.** Give the remaining named host errors codes. [type: bug] [source: remediation-20261214] | L | items/uncoded-host-errors.md |
 | `diagnostic-summary-tail-accounting` | Low | — | **BLOCKED: D8 name/units/zero presence.** **Expose diagnostic-code omission accounting** [type: defect] [source: s1-read-surface-review-20260923] | S | items/diagnostic-summary-tail-accounting.md |
 | `ts7-spike-metric-ranges` | Low | — | BLOCKED: original run receipts not located. **Recompute historical spike ranges** — Establish provenance then align claimed runs. [type: docs] [source: backlog-remediate-20260924T201124Z] | S | items/ts7-spike-metric-ranges.md |
+| `mcp-e2e-eof-test-budget` | Low | — | **Fit the stdin-EOF test's inner budgets under its limit** — a slow step must fail with its own message; keep the 5 s exit assertion. [type: test] [source: remediation-20261225] | S | items/mcp-e2e-eof-test-budget.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer
