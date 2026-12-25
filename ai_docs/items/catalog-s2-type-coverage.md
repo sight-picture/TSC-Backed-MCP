@@ -1,6 +1,6 @@
 # catalog-s2-type-coverage — BLOCKED: operator contract approval pending
 
-**row:** `catalog-s2-type-coverage` · **pri:** `Medium` · **size:** `L` · **verified:** `2e6d392a3971c034d2baa899d2e875d742629f5f` · **deps:** `catalog-s2-contract-decision`
+**row:** `catalog-s2-type-coverage` · **pri:** `Medium` · **size:** `L` · **deps:** `catalog-s2-contract-decision`
 
 ## Anchors
 
@@ -22,4 +22,4 @@ At d9e7dec7e7c926fb67bbf750bda553ae353f7ce1, src/tools/catalog.ts:22–47 regist
 
 type_coverage with decided any-density denominator; exact explicit/implicit-any fixture coverage. Parent:172,206
 
-Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Public/API/tools-list/dependency/undo decisions remain unapproved. Dependencies: catalog-s2-contract-decision. Re-derive provisional L scope and distinct mechanisms before cold implementation planning. New public contracts need operator approval. S3 action output requiring file operations also depends on catalog-s4-operation-transaction before shipment; no silent truncation.
+Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Public/API/tools-list/dependency/undo decisions remain unapproved. Dependencies: catalog-s2-contract-decision. Re-derive provisional L scope and distinct mechanisms before cold implementation planning. New public contracts need operator approval.

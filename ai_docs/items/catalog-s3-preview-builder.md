@@ -1,6 +1,6 @@
 # catalog-s3-preview-builder — BLOCKED: operator contract approval pending
 
-**row:** `catalog-s3-preview-builder` · **pri:** `Medium` · **size:** `L` · **verified:** `2e6d392a3971c034d2baa899d2e875d742629f5f` · **deps:** `catalog-s3-contract-decision`
+**row:** `catalog-s3-preview-builder` · **pri:** `Medium` · **size:** `L` · **deps:** `catalog-s3-contract-decision`
 
 ## Anchors
 
@@ -23,4 +23,4 @@ At d9e7dec7e7c926fb67bbf750bda553ae353f7ce1, src/tools/catalog.ts:22–47 regist
 
 Shared FileTextChanges preview construction extracted from compiler/edits.ts:123–145; rename behavior unchanged and second LS edit uses exact snapshot/hash/diff/diagnostics/pin path
 
-Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Public/API/tools-list/dependency/undo decisions remain unapproved. Dependencies: catalog-s3-contract-decision. Re-derive provisional L scope and distinct mechanisms before cold implementation planning. New public contracts need operator approval. S3 action output requiring file operations also depends on catalog-s4-operation-transaction before shipment; no silent truncation.
+Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Public/API/tools-list/dependency/undo decisions remain unapproved. Dependencies: catalog-s3-contract-decision. Re-derive provisional L scope and distinct mechanisms before cold implementation planning. New public contracts need operator approval. The text-only S3 subset refuses action output that requires file operations, never truncates it; supporting such output depends on catalog-s4-operation-transaction.
