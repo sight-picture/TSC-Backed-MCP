@@ -9,50 +9,66 @@
 | Field | Contract |
 |---|---|
 | Baseline | d9e7dec7e7c926fb67bbf750bda553ae353f7ce1; inspected 2026-12-16. Re-derive source before implementation |
-| Authority | [Parent design](../design/2026-09-21-tsc-mcp-design.md), amended by [S1](../design/2026-09-23-s1-read-surface-design.md); this plan proposes work and approves no public contract |
+| Authority | [Parent design](../design/2026-09-21-tsc-mcp-design.md), amended by [S1](../design/2026-09-23-s1-read-surface-design.md); approved contracts below govern implementation |
 | Requirements | R1 plan the catalog slice; R2 ground proposed work in current source; R3 route work through stable backlog IDs |
-| Non-goals | Implement tools now; change schemas/ratchets; approve dependencies, trust boundaries or persisted formats; recreate shipped LRU |
+| Non-goals | Implement tools or migrate persisted data in this decision record |
 | Assumptions | Source establishes shipped presence; test files establish coverage intent, not current passing status |
 | Envelope | Agents use multiple workspaces and overlapping interruptible requests; each worker uses its workspace compiler. Do not narrow existing concurrency guarantees |
-| Prerequisites | Record operator decisions for public APIs, tools/list growth, new dependencies and persisted undo before dependent implementation; cold-plan each mechanism |
-| Budget | This planning change: documentation and backlog tracking only (31 files, over the 10-file check-in; landed on the operator instruction of 2026-12-25 to land this branch); zero production files/public interfaces. Future L rows need measured file lists and operator D6 check-in before over-budget work |
+| Prerequisites | Cold-plan each mechanism. Check the file budget before implementation |
+| Budget | Operator requested the complete 24-row approval update. Check the actual implementation file count per change set |
 | Optional work | None |
 
-Linked future rows are filed in the [backlog](../backlog.md); the operator approved publishing these plans and rows on 2026-12-25. Source citations were re-checked against 2e6d392. Publishing these plans does not approve them or any proposed API.
+## Approved contracts
 
-## Status and proposed scope
+Operator approved S2–S4 on 2026-12-26. These decisions supersede the proposal and resolve the contract-decision row for this slice.
 
-Active records open proposed mechanisms and unresolved operator contracts; none of these tools is registered at the inspected baseline.
+### Shared decisions
 
+- Keep one catalog of 64 tools (24 shipped, 14 new reads, 13 new pairs). Retain the 400-character description limit. Measure the full writable list through the real SDK client per PR. Ratchet the ceiling to that exact UTF-8 byte count, starting from 21,668 bytes. Operator authorization ends at 60,000 bytes. Escalate before exceeding it.
+- Use the workspace compiler and Node built-ins. Keep compiler objects in the adapter. Verify on TS 5.6.3, 5.9.3 and 6.0.3.
+- Preserve [S1](../design/2026-09-23-s1-read-surface-design.md) workspace selection, ownership, relative paths, external flags, project attribution and partial failures. Mark conclusions dependent on incomplete coverage. Deduplicate before counting. Default cap 100, maximum 500. Compute metrics and graph membership before truncation.
 
-Required R1: enumerate the 14 remaining read tools: project_graph, module_dependencies, find_circular_imports, check_layer_violations, get_complexity_metrics, get_coupling_metrics, get_cohesion_metrics, find_unused_symbols, find_unused_imports, find_duplicated_code, type_coverage, test_reference_map, test_related_files, semantic_grep. Cross-check parent design:174–178 and S1 amendments; do not resurrect absorbed tools.
+### S2 reads
 
-Enabling R1/R2: propose compiler-neutral facts extracted through compiler/ and consumed by analysis/; keep compiler imports out of analysis. Start with module/project graph facts and dependency reads; then circular imports/layer rules, metrics/hygiene/type coverage/test references, semantic_grep last. Each family is a separate future reviewed implementation slice, with shared prerequisites explicit, rather than one unbounded implementation PR.
+Default to the workspace. Accept optional project and files filters. Build complete graphs before filtering reported results.
 
-Required R1: for each tool, record purpose, intended owner/sees/all-project routing, input/output questions, bounded results and failure behavior, fixture oracle and version-matrix evidence needed. Preserve S1 cap/failed/external conventions where applicable. Define metric formulas, duplicate normalization/thresholds, any-density denominator, unused export reachability, test-file classification and layer-rule compatibility as proposed semantics to settle before implementation. Do not assert a guessed formula or rule schema is already approved. Verify actual Jedi rule format before a future adapter is designed.
+| Tool | Contract |
+|---|---|
+| project_graph | Config path identity, direct project references, owned-file counts, broken and missing references. |
+| module_dependencies | Directed edges with project, source, resolved target, original specifier, location and kind. Include imports, re-exports, type-only edges, literal dynamic imports and literal require calls. Report unresolved and nonliteral targets separately. |
+| find_circular_imports | One strongly connected component per cyclic group per project, including self-loops. Default to runtime edges. Opt in to type-only edges. |
+| check_layer_violations | Jedi layers as string[][], highest first. Plain names match whole components, dotted names match workspace-relative module prefixes. First match wins. Reject duplicate patterns across layers. Flag lower-to-higher edges including type-only imports. Report unmatched patterns. |
+| get_complexity_metrics | Per callable, start at 1. Add one per if, loop, non-default case, catch, ternary and logical AND, OR or nullish coalescing decision. Count nested callables separately. Return score and branch counts. |
+| get_coupling_metrics | Distinct internal importers Ca and imports Ce per module. Count each direction once. Instability Ce / (Ca + Ce), null for isolated modules. Report external dependencies separately. |
+| get_cohesion_metrics | Per class, fraction of unordered instance-method pairs sharing a field by symbol identity. Exclude constructors, static and inherited methods. Return numerator and denominator, null score for fewer than two methods. |
+| find_unused_symbols | Compiler evidence for locals. Follow symbol references and re-exports from explicit entryPoints and declared package entry points. Exclude public entry-point exports. Report unreferenced export candidates with roots and coverage, including incomplete analysis. |
+| find_unused_imports | Report bindings individually. Count type references as uses. Preserve bare side-effect imports. Distinguish wholly and partially unused declarations. |
+| find_duplicated_code | Maximal repeated runs of compiler tokens, ignoring whitespace and comments, preserving identifiers and literal values. Return occurrence ranges. minTokens defaults to 50, range 20–500. |
+| type_coverage | Count named variable, parameter, property and callable-return sites once. Report total, explicit and inferred top-level any counts and locations. Coverage (total − any) / total, null for zero sites. |
+| test_reference_map, test_related_files | One direct static symbol-reference index in both directions. Default to *.test.*, *.spec.* and __tests__ files. Accept custom test globs. Return test, production file, symbol and location. Distinguish import-only relationships. |
+| semantic_grep | pattern up to 512 UTF-16 units, optional ignoreCase, files and cap. Match contiguous compiler-derived code ranges excluding comments, string and template text, regex literals and JSX text. Retain embedded expressions. Enforce a two-second scan deadline in a terminable worker thread. Terminate on cancellation or timeout and return an explicit error. |
 
-Required R1/R2: semantic_grep must exclude strings/comments/regex/JSX text while retaining expressions; matrix fixtures cover these distinctions and CRLF/BOM/UTF-16. Caller regex must have an enforceable execution bound, not just a synchronous timeout checked after matching. Future design must demonstrate a host-responsive cancellation/budget path before approving a regex execution mechanism; no new worker/retry framework is authorized by this docs row.
+## Implementation and verification
 
-Verification proposals: known graph edges/cycles and broken siblings; exact named metric examples; unused imported/exported symbol reachability; duplicate near misses; explicit any/implicit any cases; test reference ambiguity; adversarial regex duration in an isolated bounded execution context. Negative fixtures must catch wrong facts rather than merely compare snapshots. New tool implementations need observed failing baseline cases; none are run for this docs PR.
+Verification proposals: known graph edges/cycles and broken siblings; exact named metric examples; unused imported/exported symbol reachability; duplicate near misses; explicit any/implicit any cases; test reference ambiguity; adversarial regex duration in an isolated bounded execution context. Negative fixtures must catch wrong facts rather than merely compare snapshots. New tool implementations need observed failing baseline cases.
 
 
 ## Tracked work and ordering
 
-| Row | Dependencies | Proposed deliverable |
+| Row | Dependencies | Deliverable |
 |---|---|---|
-| [catalog-s2-contract-decision](../items/catalog-s2-contract-decision.md) | None; operator decision required | BLOCKED: operator public read contracts and tools/list budget — record S2 result/input semantics, formulas, layer-rule compatibility and budget decisions |
-| [catalog-s2-module-graph](../items/catalog-s2-module-graph.md) | catalog-s2-contract-decision | Compiler-neutral module facts plus project_graph/module_dependencies; exact edges and project attribution on solution/broken-sibling fixtures. Parent:174; compiler/project.ts; core/tsconfig-graph.ts. Creates the shared facts seam; future plan must justify production-file spread |
+| [catalog-s2-module-graph](../items/catalog-s2-module-graph.md) | None | Compiler-neutral module facts plus project_graph/module_dependencies; exact edges and project attribution on solution/broken-sibling fixtures. Parent:174; compiler/project.ts; core/tsconfig-graph.ts. Creates the shared facts seam; future plan must justify production-file spread |
 | [catalog-s2-import-cycles](../items/catalog-s2-import-cycles.md) | catalog-s2-module-graph | find_circular_imports over the same module graph; exact cycle membership and acyclic negative. Parent:174; proposed analysis module |
 | [catalog-s2-layer-rules](../items/catalog-s2-layer-rules.md) | catalog-s2-module-graph | check_layer_violations with verified existing Jedi-compatible rule format; valid forbidden edge reported and allowed edge absent. Parent:184; facts seam |
-| [catalog-s2-complexity](../items/catalog-s2-complexity.md) | catalog-s2-contract-decision | get_complexity_metrics with decided formula and exact branch fixture oracle. Parent:175; compiler facts adapter |
+| [catalog-s2-complexity](../items/catalog-s2-complexity.md) | None | get_complexity_metrics with decided formula and exact branch fixture oracle. Parent:175; compiler facts adapter |
 | [catalog-s2-coupling](../items/catalog-s2-coupling.md) | catalog-s2-module-graph | get_coupling_metrics using decided graph relationship measure, exact coupled/uncoupled oracle. Parent:175 |
-| [catalog-s2-cohesion](../items/catalog-s2-cohesion.md) | catalog-s2-contract-decision | get_cohesion_metrics with decided member-use definition and exact fixture score. Parent:175 |
+| [catalog-s2-cohesion](../items/catalog-s2-cohesion.md) | None | get_cohesion_metrics with decided member-use definition and exact fixture score. Parent:175 |
 | [catalog-s2-unused-symbols](../items/catalog-s2-unused-symbols.md) | catalog-s2-module-graph | find_unused_symbols whole-program/export reachability; reachable export excluded, unreachable reported. Parent testing strategy explicitly distinguishes TS local diagnostics |
-| [catalog-s2-unused-imports](../items/catalog-s2-unused-imports.md) | catalog-s2-contract-decision | find_unused_imports with compiler-neutral results; side-effect/type-only/used-import distinctions match decided semantics. Parent:176 |
-| [catalog-s2-duplicate-code](../items/catalog-s2-duplicate-code.md) | catalog-s2-contract-decision | find_duplicated_code with decided normalization and threshold; true duplicate and near-miss fixtures. Parent:176 |
-| [catalog-s2-type-coverage](../items/catalog-s2-type-coverage.md) | catalog-s2-contract-decision | type_coverage with decided any-density denominator; exact explicit/implicit-any fixture coverage. Parent:172,206 |
+| [catalog-s2-unused-imports](../items/catalog-s2-unused-imports.md) | None | find_unused_imports with compiler-neutral results; side-effect/type-only/used-import distinctions match decided semantics. Parent:176 |
+| [catalog-s2-duplicate-code](../items/catalog-s2-duplicate-code.md) | None | find_duplicated_code with decided normalization and threshold; true duplicate and near-miss fixtures. Parent:176 |
+| [catalog-s2-type-coverage](../items/catalog-s2-type-coverage.md) | None | type_coverage with decided any-density denominator; exact explicit/implicit-any fixture coverage. Parent:172,206 |
 | [catalog-s2-test-references](../items/catalog-s2-test-references.md) | catalog-s2-module-graph | test_reference_map/test_related_files share static test-reference facts; decided classification and exact forward/reverse fixture relation. Parent:177 |
-| [catalog-s2-semantic-grep](../items/catalog-s2-semantic-grep.md) | catalog-s2-contract-decision | semantic_grep with real enforceable execution bound and compiler-based excluded ranges; comments/literals excluded, expression hits retained, adversarial regex cannot hang host. S1 Out of scope/deferred and review record |
+| [catalog-s2-semantic-grep](../items/catalog-s2-semantic-grep.md) | None | semantic_grep with real enforceable execution bound and compiler-based excluded ranges; comments/literals excluded, expression hits retained, adversarial regex cannot hang host. S1 Out of scope/deferred and review record |
 
 ## Validation commands (future execution)
 
@@ -63,7 +79,7 @@ Run from checkout root. First verify node_modules/vitest/vitest.mjs exists; if a
 - just machine-validate (full ci recipe)
 - node C:/Users/daryl/.claude/scripts/validation-gate.mjs -- node node_modules/vitest/vitest.mjs run test/structural test/registration.test.ts
 
-Use existing tests/fixtures before adding new ones; require observed failing baseline and passing corrected behavior for new implementation regressions. Matrix checks use 5.6.3, 5.9.3 and 6.0.3. Preserve first failures; no retry-to-green. These commands have not been run for this documentation change.
+Use existing tests/fixtures before adding new ones; require observed failing baseline and passing corrected behavior for new implementation regressions. Matrix checks use 5.6.3, 5.9.3 and 6.0.3. Preserve first failures; no retry-to-green. Run the relevant checks for each implementation.
 
 ## Decisions, prerequisites and questions
 
@@ -71,10 +87,9 @@ Use existing tests/fixtures before adding new ones; require observed failing bas
 |---|---|
 | Reuse existing compiler/runtime seams | Fewest parts; do not create a second disk writer or copy hash/diff logic |
 | Separate mechanisms through dependency rows | Each future PR must be complete; no half-migrated store or silently dropped output |
-| Preserve operator gates | This documentation does not authorize schema, budget, dependency or persistence changes |
 | Verify behavior at lowest useful level | Named fixture oracles catch wrong results; snapshots alone do not prove semantics |
 
-Open questions are recorded in the linked operator-decision row. Resolve its semantics before code; record answers and leave unresolved work blocked. Every row needs a cold implementation plan with exact files and checks.
+Each row needs a cold implementation plan with exact files and checks. Escalate any change to the approved contracts.
 
 ## Closeout
 

@@ -1,6 +1,6 @@
-# catalog-s2-semantic-grep — BLOCKED: operator contract approval pending
+# catalog-s2-semantic-grep
 
-**row:** `catalog-s2-semantic-grep` · **pri:** `Medium` · **size:** `L` · **deps:** `catalog-s2-contract-decision`
+**row:** `catalog-s2-semantic-grep` · **pri:** `Medium` · **size:** `L`
 
 ## Anchors
 
@@ -22,4 +22,4 @@ At d9e7dec7e7c926fb67bbf750bda553ae353f7ce1, src/tools/catalog.ts:22–47 regist
 
 semantic_grep with real enforceable execution bound and compiler-based excluded ranges; comments/literals excluded, expression hits retained, adversarial regex cannot hang host. S1 Out of scope/deferred and review record
 
-Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Public/API/tools-list/dependency/undo decisions remain unapproved. Dependencies: catalog-s2-contract-decision. Re-derive provisional L scope and distinct mechanisms before cold implementation planning. New public contracts need operator approval.
+Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Operator approved the linked plan on 2026-12-26. Re-derive scope and mechanisms before cold implementation planning.

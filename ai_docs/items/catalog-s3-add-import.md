@@ -1,4 +1,4 @@
-# catalog-s3-add-import — BLOCKED: operator contract approval pending
+# catalog-s3-add-import
 
 **row:** `catalog-s3-add-import` · **pri:** `Medium` · **size:** `L` · **deps:** `catalog-s3-diagnostic-fixes`
 
@@ -23,4 +23,4 @@ At d9e7dec7e7c926fb67bbf750bda553ae353f7ce1, src/tools/catalog.ts:22–47 regist
 
 add_import pair selects the decided import candidate through verified compiler fixes; imports the intended module/symbol and refuses ambiguous or unavailable candidate. Public candidate identity must be decided before implementation
 
-Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Public/API/tools-list/dependency/undo decisions remain unapproved. Dependencies: catalog-s3-diagnostic-fixes. Re-derive provisional L scope and distinct mechanisms before cold implementation planning. New public contracts need operator approval. The text-only S3 subset refuses action output that requires file operations, never truncates it; supporting such output depends on catalog-s4-operation-transaction.
+Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Operator approved the linked plan on 2026-12-26. Re-derive scope and mechanisms before cold implementation planning.
