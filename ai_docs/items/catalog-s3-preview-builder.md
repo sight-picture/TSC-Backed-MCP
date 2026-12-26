@@ -4,12 +4,12 @@
 
 ## Anchors
 
-- ai_docs/plans/2026-12-16-s3-language-service-edits.md
-- ai_docs/design/2026-09-21-tsc-mcp-design.md
-- src/tools/catalog.ts
-- src/compiler/edits.ts
-- src/worker/handlers/edits.ts
-- src/host/runtime.ts
+- `ai_docs/plans/2026-12-16-s3-language-service-edits.md`
+- `ai_docs/design/2026-09-21-tsc-mcp-design.md`
+- `src/tools/catalog.ts`
+- `src/compiler/edits.ts`
+- `src/worker/handlers/edits.ts`
+- `src/host/runtime.ts`
 
 ## Acceptance
 

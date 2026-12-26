@@ -4,11 +4,11 @@
 
 ## Anchors
 
-- ai_docs/plans/2026-12-16-s2-analysis-catalog.md
-- ai_docs/design/2026-09-21-tsc-mcp-design.md
-- src/tools/catalog.ts
-- src/compiler/project.ts
-- src/worker/context.ts
+- `ai_docs/plans/2026-12-16-s2-analysis-catalog.md`
+- `ai_docs/design/2026-09-21-tsc-mcp-design.md`
+- `src/tools/catalog.ts`
+- `src/compiler/project.ts`
+- `src/worker/context.ts`
 
 ## Acceptance
 
