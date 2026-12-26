@@ -7,7 +7,7 @@ import { checkLayerViolationsTool } from '../../src/tools/check-layer-violations
 import { getCouplingMetricsTool } from '../../src/tools/get-coupling-metrics.js';
 import { projectGraphTool } from '../../src/tools/project-graph.js';
 import { reachable, type Binding } from '../../src/analysis/unused-symbols.js';
-import type { duplicatedCodeResult } from '../../src/tools/shape.js';
+import type { duplicatedCodeResult, typeCoverageResult } from '../../src/tools/shape.js';
 import { duplicateCode } from '../../src/analysis/duplicate-code.js';
 import { importCycles } from '../../src/analysis/import-cycles.js';
 import { findUnusedSymbolsTool } from '../../src/tools/find-unused-symbols.js';
@@ -199,6 +199,274 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     const coupling = (args: Parameters<typeof getCouplingMetricsTool.run>[1] = {}) => getCouplingMetricsTool.run(rt, args);
     return { rt, dir, write, link, load, configs, modules, cycles, violations, coupling };
   }
+
+  function coverage(rt: Runtime) {
+    const tool = SPINE_TOOLS.find((entry) => entry.name === 'type_coverage');
+    expect(tool, 'missing descriptor: type_coverage').toBeDefined();
+    expect(tool!.readOnly).toBe(true);
+    return (args = {}) => tool!.run(rt, args) as Promise<ReturnType<typeof typeCoverageResult>>;
+  }
+
+  it('type_coverage counts declaration sites and separates direct annotations from inferred any', async () => {
+    const { write, load, rt } = solution();
+    const query = coverage(rt);
+    const files = ['sites.ts', 'doc.js'];
+    write(root, { files, compilerOptions: { strict: true, allowJs: true, checkJs: true, noEmit: true, target: 'ES2022' } });
+    write('sites.ts', `type A = any;
+declare const source: A;
+const direct: any = source, alias: A = source, inferred = source, cast = 1 as any;
+const safe: unknown = source, array: any[] = [];
+const { field: chosen, pair: [leaf] }: { field: any; pair: [A] } = source;
+function f(x: any, y): A { return y }
+const arrow = (z: unknown) => source;
+class C { #p: any; constructor(public prop: any) {} get g(){return source} set g(v: any){} }
+interface I { p: any; m(x: unknown): any; (y: any): A; new(): any }
+type Fn = (s: string) => any;
+const obj = { field: source, source, ['a']: 1 };`);
+    write('doc.js', `/** @type {any} */ const j=1;
+/** @param {any} x @returns {any} */ function g(x){return x}
+/** @type {*} */ const h=(p)=>p;`);
+    await load();
+    expect(await query()).toMatchObject({ total: 38, explicitAny: 18, inferredAny: 11, coverage: 9 / 38 });
+    expect(await query({ files: ['doc.js'] })).toMatchObject({
+      total: 6, explicitAny: 4, inferredAny: 2, coverage: 0,
+      results: locations([
+        ['variable', 'explicit', 'j', 25], ['return', 'explicit', 'g', 76], ['parameter', 'explicit', 'x', 78],
+        ['variable', 'explicit', 'h', 114], ['return', 'inferred', null, 116, 6], ['parameter', 'inferred', 'p', 117],
+      ]),
+    });
+    expect(await query({ files: ['sites.ts'] })).toMatchObject({
+      total: 32, explicitAny: 14, inferredAny: 9, coverage: 9 / 32, omitted: 0, truncated: false,
+      results: locations([
+        ['variable', 'explicit', 'source', 28], ['variable', 'explicit', 'direct', 45],
+        ['variable', 'explicit', 'alias', 67], ['variable', 'inferred', 'inferred', 86],
+        ['variable', 'inferred', 'cast', 105], ['variable', 'inferred', 'chosen', 186],
+        ['variable', 'inferred', 'leaf', 201], ['property', 'explicit', 'field', 212],
+        ['return', 'explicit', 'f', 255], ['parameter', 'explicit', 'x', 257], ['parameter', 'inferred', 'y', 265],
+        ['return', 'inferred', null, 298, 22], ['property', 'explicit', '#p', 332],
+        ['parameter', 'explicit', 'prop', 360], ['return', 'inferred', 'g', 378], ['parameter', 'explicit', 'v', 403],
+        ['property', 'explicit', 'p', 429], ['return', 'explicit', 'm', 437],
+        ['return', 'explicit', null, 457, 12], ['parameter', 'explicit', 'y', 458],
+        ['return', 'explicit', null, 493, 18], ['property', 'inferred', 'field', 527],
+        ['property', 'inferred', 'source', 542],
+      ]),
+    });
+  });
+
+  type Hit = [kind: 'variable' | 'parameter' | 'return' | 'property', classification: 'explicit' | 'inferred',
+    name: string | null, start: number, length?: number];
+
+  function locations(hits: Hit[]) {
+    return hits.map(([kind, classification, name, start, length = name!.length]) =>
+      ({ kind, classification, name, start, length }));
+  }
+
+  it('type_coverage distinguishes assignment targets from literal properties, including defaults and loop inputs', async () => {
+    const { write, load, rt } = solution();
+    const files = ['a.ts', 'b.ts', 'c.ts', 'wrappers.ts'];
+    write(root, { files, compilerOptions: { strict: true, moduleDetection: 'force' } });
+    write('a.ts', 'let x: any; let obj: {x: any}; ({x} = obj); ({x:x} = obj); for ({x} of [obj]) {} const v = {x};');
+    write('b.ts', `let x: any = 0; let obj: any = {};
+({a:[{b: x = {fallback:x}}], x = {short:x}, [{key:"a"}.key as "a"]: x} = {a:obj});
+for ([{loop:x}] of [[{loop:x}]]) { ({x} = obj); }
+for (const k in {input:x}) { const v = {body:x}; }`);
+    write('c.ts', 'let x: any = 0; for ({length:x} in {input:x}) {}');
+    write('wrappers.ts', 'let x: any; ({a: (({b:x}) as any), ...{c:x}} = {d:x}); [{e:x}!, ...[{f:x}]] = [{g:x}]; ' +
+      '({h: ({i:x} satisfies any), j: (<any>{k:x})} = {l:x}); ({m: {n:x}.p, o: x[{q:x}]} = {r:x});');
+    await load();
+    const query = coverage(rt);
+    const cases: [string, number, number, number, Hit[]][] = [
+      ['a.ts', 5, 2, 1, [
+        ['variable', 'explicit', 'x', 4], ['property', 'explicit', 'x', 22], ['property', 'inferred', 'x', 92],
+      ]],
+      ['b.ts', 11, 2, 6, [
+        ['variable', 'explicit', 'x', 4], ['variable', 'explicit', 'obj', 20],
+        ['property', 'inferred', 'fallback', 49], ['property', 'inferred', 'short', 69],
+        ['property', 'inferred', 'a', 109], ['property', 'inferred', 'loop', 140],
+        ['property', 'inferred', 'input', 185], ['property', 'inferred', 'body', 208],
+      ]],
+      ['c.ts', 2, 1, 1, [['variable', 'explicit', 'x', 4], ['property', 'inferred', 'input', 36]]],
+      ['wrappers.ts', 7, 1, 6, [
+        ['variable', 'explicit', 'x', 4], ['property', 'inferred', 'd', 48], ['property', 'inferred', 'g', 80],
+        ['property', 'inferred', 'l', 135], ['property', 'inferred', 'n', 148],
+        ['property', 'inferred', 'q', 162], ['property', 'inferred', 'r', 172],
+      ]],
+    ];
+    for (const [file, total, explicitAny, inferredAny, hits] of cases) {
+      expect(await query({ files: [file] })).toMatchObject({
+        total, explicitAny, inferredAny, coverage: (total - explicitAny - inferredAny) / total, results: locations(hits),
+      });
+    }
+  });
+
+  it('type_coverage uses effective types and counts each declaration, including overloads and binding leaves', async () => {
+    const { write, load, rt } = solution();
+    const cases: [string, string, number, number, number, Hit[]][] = [
+      ['aliases.ts', `import type { A } from './types';
+const x: A = 1, y: typeof x = 1, z: A | number = 1, n: A[] = [], i: Array<A>[number] = 1;
+const safe: never = fail();
+declare function fail(): never;
+function guard(x: any): x is any { return true }`, 9, 5, 0, [
+        ['variable', 'explicit', 'x', 40], ['variable', 'explicit', 'y', 50], ['variable', 'explicit', 'z', 67],
+        ['variable', 'explicit', 'i', 99], ['parameter', 'explicit', 'x', 199],
+      ]],
+      ['missing.ts', 'const x: Missing=1; const y=x; let plain;', 3, 1, 2, [
+        ['variable', 'explicit', 'x', 6], ['variable', 'inferred', 'y', 26], ['variable', 'inferred', 'plain', 35],
+      ]],
+      ['comments.ts', `/** @type {any} */ const j=1;
+/** @param {any} x @returns {any} */ function g(x){return x}`, 3, 0, 2, [
+        ['return', 'inferred', 'g', 76], ['parameter', 'inferred', 'x', 78],
+      ]],
+      ['overloads.ts', `function f(a: string): any;
+function f(a: number): number;
+function f(a: any){return a}
+const fn = function (b: any) {return b};`, 9, 3, 2, [
+        ['return', 'explicit', 'f', 9], ['return', 'inferred', 'f', 68], ['parameter', 'explicit', 'a', 70],
+        ['return', 'inferred', null, 99, 28], ['parameter', 'explicit', 'b', 109],
+      ]],
+      ['bindings.ts', `declare const obj: any;
+function fn({x: [a, , b = obj, ...c], ...rest}: any) {
+  const {k: [d, , e = obj, ...f], ...other} = obj;
+  return obj;
+}`, 10, 1, 9, [
+        ['variable', 'explicit', 'obj', 14], ['return', 'inferred', 'fn', 33],
+        ['parameter', 'inferred', 'a', 41], ['parameter', 'inferred', 'b', 46], ['parameter', 'inferred', 'c', 58],
+        ['parameter', 'inferred', 'rest', 65],
+        ['variable', 'inferred', 'd', 92], ['variable', 'inferred', 'e', 97], ['variable', 'inferred', 'f', 109],
+        ['variable', 'inferred', 'other', 116],
+      ]],
+      ['keys.ts', `declare const sym: unique symbol, dynamic: string, a: any;
+const o = {['literal']: a, [sym]: a, [dynamic]: a, 1: a, 'k': a};
+class C { accessor top: any; [sym]: any; }`, 10, 3, 4, [
+        ['variable', 'explicit', 'a', 51], ['property', 'inferred', "['literal']", 70],
+        ['property', 'inferred', '[sym]', 86], ['property', 'inferred', '1', 110],
+        ['property', 'inferred', "'k'", 116], ['property', 'explicit', 'top', 144], ['property', 'explicit', '[sym]', 154],
+      ]],
+      ['ambient.d.ts', `declare function api(this: any, ...args: any[]): any;
+interface I { [x: string]: any; new(p: any): any; cb: (q: any) => any; }`, 8, 5, 0, [
+        ['return', 'explicit', 'api', 17], ['parameter', 'explicit', 'this', 21],
+        ['parameter', 'explicit', 'p', 90], ['return', 'explicit', null, 108, 15], ['parameter', 'explicit', 'q', 109],
+      ]],
+      ['context.ts', 'const context: (x:any)=>any = n=>n;', 5, 2, 2, [
+        ['return', 'explicit', null, 15, 12], ['parameter', 'explicit', 'x', 16],
+        ['parameter', 'inferred', 'n', 30], ['return', 'inferred', null, 30, 4],
+      ]],
+      ['loops.ts', 'const a: any = 1; try {} catch (e) { for (const q of a) {} }', 3, 1, 1, [
+        ['variable', 'explicit', 'a', 6], ['variable', 'inferred', 'q', 48],
+      ]],
+    ];
+    write(root, { files: cases.map(([file]) => file), compilerOptions: { strict: true, moduleDetection: 'force', target: 'ES2022' } });
+    write('types.ts', 'export type A = any;');
+    for (const [file, text] of cases) write(file, text);
+    await load();
+    const query = coverage(rt);
+    for (const [file, , total, explicitAny, inferredAny, hits] of cases) {
+      expect(await query({ files: [file] }), file).toMatchObject({
+        total, explicitAny, inferredAny, coverage: (total - explicitAny - inferredAny) / total, results: locations(hits),
+      });
+    }
+  });
+
+  it('type_coverage caps only any locations and retains the full denominator across refresh', async () => {
+    const { write, load, rt } = solution();
+    write(root, { files: ['cap.ts', 'unicode.ts', 'empty.ts'] });
+    const names = Array.from({ length: 501 }, (_, i) => 'x' + i);
+    write('cap.ts', 'const safe = 1;\n' + names.map((name) => 'let ' + name + ': any;').join('\n'));
+    write('empty.ts', 'export {};');
+    write('unicode.ts', '\uFEFF//😀\r\nconst π: any = 0;\r\nconst z = () => π;');
+    await load();
+    const query = coverage(rt);
+    for (const cap of [1, undefined, 500]) {
+      const count = cap ?? 100;
+      const result = await query({ files: ['cap.ts'], cap });
+      expect(result).toMatchObject({
+        total: 502, explicitAny: 501, inferredAny: 0, coverage: 1 / 502, omitted: 501 - count, truncated: true,
+      });
+      expect(result.results.map((row) => row.name)).toEqual(names.slice(0, count));
+    }
+    expect(await query({ files: ['empty.ts'] })).toMatchObject({ total: 0, coverage: null, results: [] });
+    expect(await query({ files: ['unicode.ts'], cap: 2 })).toMatchObject({
+      total: 3, explicitAny: 1, inferredAny: 1, coverage: 1 / 3, omitted: 0, truncated: false,
+      results: [
+        { kind: 'variable', name: 'π', start: 12, length: 1, line: 2, character: 7 },
+        { kind: 'return', name: null, start: 35, length: 7, line: 3, character: 11 },
+      ],
+    });
+    write('cap.ts', 'const safe = 1;');
+    expect(await query({ files: ['cap.ts'] })).toMatchObject({ total: 1, coverage: 1, results: [] });
+    const schema = z.object(SPINE_TOOLS.find((tool) => tool.name === 'type_coverage')!.inputSchema);
+    for (const cap of [0, 501, 1.5]) {
+      expect(schema.safeParse({ cap }).success).toBe(false);
+      await expect(query({ cap })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    }
+  });
+
+  it('type_coverage uses the first owner before filtering and preserves healthy results across config failures', async () => {
+    const { dir, write, rt } = solution();
+    const config = (first: string, second: string) =>
+      write('src/tsconfig.json', { files: [], ...references(first, second) });
+    config('loose.json', 'strict.json');
+    write('src/loose.json', { compilerOptions: { strict: false }, files: ['shared.ts', 'empty.ts'] });
+    write('src/strict.json', { compilerOptions: { strict: true }, files: ['shared.ts', '../outside.d.ts'] });
+    write('src/shared.ts', "import './dep'; export const undecided = null; export function roundtrip(a){return a}; export let plain;");
+    write('src/dep.ts', 'export const imported: any = 1;');
+    write('src/empty.ts', 'export {};');
+    write('outside.d.ts', 'declare const outside: any;');
+    const external = normalizePath(join(dir, 'outside.d.ts'));
+    const load = () => rt.load(join(dir, 'src/tsconfig.json'));
+    await load();
+    const query = coverage(rt);
+    const shared = { files: ['shared.ts', './shared.ts'] };
+    expect(await query(shared)).toMatchObject({ total: 4, inferredAny: 4, coverage: 0 });
+    expect(await query({ ...shared, project: 'strict.json' })).toMatchObject({ total: 0, coverage: null });
+    const answer = await query();
+    expect(answer).toMatchObject({
+      total: 6, explicitAny: 2, inferredAny: 4, projects: ['loose.json', 'strict.json'], external: [external],
+      results: [
+        { project: 'loose.json', source: 'dep.ts', name: 'imported' },
+        ...['undecided', 'roundtrip', 'a', 'plain'].map((name) => ({ project: 'loose.json', source: 'shared.ts', name })),
+        { project: 'strict.json', source: external, name: 'outside' },
+      ],
+    });
+    for (const { project, source } of answer.results) {
+      expect((await query({ project, files: [source] })).results).toEqual(answer.results.filter((row) => row.source === source));
+    }
+    expect(await query({ files: ['empty.ts'] })).toMatchObject({ total: 0, results: [] });
+    config('strict.json', 'loose.json');
+    await load();
+    expect(await query(shared)).toMatchObject({ total: 4, inferredAny: 3, coverage: 1 / 4 });
+    write('src/strict.json', '{broken');
+    expect(await query()).toMatchObject({
+      total: 1, explicitAny: 1, inferredAny: 0, incomplete: true, projects: ['loose.json'],
+      failed: [{ project: 'strict.json', code: 'InvalidTsconfig' }],
+      results: [{ source: 'dep.ts', project: 'loose.json' }],
+    });
+    await expect(query({ project: 'strict.json' })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
+    await expect(query({ ...shared, project: 'loose.json' })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
+  });
+
+  it('type_coverage chooses one physical spelling and rejects ambiguous aliases even for empty sources', async () => {
+    const { write, load, link, rt } = linkedRoot();
+    link('real', 'third');
+    write('real/tsconfig.json', { files: [], ...references('./child.json', '../real/child.json') });
+    write('real/child.json', { files: ['a.ts'] });
+    write('real/a.ts', 'const a: any = 1;');
+    await load();
+    const query = coverage(rt);
+    expect(await query()).toMatchObject({ total: 1, results: [{ project: 'child.json', source: configured[0] }] });
+    for (const [i, source] of configured.entries()) {
+      const project = i ? '../real/child.json' : 'child.json';
+      expect(await query({ project, files: [source] })).toMatchObject({ total: 1, results: [{ project, source }] });
+    }
+    expect(await query({ project: 'child.json', files: [configured[1]] })).toMatchObject({ total: 0 });
+    await expect(query({ files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    write('real/a.ts', 'export {};');
+    await expect(query({ files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    write('real/tsconfig.json', { files: ['a.ts'] });
+    await load();
+    write('real/a.ts', 'const a: any = 1;');
+    expect(await query({ files: [third] })).toMatchObject({ total: 1, results: [{ source: configured[0] }] });
+  });
 
   function duplicates(rt: Runtime) {
     const tool = SPINE_TOOLS.find((entry) => entry.name === 'find_duplicated_code');

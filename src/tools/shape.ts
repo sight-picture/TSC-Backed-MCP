@@ -1,7 +1,7 @@
 import { isAbsolute, relative, resolve } from 'node:path';
 import type {
   RawDuplicatedCode, RawCircularImports, RawCohesionMetrics, RawComplexityMetrics, RawCouplingMetrics, RawLayerViolations,
-  RawModuleDependencies, RawProjectGraph, RawUnusedImports, RawUnusedSymbols,
+  RawModuleDependencies, RawProjectGraph, RawUnusedImports, RawUnusedSymbols, RawTypeCoverage,
 } from '../worker/handlers/structure.js';
 import type { DiagnosticReport, Summary } from '../core/diagnostics-summary.js';
 import type { ChainLink } from '../core/enclosing.js';
@@ -150,6 +150,11 @@ function propertyMetricsResult<T extends { project: string; source: string }>(
   const { path, envelope } = graphPaths(rootDir);
   const results = raw.items.map((row) => ({ ...row, project: path(row.project), source: path(row.source) }));
   return { results, ...envelope(raw) };
+}
+
+export function typeCoverageResult(raw: RawTypeCoverage, rootDir: string) {
+  const { coverage, explicitAny, inferredAny } = raw;
+  return { ...propertyMetricsResult(raw, rootDir), coverage, explicitAny, inferredAny };
 }
 
 export function unusedImportsResult(raw: RawUnusedImports, rootDir: string) {

@@ -10,6 +10,7 @@ import { buildKindNamer, type KindNamer } from '../core/syntax-kind-names.js';
 import { branchCounts, complexityScore, countDecision, type BranchCounts, type Decision } from '../analysis/complexity.js';
 import type { Binding, CoverageGap, Entry, Site } from '../analysis/unused-symbols.js';
 import { symbolAt } from './reference-roles.js';
+import type { TypeSite } from '../analysis/type-coverage.js';
 import { cohesion } from '../analysis/cohesion.js';
 import { cutUnits } from '../core/text.js';
 import { InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
@@ -207,6 +208,15 @@ export class ProjectHost {
       tokens.set(key, sourceTokens(this.ts, source, kindName, intern));
     }
     return { sources, aliases: eligibleAliases, tokens };
+  }
+
+  typeCoverage() {
+    const { program, members, sources, eligibleAliases } = this.programMembers();
+    const checker = program.getTypeChecker();
+    return {
+      sources, aliases: eligibleAliases,
+      scan: (key: string) => scanTypeCoverage(this.ts, checker, members.get(key)!),
+    };
   }
 
   unusedImports() {
@@ -559,6 +569,81 @@ function instanceField(ts: TsModule, checker: TsChecker, symbol: TsSymbol | unde
     (ts.isPropertyDeclaration(node) && !(ts.getCombinedModifierFlags(node) & (Static | Accessor))))) {
     return field;
   }
+}
+
+function assignmentChild(ts: TsModule, node: TsNode, child: TsNode, target: boolean) {
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) return node.left === child;
+  if (ts.isForOfStatement(node) || ts.isForInStatement(node)) {
+    return node.initializer === child && !ts.isVariableDeclarationList(child);
+  }
+  if (!target) return false;
+  // The only children of an object or array literal are its properties or elements.
+  if (ts.isObjectLiteralExpression(node) || ts.isArrayLiteralExpression(node)) return true;
+  if (ts.isPropertyAssignment(node)) return node.initializer === child;
+  if (ts.isSpreadElement(node) || ts.isSpreadAssignment(node) || ts.isParenthesizedExpression(node) ||
+      ts.isNonNullExpression(node) || ts.isAsExpression(node) || ts.isTypeAssertionExpression(node) ||
+      ts.isSatisfiesExpression(node)) return node.expression === child;
+  return false;
+}
+
+function coverageSite(ts: TsModule, checker: TsChecker, source: TsSourceFile, node: TsNode, target: boolean) {
+  const js = !!(source.flags & ts.NodeFlags.JavaScriptFile);
+  const record = (kind: TypeSite['kind'], name: TsNode | undefined, type: TsType, annotation?: TsNode): TypeSite => {
+    const anchor = name ?? node;
+    const start = anchor.getStart(source);
+    let classification: TypeSite['classification'] = null;
+    if (type.flags & ts.TypeFlags.Any) {
+      const explicit = annotation && (checker.getTypeFromTypeNode(annotation).flags & ts.TypeFlags.Any);
+      classification = explicit ? 'explicit' : 'inferred';
+    }
+    return {
+      kind, classification, start, length: anchor.end - start,
+      name: name ? source.text.slice(start, anchor.end) : null,
+    };
+  };
+  if (ts.isFunctionLike(node)) {
+    const k = ts.SyntaxKind;
+    if (node.kind === k.Constructor || node.kind === k.ConstructSignature || node.kind === k.ConstructorType ||
+        node.kind === k.IndexSignature || ts.isSetAccessorDeclaration(node)) return;
+    const signature = checker.getSignatureFromDeclaration(node);
+    if (!signature) throw new SourceUnreadableError(`cannot resolve signature in ${source.fileName} at ${node.getStart(source)}`);
+    return record('return', node.name, checker.getReturnTypeOfSignature(signature),
+      node.type ?? (js ? ts.getJSDocReturnType(node) : undefined));
+  }
+  if (ts.isBindingElement(node)) {
+    if (!ts.isIdentifier(node.name)) return;
+    let owner = node.parent.parent;
+    while (ts.isBindingElement(owner)) owner = owner.parent.parent;
+    return record(ts.isParameter(owner) ? 'parameter' : 'variable', node.name, checker.getTypeAtLocation(node.name));
+  }
+  if (ts.isVariableDeclaration(node) || ts.isParameter(node)) {
+    if (!ts.isIdentifier(node.name)) return;
+    return record(ts.isParameter(node) ? 'parameter' : 'variable', node.name, checker.getTypeAtLocation(node.name),
+      node.type ?? (js ? ts.getJSDocType(node) : undefined));
+  }
+  const declared = ts.isPropertyDeclaration(node) || ts.isPropertySignature(node);
+  if (!declared && (target || (!ts.isPropertyAssignment(node) && !ts.isShorthandPropertyAssignment(node)))) return;
+  const name = node.name;
+  if (ts.isComputedPropertyName(name) && namedKey(ts, checker, name) === undefined &&
+      !(checker.getTypeAtLocation(name.expression).flags & ts.TypeFlags.UniqueESSymbol)) return;
+  const annotation = declared ? node.type : undefined;
+  const type = checker.getTypeAtLocation(ts.isComputedPropertyName(name) ? node : name);
+  return record('property', name, type, annotation ?? (js ? ts.getJSDocType(node) : undefined));
+}
+
+function scanTypeCoverage(ts: TsModule, checker: TsChecker, source: TsSourceFile) {
+  const pending: { node: TsNode; target: boolean }[] = [{ node: source, target: false }];
+  const sites: TypeSite[] = [];
+  const lines = new LineIndex(source.text);
+  while (pending.length) {
+    const { node, target } = pending.pop()!;
+    const site = coverageSite(ts, checker, source, node, target);
+    if (site) sites.push({ ...site, ...lines.positionAt(site.start) });
+    ts.forEachChild(node, (child) => {
+      pending.push({ node: child, target: assignmentChild(ts, node, child, target) });
+    });
+  }
+  return sites;
 }
 
 type FieldKey = string | number;

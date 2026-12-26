@@ -23,6 +23,7 @@ import {
   relativizer,
   symbolSearchResult,
   symbolsResult,
+  typeCoverageResult,
   unusedImportsResult,
   unusedSymbolsResult,
   usageResult,
@@ -441,6 +442,19 @@ describe('relativizer under a junction/symlink root', () => {
       expect(imports).toMatchObject({
         projects: configs, failed: [{ project: '../alias/child.json' }], external: [outside], incomplete: true,
         results: [...keys, outside].map((source) => ({ source, project: configs[1], specifier: './lib' })),
+      });
+      const coverage = typeCoverageResult({
+        items: [...files, outside].map((source) => ({
+          source, project: projects[1]!, name: 'x', kind: 'variable', classification: 'explicit',
+          start: 4, length: 1, line: 1, character: 5,
+        })),
+        projects, failed: [{ project: join(alias, 'child.json'), code: 'InvalidTsconfig', message: 'broken' }],
+        incomplete: true, cap: 4, total: 8, explicitAny: 4, inferredAny: 1, coverage: 3 / 8, omitted: 1, truncated: true,
+      }, link);
+      expect(coverage).toMatchObject({
+        projects: configs, failed: [{ project: '../alias/child.json' }], external: [outside], incomplete: true,
+        total: 8, explicitAny: 4, inferredAny: 1, coverage: 3 / 8, omitted: 1, truncated: true,
+        results: [...keys, outside].map((source) => ({ source, project: configs[1], classification: 'explicit' })),
       });
       const cohesion = cohesionMetricsResult({
         items: [...files, outside].map((source) => ({

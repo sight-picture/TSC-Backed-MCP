@@ -39,7 +39,8 @@ const DESCRIPTION_LIMIT = 400;
 // S2 unused symbols approval. find_unused_symbols adds 1080 bytes (28611 -> 29691).
 // S2 unused imports approval. find_unused_imports adds 981 bytes (29691 -> 30672).
 // S2 duplicate code approval. find_duplicated_code adds 1052 bytes (30672 -> 31724).
-const TOOLS_LIST_BYTES_CEILING = 31724;
+// S2 type coverage approval. type_coverage adds 1013 bytes (31724 -> 32737).
+const TOOLS_LIST_BYTES_CEILING = 32737;
 
 // Measured through the real server and SDK client, not a reconstruction: server.ts builds each
 // entry (schema conversion + annotations) and the SDK serializes it, so a mirror silently misses
@@ -125,6 +126,7 @@ describe('structural: tool descriptions are budgeted', () => {
       'find_implementations.cap': 500,
       'find_references.cap': 500,
       'find_unused_imports.cap': 500,
+      'type_coverage.cap': 500,
       'find_unused_symbols.cap': 500,
       'get_cohesion_metrics.cap': 500,
       'get_complexity_metrics.cap': 500,
