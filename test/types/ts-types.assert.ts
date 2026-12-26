@@ -33,6 +33,8 @@ type Ours = {
   TsImportType: ours.TsImportType;
   TsLiteralType: ours.TsLiteralType;
   TsCallExpression: ours.TsCallExpression;
+  TsSignatureDeclaration: ours.TsSignatureDeclaration;
+  TsBinaryExpression: ours.TsBinaryExpression;
   TsModuleDeclaration: ours.TsModuleDeclaration;
   'importClause': NonNullable<ours.TsImportDeclaration['importClause']>;
   'binding': ours.TsNamedBindings['elements'][number];
@@ -100,6 +102,8 @@ type Real = {
   TsImportType: real.ImportTypeNode;
   TsLiteralType: real.LiteralTypeNode;
   TsCallExpression: real.CallExpression;
+  TsSignatureDeclaration: real.SignatureDeclaration;
+  TsBinaryExpression: real.BinaryExpression;
   TsModuleDeclaration: real.ModuleDeclaration;
   'importClause': real.ImportClause;
   'binding': real.ImportSpecifier | real.ExportSpecifier;

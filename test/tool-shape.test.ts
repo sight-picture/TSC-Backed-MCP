@@ -12,6 +12,7 @@ import { createApplyIo } from '../src/tools/apply-io.js';
 import { enclosingSymbolTool } from '../src/tools/enclosing-symbol.js';
 import {
   callsResult,
+  complexityMetricsResult,
   diagnosticDetailsResult,
   enclosingSymbolResult,
   layerViolationsResult,
@@ -380,6 +381,18 @@ describe('relativizer under a junction/symlink root', () => {
       });
       const keys = ['a.ts', '../real/a.ts', '../alias/a.ts'];
       const configs = ['child.json', '../real/child.json'];
+      const metrics = complexityMetricsResult({
+        items: [...files, outside].map((source) => ({
+          source, project: projects[1]!, name: null, kind: 'ArrowFunction', start: 0, length: 5,
+          line: 1, character: 1, score: 1, branches: { if: 0, loop: 0, case: 0, catch: 0, ternary: 0, and: 0, or: 0, nullish: 0 },
+        })),
+        projects, failed: [{ project: join(alias, 'child.json'), code: 'InvalidTsconfig', message: 'broken' }],
+        incomplete: true, cap: 100, total: 4, omitted: 0, truncated: false,
+      }, link);
+      expect(metrics).toMatchObject({
+        projects: configs, failed: [{ project: '../alias/child.json' }], external: [outside],
+        results: [...keys, outside].map((source) => ({ source, project: configs[1] })),
+      });
       for (const group of [answer.results, answer.unresolved, answer.nonliteral]) {
         expect(Object.keys(group)).toEqual(keys);
       }

@@ -6,6 +6,7 @@ import { documentSymbolsTool } from './document-symbols.js';
 import { enclosingSymbolTool } from './enclosing-symbol.js';
 import { findCircularImportsTool } from './find-circular-imports.js';
 import { findReferencesTool } from './find-references.js';
+import { getComplexityMetricsTool } from './get-complexity-metrics.js';
 import { getSyntaxTreeTool } from './get-syntax-tree.js';
 import { gotoDefinitionTool } from './goto-definition.js';
 import { findImplementationsTool } from './find-implementations.js';
@@ -46,6 +47,7 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   moduleDependenciesTool,
   findCircularImportsTool,
   checkLayerViolationsTool,
+  getComplexityMetricsTool,
   workspaceDiagnosticsTool,
   renamePreviewTool,
   renameApplyTool,

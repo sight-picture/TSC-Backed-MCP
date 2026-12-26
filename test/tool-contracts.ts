@@ -10,6 +10,7 @@ import { enclosingSymbolTool } from '../src/tools/enclosing-symbol.js';
 import { findCircularImportsTool } from '../src/tools/find-circular-imports.js';
 import { findImplementationsTool } from '../src/tools/find-implementations.js';
 import { findReferencesTool } from '../src/tools/find-references.js';
+import { getComplexityMetricsTool } from '../src/tools/get-complexity-metrics.js';
 import { getSyntaxTreeTool } from '../src/tools/get-syntax-tree.js';
 import { gotoDefinitionTool } from '../src/tools/goto-definition.js';
 import { gotoTypeDefinitionTool } from '../src/tools/goto-type-definition.js';
@@ -95,6 +96,21 @@ export const CONTRACTS: Contract[] = [
           sourceLayer: 1, targetLayer: 0, kind: 'import', typeOnly: false, line: 1, character: 43,
         }],
         unmatchedLayerPatterns: [], total: 1, incomplete: false,
+      });
+    },
+  },
+  {
+    name: 'get_complexity_metrics scores both straight-line functions in use',
+    tool: getComplexityMetricsTool,
+    args: () => ({ files: ['src/use.ts'] }),
+    check: (r) => {
+      const site = {
+        project: 'tsconfig.json', source: 'src/use.ts', kind: 'FunctionDeclaration', score: 1,
+        branches: { if: 0, loop: 0, case: 0, catch: 0, ternary: 0, and: 0, or: 0, nullish: 0 },
+      };
+      expect(r).toMatchObject({
+        total: 2, incomplete: false,
+        results: [{ ...site, name: 'use', line: 3 }, { ...site, name: 'outer', line: 9 }],
       });
     },
   },

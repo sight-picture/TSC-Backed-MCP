@@ -6,6 +6,8 @@ import { EmptyGraphError, resolveGraph, type ConfigNode } from '../core/tsconfig
 import { normalizePath, pathKey } from '../core/paths.js';
 import { sourcePositions } from './source-positions.js';
 import { LineIndex } from '../core/position.js';
+import { buildKindNamer } from '../core/syntax-kind-names.js';
+import { branchCounts, complexityScore, countDecision, type BranchCounts, type Decision } from '../analysis/complexity.js';
 import { cutUnits } from '../core/text.js';
 import { InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
 import type { TsChecker, TsNode, TsLanguageService, TsModule, TsProgram, TsSourceFile } from './ts-types.js';
@@ -156,7 +158,7 @@ export class ProjectHost {
     return source;
   }
 
-  moduleGraph(): ModuleGraph {
+  private programMembers() {
     const program = this.getProgram();
     const roots = new Set(this.node.fileNames.map((file) => this.requireSource(program, file)));
     const members = new Map<string, TsSourceFile>();
@@ -166,16 +168,28 @@ export class ProjectHost {
     }
     const sources = new Map([...members].map(([key, source]) => [key, source.fileName]));
     const aliases = physicalSourceLookup(program);
+    const eligibleAliases = (file: string) =>
+      aliases(file).map((source) => source.fileName).filter((name) => sources.has(pathKey(name)));
+    return { program, members, sources, aliases, eligibleAliases };
+  }
+
+  moduleGraph(): ModuleGraph {
+    const { program, members, sources, aliases, eligibleAliases } = this.programMembers();
     const facts: ModuleFact[] = [];
     for (const source of members.values()) {
       scanModules(this.ts, program, source, this.node.path, sources, aliases, facts);
     }
-    return {
-      sources,
-      aliases: (file) => aliases(file).map((source) => source.fileName).filter((name) => sources.has(pathKey(name))),
-      facts,
-      incomplete: facts.some((fact) => fact.incomplete),
-    };
+    return { sources, aliases: eligibleAliases, facts, incomplete: facts.some((fact) => fact.incomplete) };
+  }
+
+  complexityMetrics() {
+    const { members, sources, eligibleAliases } = this.programMembers();
+    const kindName = buildKindNamer(this.ts.SyntaxKind);
+    const facts: ComplexityFact[] = [];
+    for (const source of members.values()) {
+      scanComplexity(this.ts, source, kindName, facts);
+    }
+    return { sources, aliases: eligibleAliases, facts };
   }
 
   sourcePositions(file: string): ReturnType<typeof sourcePositions> {
@@ -184,6 +198,80 @@ export class ProjectHost {
 
   getProgram(): TsProgram {
     return this.getLanguageService().getProgram()!;
+  }
+}
+
+type ComplexityFact = {
+  source: string;
+  kind: string;
+  name: string | null;
+  start: number;
+  length: number;
+  line: number;
+  character: number;
+  branches: BranchCounts;
+  score: number;
+};
+
+function decisionAt(ts: TsModule, node: TsNode): Decision | undefined {
+  const k = ts.SyntaxKind;
+  switch (node.kind) {
+    case k.IfStatement: return 'if';
+    case k.ForStatement:
+    case k.ForInStatement:
+    case k.ForOfStatement:
+    case k.WhileStatement:
+    case k.DoStatement: return 'loop';
+    case k.CaseClause: return 'case';
+    case k.CatchClause: return 'catch';
+    case k.ConditionalExpression: return 'ternary';
+  }
+  if (ts.isBinaryExpression(node)) {
+    switch (node.operatorToken.kind) {
+      case k.AmpersandAmpersandToken: return 'and';
+      case k.BarBarToken: return 'or';
+      case k.QuestionQuestionToken: return 'nullish';
+    }
+  }
+  return undefined;
+}
+
+function scanComplexity(ts: TsModule, source: TsSourceFile, kindName: (kind: number) => string, facts: ComplexityFact[]) {
+  if (source.isDeclarationFile) return;
+  const index = new LineIndex(source.text);
+  const stack: { node: TsNode; current: BranchCounts | undefined }[] = [{ node: source, current: undefined }];
+  const first = facts.length;
+  while (stack.length) {
+    const { node, current } = stack.pop()!;
+    const callable = ts.isFunctionLike(node) && node.body ? node : undefined;
+    const branches = callable ? branchCounts() : current;
+    if (callable) {
+      const start = node.getStart(source);
+      const name = callable.name;
+      facts.push({
+        source: source.fileName, kind: kindName(node.kind), start, length: node.end - start,
+        name: node.kind === ts.SyntaxKind.Constructor ? 'constructor' :
+          name ? source.text.slice(name.getStart(source), name.end) : null,
+        ...index.positionAt(start), branches: branches!, score: 0,
+      });
+    } else if (current) {
+      const decision = decisionAt(ts, node);
+      if (decision) countDecision(current, decision);
+    }
+    ts.forEachChild(node, (child) => {
+      // Computed names and decorators execute in the surrounding scope.
+      if (callable && callable.parameters.includes(child)) {
+        ts.forEachChild(child, (part) => {
+          stack.push({ node: part, current: part.kind === ts.SyntaxKind.Decorator ? current : branches });
+        });
+      } else {
+        stack.push({ node: child, current: child === callable?.body ? branches : current });
+      }
+    });
+  }
+  for (let i = first; i < facts.length; i++) {
+    const fact = facts[i]!;
+    fact.score = complexityScore(fact.branches);
   }
 }
 
