@@ -1,5 +1,5 @@
 import { isAbsolute, relative, resolve } from 'node:path';
-import type { RawCircularImports, RawModuleDependencies, RawProjectGraph } from '../worker/handlers/structure.js';
+import type { RawCircularImports, RawLayerViolations, RawModuleDependencies, RawProjectGraph } from '../worker/handlers/structure.js';
 import type { DiagnosticReport, Summary } from '../core/diagnostics-summary.js';
 import type { ChainLink } from '../core/enclosing.js';
 import type { ApplyWarning } from '../core/types.js';
@@ -57,7 +57,7 @@ function graphPaths(rootDir: string) {
     if (result.external) external.add(result.path);
     return result.path;
   };
-  const envelope = (raw: RawProjectGraph | RawModuleDependencies | RawCircularImports) => ({
+  const envelope = (raw: RawProjectGraph | RawModuleDependencies | RawCircularImports | RawLayerViolations) => ({
     projects: raw.projects.map(path),
     total: raw.total,
     omitted: raw.omitted,
@@ -105,6 +105,15 @@ export function circularImportsResult(raw: RawCircularImports, rootDir: string) 
   }));
   const incompleteProjects = raw.incompleteProjects.map(path);
   return { results, incompleteProjects, ...envelope(raw) };
+}
+
+export function layerViolationsResult(raw: RawLayerViolations, rootDir: string) {
+  const { path, envelope } = graphPaths(rootDir);
+  const results = raw.items.map((row) => ({
+    ...row, project: path(row.project), source: path(row.source), target: path(row.target),
+  }));
+  const incompleteProjects = raw.incompleteProjects.map(path);
+  return { results, unmatchedLayerPatterns: raw.unmatchedLayerPatterns, incompleteProjects, ...envelope(raw) };
 }
 
 export type At = { line: number; character: number };

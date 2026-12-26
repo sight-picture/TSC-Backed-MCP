@@ -14,6 +14,7 @@ import {
   callsResult,
   diagnosticDetailsResult,
   enclosingSymbolResult,
+  layerViolationsResult,
   moduleDependenciesResult,
   relativizer,
   symbolSearchResult,
@@ -363,6 +364,20 @@ describe('relativizer under a junction/symlink root', () => {
         failed: [{ project: join(alias, 'child.json'), code: 'InvalidTsconfig', message: 'broken' }],
         incomplete: true, cap: 100, total: items.length + 1, omitted: 0, truncated: false,
       }, link);
+      const violations = layerViolationsResult({
+        items: [{
+          project: projects[1]!, source: files[1]!, target: outside, sourceLayer: 1, targetLayer: 0,
+          kind: 'import', typeOnly: false, specifier: './a', start: 0, length: 5, line: 1, character: 1,
+          src: "import './a';", incomplete: true,
+        }],
+        unmatchedLayerPatterns: [], projects, incompleteProjects: [projects[1]!],
+        failed: [{ project: join(alias, 'child.json'), code: 'InvalidTsconfig', message: 'broken' }],
+        incomplete: true, cap: 100, total: 1, omitted: 0, truncated: false,
+      }, link);
+      expect(violations).toMatchObject({
+        results: [{ project: '../real/child.json', source: '../real/a.ts', target: outside }],
+        incompleteProjects: ['../real/child.json'], failed: [{ project: '../alias/child.json' }], external: [outside],
+      });
       const keys = ['a.ts', '../real/a.ts', '../alias/a.ts'];
       const configs = ['child.json', '../real/child.json'];
       for (const group of [answer.results, answer.unresolved, answer.nonliteral]) {
