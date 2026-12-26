@@ -6,7 +6,7 @@ import { EmptyGraphError, resolveGraph, type ConfigNode } from '../core/tsconfig
 import { normalizePath, pathKey } from '../core/paths.js';
 import { sourcePositions } from './source-positions.js';
 import { LineIndex } from '../core/position.js';
-import { buildKindNamer } from '../core/syntax-kind-names.js';
+import { buildKindNamer, type KindNamer } from '../core/syntax-kind-names.js';
 import { branchCounts, complexityScore, countDecision, type BranchCounts, type Decision } from '../analysis/complexity.js';
 import type { Binding, CoverageGap, Entry, Site } from '../analysis/unused-symbols.js';
 import { symbolAt } from './reference-roles.js';
@@ -199,6 +199,16 @@ export class ProjectHost {
     return { ...facts, outputs };
   }
 
+  duplicateTokens(intern: (key: string) => number) {
+    const { members, sources, eligibleAliases } = this.programMembers();
+    const kindName = buildKindNamer(this.ts.SyntaxKind);
+    const tokens = new Map<string, ReturnType<typeof sourceTokens>>();
+    for (const [key, source] of members) {
+      tokens.set(key, sourceTokens(this.ts, source, kindName, intern));
+    }
+    return { sources, aliases: eligibleAliases, tokens };
+  }
+
   unusedImports() {
     const { program, members, sources, eligibleAliases } = this.programMembers();
     const checker = program.getTypeChecker();
@@ -238,6 +248,60 @@ export class ProjectHost {
   getProgram(): TsProgram {
     return this.getLanguageService().getProgram()!;
   }
+}
+
+function tokenKey(ts: TsModule, node: TsNode, source: TsSourceFile, start: number, kindName: KindNamer) {
+  const kinds = ts.SyntaxKind;
+  const kind = kindName(node.kind);
+  if ((node.kind >= kinds.FirstPunctuation && node.kind <= kinds.LastPunctuation) ||
+      (node.kind >= kinds.FirstKeyword && node.kind <= kinds.LastKeyword)) return kind;
+
+  // getChildren also synthesizes tokens for gaps in recovered syntax. These can
+  // have a literal kind and a real span but no decoded payload.
+  const recovered = () => JSON.stringify([kind, 'recovered', source.text.slice(start, node.end)]);
+  if (ts.isTemplateLiteralToken(node)) {
+    if (typeof node.text !== 'string') return recovered();
+    let parent = node.parent;
+    if (parent.kind === kinds.TemplateSpan) parent = parent.parent;
+    if (parent.kind === kinds.TemplateExpression) parent = parent.parent;
+    if (parent.kind === kinds.TaggedTemplateExpression) {
+      if (typeof node.rawText !== 'string') return recovered();
+      return JSON.stringify([kind, 'tagged', node.text, node.rawText.replace(/\r\n?/g, '\n')]);
+    }
+    return JSON.stringify([kind, node.text]);
+  }
+  if (ts.isBigIntLiteral(node)) {
+    if (typeof node.text !== 'string' || !/^(?:\d+|0x[\da-f]+|0o[0-7]+|0b[01]+)n$/i.test(node.text)) return recovered();
+    return JSON.stringify([kind, BigInt(node.text.slice(0, -1)).toString()]);
+  }
+  if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node) ||
+      ts.isNumericLiteral(node) || ts.isRegularExpressionLiteral(node) || ts.isJsxText(node)) {
+    if (typeof node.text === 'string') return JSON.stringify([kind, node.text]);
+  }
+  return recovered();
+}
+
+function sourceTokens(ts: TsModule, source: TsSourceFile, kindName: KindNamer, intern: (key: string) => number) {
+  const ids: number[] = [];
+  const spans: { start: number; end: number }[] = [];
+  const stack: TsNode[] = [source];
+  const kinds = ts.SyntaxKind;
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (node.kind === kinds.JSDoc || node.kind === kinds.EndOfFileToken ||
+        (node.kind >= kinds.FirstTriviaToken && node.kind <= kinds.LastTriviaToken)) continue;
+    if (!ts.isToken(node)) {
+      const children = node.getChildren(source);
+      for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]!);
+      continue;
+    }
+    const jsxText = ts.isJsxText(node) || node.kind === kinds.JsxTextAllWhiteSpaces;
+    const start = jsxText ? node.getFullStart() : node.getStart(source);
+    if (start >= node.end) continue;
+    ids.push(intern(tokenKey(ts, node, source, start, kindName)));
+    spans.push({ start, end: node.end });
+  }
+  return { text: source.text, ids, spans };
 }
 
 type ImportFact = {

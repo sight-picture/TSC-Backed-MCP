@@ -1,6 +1,7 @@
 import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { withReadHandle } from '../../core/read-handle.js';
 import { relative, resolve } from 'node:path';
+import { duplicateCode } from '../../analysis/duplicate-code.js';
 import { importCycles } from '../../analysis/import-cycles.js';
 import { packageEntries, reachable, type Root, type CoverageGap, type Binding } from '../../analysis/unused-symbols.js';
 import { coupling } from '../../analysis/coupling.js';
@@ -102,10 +103,8 @@ function failedStatus(path: string): 'missing' | 'broken' {
   }
 }
 
-function inRootFirst<T>(state: WorkerState, rows: T[], path: (row: T, isExternal: (file: string) => boolean) => string): T[] {
+function externalLookup(state: WorkerState) {
   const root = parentDir(state.tsconfigPath);
-  const inside: T[] = [];
-  const outside: T[] = [];
   const external = new Map<string, boolean>();
   const isExternal = (file: string) => {
     if (!external.has(file)) {
@@ -119,6 +118,13 @@ function inRootFirst<T>(state: WorkerState, rows: T[], path: (row: T, isExternal
     }
     return external.get(file)!;
   };
+  return isExternal;
+}
+
+function inRootFirst<T>(state: WorkerState, rows: T[], path: (row: T, isExternal: (file: string) => boolean) => string): T[] {
+  const isExternal = externalLookup(state);
+  const inside: T[] = [];
+  const outside: T[] = [];
   for (const row of rows) {
     (isExternal(path(row, isExternal)) ? outside : inside).push(row);
   }
@@ -453,12 +459,13 @@ function propertySelection(request: SourceRequest & { graphs: Map<string, Source
     selected.add(pathKey(match));
   }
 
+  const allEligible = project && globalExact ? new Map(eligible) : eligible;
   if (project && globalExact) {
     for (const [key, name] of eligible) {
       if (name !== project) eligible.delete(key);
     }
   }
-  return { eligible, selected };
+  return { eligible, allEligible, selected };
 }
 
 function propertyRows<T extends { source: string; start: number; length: number }>(
@@ -570,6 +577,73 @@ function packageRoots(
   return roots;
 }
 
+function physicalIdentity() {
+  const physical = new Map<string, string>();
+  const identity = (file: string) => {
+    const key = pathKey(file);
+    if (!physical.has(key)) {
+      try {
+        physical.set(key, pathKey(realpathSync.native(file)));
+      } catch {
+        physical.set(key, key);
+      }
+    }
+    return physical.get(key)!;
+  };
+  return identity;
+}
+
+function findDuplicatedCode(state: WorkerState, req: WorkerRequest) {
+  if (req.minTokens !== undefined && typeof req.minTokens !== 'number') {
+    throw new InvalidArgumentError('minTokens must be an integer in [20, 500]');
+  }
+  const minTokens = intArg('minTokens', req.minTokens, 50, 20, 500);
+  const ids = new Map<string, number>();
+  const intern = (key: string) => {
+    if (!ids.has(key)) ids.set(key, ids.size);
+    return ids.get(key)!;
+  };
+  const request = sourceRequest(state, req, (host) => host.duplicateTokens(intern));
+  const { graphs, files, failed } = request;
+  const { eligible, allEligible, selected } = propertySelection(request, true);
+  const identity = physicalIdentity();
+  const isExternal = externalLookup(state);
+  const order = new Map([...graphs.keys()].map((project, index) => [project, index]));
+  const candidates = [...allEligible].map(([key, project]) => {
+    const graph = graphs.get(project)!;
+    const source = graph.sources.get(key)!;
+    return {
+      key, source, project, ...graph.tokens.get(key)!,
+      selected: eligible.has(key) && (!files.size || selected.has(key)),
+      inRoot: !isExternal(source),
+    };
+  });
+  candidates.sort((a, b) => order.get(a.project)! - order.get(b.project)! ||
+    (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const physical = new Map<string, (typeof candidates)[number]>();
+  for (const candidate of candidates) {
+    const key = identity(candidate.source);
+    const previous = physical.get(key);
+    if (!previous || (!previous.selected && candidate.selected)) physical.set(key, candidate);
+  }
+  const streams = candidates.filter((candidate) => physical.get(identity(candidate.source)) === candidate);
+  const result = duplicateCode(streams, minTokens, request.cap);
+  const lines = new Map<number, LineIndex>();
+  const items = result.items.map((group) => ({
+    ...group,
+    occurrences: group.occurrences.map(({ file, token }) => {
+      const { project, source, text, spans } = streams[file]!;
+      if (!lines.has(file)) lines.set(file, new LineIndex(text));
+      const start = spans[token]!.start;
+      const length = spans[token + group.tokenCount - 1]!.end - start;
+      return { project, source, start, length, ...lines.get(file)!.positionAt(start) };
+    }),
+  }));
+  return { ...result, items, projects: [...graphs.keys()], failed, incomplete: failed.length > 0 };
+}
+
+export type RawDuplicatedCode = ReturnType<typeof findDuplicatedCode>;
+
 function findUnusedSymbols(state: WorkerState, req: WorkerRequest) {
   const request = sourceRequest(state, req, (host) => host.unusedSymbols());
   const { graphs, files, failed } = request;
@@ -616,18 +690,7 @@ function findUnusedSymbols(state: WorkerState, req: WorkerRequest) {
   for (const root of packageRoots(parentDir(state.tsconfigPath), graphs, coverage)) seedMatchingPrograms(root);
   const { eligible, selected } = propertySelection(request, true);
   const resolutions = new Map<string, { project: string; source: string; target: string }>();
-  const physical = new Map<string, string>();
-  const identity = (file: string) => {
-    const key = pathKey(file);
-    if (!physical.has(key)) {
-      try {
-        physical.set(key, pathKey(realpathSync.native(file)));
-      } catch {
-        physical.set(key, key);
-      }
-    }
-    return physical.get(key)!;
-  };
+  const identity = physicalIdentity();
   for (const [project, graph] of graphs) {
     for (const gap of graph.coverage) coverage.push({ project, ...gap });
     for (const declaration of graph.declarations) declarations.push(declaration);
@@ -699,6 +762,7 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
   ['getComplexityMetrics', getComplexityMetrics],
   ['getCouplingMetrics', getCouplingMetrics],
   ['findCircularImports', findCircularImports],
+  ['findDuplicatedCode', findDuplicatedCode],
   ['findUnusedImports', findUnusedImports],
   ['findUnusedSymbols', findUnusedSymbols],
   [

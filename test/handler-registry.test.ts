@@ -10,6 +10,7 @@ describe('worker handler registry', () => {
       'documentSymbols',
       'enclosingSymbol',
       'findCircularImports',
+      'findDuplicatedCode',
       'findImplementations',
       'findReferences',
       'findUnusedImports',

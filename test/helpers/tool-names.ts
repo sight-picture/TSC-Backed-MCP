@@ -8,6 +8,7 @@ export const EXPECTED_TOOLS = [
   'document_symbols',
   'enclosing_symbol',
   'find_circular_imports',
+  'find_duplicated_code',
   'find_implementations',
   'find_references',
   'find_unused_imports',

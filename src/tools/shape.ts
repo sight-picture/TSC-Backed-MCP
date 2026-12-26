@@ -1,6 +1,6 @@
 import { isAbsolute, relative, resolve } from 'node:path';
 import type {
-  RawCircularImports, RawCohesionMetrics, RawComplexityMetrics, RawCouplingMetrics, RawLayerViolations,
+  RawDuplicatedCode, RawCircularImports, RawCohesionMetrics, RawComplexityMetrics, RawCouplingMetrics, RawLayerViolations,
   RawModuleDependencies, RawProjectGraph, RawUnusedImports, RawUnusedSymbols,
 } from '../worker/handlers/structure.js';
 import type { DiagnosticReport, Summary } from '../core/diagnostics-summary.js';
@@ -70,6 +70,15 @@ function graphPaths(rootDir: string) {
     ...(external.size ? { external: [...external] } : {}),
   });
   return { path, envelope };
+}
+
+export function duplicatedCodeResult(raw: RawDuplicatedCode, rootDir: string) {
+  const { path, envelope } = graphPaths(rootDir);
+  const results = raw.items.map((group) => ({
+    ...group,
+    occurrences: group.occurrences.map((row) => ({ ...row, project: path(row.project), source: path(row.source) })),
+  }));
+  return { results, ...envelope(raw) };
 }
 
 export function unusedSymbolsResult(raw: RawUnusedSymbols, rootDir: string) {

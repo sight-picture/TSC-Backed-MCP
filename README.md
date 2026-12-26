@@ -2,7 +2,7 @@
 
 An MCP server that answers TypeScript questions — symbols, references, definitions — and performs safe refactors, using the TypeScript compiler **your project already has installed**. It never bundles its own compiler, so its answers match what `tsc` says in your repo, on the TypeScript version your repo actually uses.
 
-The server offers thirty-three tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports and unused symbols), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
+The server offers thirty-four tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols and duplicate code), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
 
 ## What it does
 
@@ -24,6 +24,7 @@ The server offers thirty-three tools for workspace loading, compiler-backed read
 | `get_cohesion_metrics` | Fraction of instance-method pairs sharing a field, with pair counts per class. |
 | `get_complexity_metrics` | Cyclomatic complexity and branch counts per callable, including nested functions and callbacks. |
 | `get_coupling_metrics` | Distinct importers, imports, instability and external dependencies per module and project. |
+| `find_duplicated_code` | Repeated compiler token runs and their source ranges across the workspace. |
 | `find_unused_imports` | Unused local import bindings, grouped by whether the declaration is wholly or partially unused. |
 | `find_unused_symbols` | Compiler-reported unused locals and export candidates unreachable from explicit and package entries. |
 | `get_syntax_tree` | Bounded syntax tree of a file or line region with canonical kind names |
@@ -33,6 +34,16 @@ The server offers thirty-three tools for workspace loading, compiler-backed read
 | `revert_last_apply`, `revert_apply_by_sequence` | Undo an apply, refusing if a file has changed since it |
 
 Positions are `file` + `line` + `text` (the identifier on that line), not a character offset; every hit carries the line and text to chain into the next call. `type_hierarchy` is the exception in shape: `supers` and `subs` are flat lists whose `name` is that text, and `subsTotal`, `subsOmitted` and `truncated` are always present. It answers for a class, interface, type alias or constructible value and refuses other targets; use `find_implementations` for members.
+
+## Find duplicate code
+
+Call `find_duplicated_code` with `{"files":["src/use.ts"],"minTokens":20}` to find copies of runs in that file, including partners in other projects. The default minimum is 50 tokens. Choose an integer from 20 to 500. With both `project` and `files`, at least one occurrence must satisfy both filters.
+
+The tool groups all starts of a run, including overlaps, when the entire group cannot extend one token farther in either direction. A shorter run can have more occurrences than a longer run containing it. The tool ignores comments and whitespace between tokens. It compares compiler kinds, identifiers and literal values, including exact bigint values and JSX and regex text. Tagged templates also compare raw text with physical line endings normalized to LF. For recovered tokens without a value it uses the original spelling.
+
+A physical file contributes once. The spelling matching your filters takes priority, then the first eligible owner in graph order. That spelling determines how the compiler parses the file. To revisit a range, pass its `project` and `source` in `files` on the same graph. Read `length` UTF-16 units from zero-based `start` in the BOM-stripped file. `line` and `character` are one-based.
+
+The default cap is 100 groups and the maximum is 500. Each retained group includes at least two occurrences, one matching your filters. Groups share up to 500 extra ranges. Check `omitted` for skipped groups, `omittedOccurrences` for missing ranges and `failed` for incomplete project coverage.
 
 ## Find unused imports
 

@@ -38,7 +38,8 @@ const DESCRIPTION_LIMIT = 400;
 // S2 cohesion approval. get_cohesion_metrics adds 943 bytes (27668 -> 28611).
 // S2 unused symbols approval. find_unused_symbols adds 1080 bytes (28611 -> 29691).
 // S2 unused imports approval. find_unused_imports adds 981 bytes (29691 -> 30672).
-const TOOLS_LIST_BYTES_CEILING = 30672;
+// S2 duplicate code approval. find_duplicated_code adds 1052 bytes (30672 -> 31724).
+const TOOLS_LIST_BYTES_CEILING = 31724;
 
 // Measured through the real server and SDK client, not a reconstruction: server.ts builds each
 // entry (schema conversion + annotations) and the SDK serializes it, so a mirror silently misses
@@ -120,6 +121,7 @@ describe('structural: tool descriptions are budgeted', () => {
       'check_layer_violations.cap': 500,
       'document_symbols.cap': 500,
       'find_circular_imports.cap': 500,
+      'find_duplicated_code.cap': 500,
       'find_implementations.cap': 500,
       'find_references.cap': 500,
       'find_unused_imports.cap': 500,
@@ -137,6 +139,14 @@ describe('structural: tool descriptions are budgeted', () => {
       'rename_preview.diffLimit': 100_000,
       'symbol_search.cap': 500,
       'type_hierarchy.cap': 500,
+    });
+  });
+
+  it('advertises bounded duplicate runs as read-only', async () => {
+    const tool = (await listedTools()).find((entry) => entry.name === 'find_duplicated_code');
+    expect(tool).toMatchObject({
+      annotations: { readOnlyHint: true, destructiveHint: false },
+      inputSchema: { properties: { minTokens: { type: 'integer', minimum: 20, maximum: 500 } } },
     });
   });
 
