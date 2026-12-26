@@ -44,10 +44,16 @@ export function relativizer(rootDir: string): Relativizer {
   });
 }
 
-function graphPaths(rel: Relativizer) {
+function graphPaths(rootDir: string) {
+  // Preserve compiler identity across junctions. A relative address must round-trip
+  // through Runtime.query, including when it starts with '..' but is physically inside.
+  const address = containedPaths(rootDir, (root, file) => {
+    const rel = normalizePath(relative(root, file));
+    return !isAbsolute(rel) && pathKey(normalizePath(resolve(root, rel))) === pathKey(file) ? rel : file;
+  });
   const external = new Set<string>();
   const path = (file: string) => {
-    const result = rel(file);
+    const result = address(file);
     if (result.external) external.add(result.path);
     return result.path;
   };
@@ -64,7 +70,7 @@ function graphPaths(rel: Relativizer) {
 }
 
 export function projectGraphResult(raw: RawProjectGraph, rootDir: string) {
-  const { path, envelope } = graphPaths(relativizer(rootDir));
+  const { path, envelope } = graphPaths(rootDir);
   const results = raw.items.map((row) => ({
     ...row, project: path(row.project), references: row.references?.map(path) ?? null,
   }));
@@ -72,7 +78,7 @@ export function projectGraphResult(raw: RawProjectGraph, rootDir: string) {
 }
 
 export function moduleDependenciesResult(raw: RawModuleDependencies, rootDir: string) {
-  const { path, envelope } = graphPaths(relativizer(rootDir));
+  const { path, envelope } = graphPaths(rootDir);
   type Group = Record<string, object[]>;
   const results: Group = Object.create(null);
   const unresolved: Group = Object.create(null);
@@ -93,13 +99,7 @@ export function moduleDependenciesResult(raw: RawModuleDependencies, rootDir: st
 }
 
 export function circularImportsResult(raw: RawCircularImports, rootDir: string) {
-  // Preserve compiler identity across junctions. A relative address must round-trip
-  // through Runtime.query, including when it starts with '..' but is physically inside.
-  const address = containedPaths(rootDir, (root, file) => {
-    const rel = normalizePath(relative(root, file));
-    return !isAbsolute(rel) && pathKey(normalizePath(resolve(root, rel))) === pathKey(file) ? rel : file;
-  });
-  const { path, envelope } = graphPaths(address);
+  const { path, envelope } = graphPaths(rootDir);
   const results = raw.items.map(({ project, files, incomplete }) => ({
     project: path(project), files: files.map(path), incomplete,
   }));

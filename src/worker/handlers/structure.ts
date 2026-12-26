@@ -178,6 +178,7 @@ type ModuleRequest = ReturnType<typeof moduleRequest>;
 
 function selectSources(request: ModuleRequest) {
   const { graphs, project, files } = request;
+  checkModuleOwners(request);
   // Only an explicitly selected healthy empty config can answer without a host.
   // Otherwise, if every host failed, surface the first failure in graph order.
   if (!graphs.size && !project) request.checkOwner(request.projects[0]!);
@@ -214,10 +215,6 @@ function moduleCoverage(request: ModuleRequest) {
 
 function moduleDependencies(state: WorkerState, req: WorkerRequest) {
   const request = moduleRequest(state, req);
-  for (const file of request.files.values()) {
-    const host = request.owner(file);
-    if (host) request.checkOwner(host);
-  }
   const facts: ModuleFact[] = [];
   for (const [project, selected] of selectSources(request)) {
     const graph = request.graphs.get(project)!;
@@ -235,7 +232,7 @@ function moduleDependencies(state: WorkerState, req: WorkerRequest) {
   };
 }
 
-function checkCycleOwners(request: ModuleRequest) {
+function checkModuleOwners(request: ModuleRequest) {
   for (const [key, file] of request.files) {
     const roots = request.configuredRoots(file);
     const owners = new Set(roots.map((root) => request.owners.get(pathKey(root))!));
@@ -274,7 +271,6 @@ function projectCycles(graph: ModuleGraph, includeTypeOnly: boolean) {
 
 function findCircularImports(state: WorkerState, req: WorkerRequest) {
   const request = moduleRequest(state, req);
-  checkCycleOwners(request);
   const selection = selectSources(request);
   const rows = [];
   for (const [project, graph] of request.graphs) {

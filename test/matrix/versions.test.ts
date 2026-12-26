@@ -696,7 +696,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     return fixture;
   }
 
-  it.each([false, true])('find_circular_imports replays distinct linked self-edges, import-only third = %s', async (withThird) => {
+  it.each([false, true])('graphs replay distinct linked self-edges, import-only third = %s', async (withThird) => {
     const { write, load, cycles, modules, verifyMembers } = withThird ? linkedMembers() : linkedRoot();
     write('real/tsconfig.json', { files: configured, ...(withThird ? { compilerOptions: aliasOptions } : {}) });
     const members = withThird ? allMembers : configured;
@@ -718,9 +718,30 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     if (withThird) {
       for (const project of [undefined, root]) {
         await expect(cycles({ project, files: [fourth] })).rejects.toMatchObject({ code: 'InvalidArgument' });
-        await expect(modules({ project, files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+        await expect(modules({ project, files: [fourth] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+        const exact = await modules({ project, files: [third], cap: 1 });
+        expect(exact).toMatchObject({ results: { [third]: [{ project: root, target: third }] }, total: 2, omitted: 1 });
       }
     }
+    const edges = await modules();
+    expect(Object.keys(edges.results)).toEqual(members);
+    expect(edges).toMatchObject({
+      projects: [root], total: members.length * (withThird ? 2 : 1), omitted: 0, truncated: false,
+    });
+    expect(edges.external).toBeUndefined();
+    for (const [file, sites] of Object.entries(edges.results)) {
+      expect(sites).toHaveLength(withThird ? 2 : 1);
+      expect(sites[0]).toMatchObject({ project: root, specifier: './a', target: file });
+      for (const project of [edges.projects[0], undefined]) {
+        const replay = await modules({ project, files: [file], cap: 1 });
+        expect(replay.results).toEqual({ [file]: [sites[0]] });
+        expect(replay).toMatchObject({ total: sites.length, omitted: sites.length - 1, truncated: withThird });
+        expect(replay.external).toBeUndefined();
+      }
+    }
+    const capped = await modules({ files: [...configured, ...configured], cap: 1 });
+    expect(capped.results).toEqual({ 'a.ts': [edges.results['a.ts']![0]] });
+    expect(capped).toMatchObject({ total: withThird ? 4 : 2, omitted: withThird ? 3 : 1, truncated: true });
   });
 
   const owner = 'owner.json';
@@ -735,23 +756,40 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     return fixture;
   }
 
-  it('find_circular_imports accepts an exact import-only spelling only in the selected Program', async () => {
-    const { load, cycles, verifyMembers } = linkedSiblings(configured);
+  it('graphs accept an exact import-only spelling only in the selected Program', async () => {
+    const { load, cycles, modules, verifyMembers } = linkedSiblings(configured);
     verifyMembers([configured, allMembers]);
     await load();
     expect(await cycles({ project: healthy, files: [third] })).toMatchObject({
       results: [{ project: healthy, files: [third], incomplete: false }], total: 1,
     });
+    expect(await modules({ project: healthy, files: [third] })).toMatchObject({
+      results: { [third]: [{ project: healthy, target: third }, { project: healthy, target: third }] }, total: 2,
+    });
+    const edges = await modules();
+    expect(edges.projects).toEqual([owner, healthy]);
+    for (const project of edges.projects) {
+      const files = project === healthy ? allMembers : configured;
+      for (const file of files) {
+        const sites = edges.results[file]!.filter((site) => 'project' in site && site.project === project);
+        expect(sites[0]).toMatchObject({ project, target: file, specifier: './a' });
+        const replay = await modules({ project, files: [file] });
+        expect(replay.results).toEqual({ [file]: sites });
+        expect(replay.total).toBe(sites.length);
+      }
+    }
     for (const project of [undefined, owner]) {
       await expect(cycles({ project, files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+      await expect(modules({ project, files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
     }
     for (const project of [undefined, owner, healthy]) {
       await expect(cycles({ project, files: [fourth] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+      await expect(modules({ project, files: [fourth] })).rejects.toMatchObject({ code: 'InvalidArgument' });
     }
   });
 
-  it.each(['SourceUnreadable', 'InvalidTsconfig'])('find_circular_imports preserves %s before ambiguous owner fallback', async (code) => {
-    const { load, write, cycles } = linkedSiblings(code === 'SourceUnreadable' ? ['a.ts', 'missing.ts'] : ['a.ts']);
+  it.each(['SourceUnreadable', 'InvalidTsconfig'])('graphs preserve %s before ambiguous owner fallback', async (code) => {
+    const { load, write, cycles, modules } = linkedSiblings(code === 'SourceUnreadable' ? ['a.ts', 'missing.ts'] : ['a.ts']);
     await load();
     if (code === 'InvalidTsconfig') write('real/owner.json', '{ broken');
     const answer = await cycles({ project: healthy });
@@ -760,27 +798,69 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       results: allMembers.map((file) => ({ project: healthy, files: [file], incomplete: false })),
     });
     const { project, files } = answer.results.find((row) => row.files[0] === third)!;
+    const partial = await modules({ project });
     for (const selected of [files, [fourth], ['a.ts']]) {
       await expect(cycles({ project, files: selected, cap: 1 })).rejects.toMatchObject({
         code, message: expect.stringContaining(owner),
       });
+      await expect(modules({ project: partial.projects[0], files: selected, cap: 1 })).rejects.toMatchObject({
+        code, message: expect.stringContaining(owner),
+      });
     }
+    expect(partial).toMatchObject({
+      projects: [healthy], failed: [{ project: owner, code }], incomplete: true,
+      results: { [third]: [{ project: healthy, target: third }, { project: healthy, target: third }] },
+    });
   });
 
-  it('find_circular_imports preserves distinct linked config addresses on replay', async () => {
-    const { write, load, cycles } = linkedRoot();
+  it('graphs preserve distinct linked config addresses on replay and failure', async () => {
+    const { write, load, cycles, modules, configs, verifyMembers } = linkedRoot();
     const projects = ['child.json', '../real/child.json'];
     write('real/tsconfig.json', { files: [], ...references('./child.json', '../real/child.json') });
     write('real/child.json', { files: ['a.ts'] });
+    verifyMembers(configured.map((file) => [file]));
     await load();
     const answer = await cycles();
     expect(answer).toEqual({
       projects, results: projects.map((project, i) => ({ project, files: [configured[i]], incomplete: false })),
       total: 2, omitted: 0, truncated: false, incomplete: false, incompleteProjects: [],
     });
+    const topology = await configs();
+    const rows = [
+      { project: root, references: projects, ownedFiles: 0, status: 'healthy', incomplete: false },
+      ...projects.map((project) => ({ project, references: [], ownedFiles: 1, status: 'healthy', incomplete: false })),
+    ];
+    expect(topology).toEqual({
+      projects: [root, ...projects], results: rows, total: 3, omitted: 0, truncated: false, incomplete: false,
+    });
+    const edges = await modules();
+    expect(edges.projects).toEqual(projects);
+    expect(edges.external).toBeUndefined();
     for (const row of answer.results) {
       const { project, files } = row;
       expect(await cycles({ project, files, cap: 1 })).toMatchObject({ results: [row], total: 1 });
+      const config = topology.results.find((entry) => entry.project === project)!;
+      expect(await configs({ project })).toMatchObject({ results: [config], total: 1 });
+      expect(await configs({ project, files })).toMatchObject({ results: [config], total: 1 });
+      const file = files[0]!;
+      expect(edges.results[file]).toMatchObject([{ project, target: file }]);
+      const replay = await modules({ project, files, cap: 1 });
+      expect(replay.results).toEqual({ [file]: edges.results[file] });
+      expect(replay.total).toBe(1);
+    }
+    write('real/child.json', '{ broken');
+    const broken = await configs();
+    const failed = projects.map((project) => ({ project, code: 'InvalidTsconfig' }));
+    expect(broken).toMatchObject({
+      projects: [root, ...projects], failed, incomplete: true,
+      results: [rows[0], ...projects.map((project) => ({ project, ownedFiles: 1, status: 'broken', incomplete: true }))],
+    });
+    expect(broken.external).toBeUndefined();
+    for (const { project, files } of answer.results) {
+      expect(await configs({ project, files })).toMatchObject({
+        results: [{ project, status: 'broken', ownedFiles: 1 }], total: 1, failed,
+      });
+      await expect(modules({ project, files })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
     }
   });
 
