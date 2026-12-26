@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { resolve } from 'node:path';
-import { normalizePath } from '../src/core/paths.js';
+import { _resetRealpathForTest, _setRealpathForTest, normalizePath } from '../src/core/paths.js';
 import { Runtime } from '../src/host/runtime.js';
 import { EditStore } from '../src/host/edit-store.js';
 import { commitEdit, commitEditWithVerify, type ApplyDeps } from '../src/host/apply.js';
@@ -14,6 +14,7 @@ import {
   callsResult,
   diagnosticDetailsResult,
   enclosingSymbolResult,
+  moduleDependenciesResult,
   relativizer,
   symbolSearchResult,
   symbolsResult,
@@ -22,6 +23,7 @@ import {
   type RawDiagnosticDetails,
 } from '../src/tools/shape.js';
 import type { RawHit } from '../src/core/results.js';
+import type { ModuleFact } from '../src/compiler/project.js';
 
 const root = resolve('test/fixtures/flat');
 const inside = normalizePath(resolve('test/fixtures/flat/src/index.ts'));
@@ -327,6 +329,73 @@ describe('relativizer under a junction/symlink root', () => {
       expect(relativizer(join(tmp, 'real-target-dir'))(join(tmp, 'l', 'src', 'a.ts'))).toEqual(want);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps graph spellings distinct across site groups, coverage and ambient declarations', () => {
+    const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), 'tsc-mcp-rel-')));
+    try {
+      const real = join(tmp, 'real');
+      const link = join(tmp, 'link');
+      const alias = join(tmp, 'alias');
+      mkdirSync(real);
+      symlinkSync(real, link, 'junction');
+      symlinkSync(real, alias, 'junction');
+      const projects = [link, real].map((dir) => join(dir, 'child.json'));
+      const files = [link, real, alias].map((dir) => join(dir, 'a.ts'));
+      const items = files.flatMap((source, i): ModuleFact[] => {
+        const site = {
+          project: projects[i === 0 ? 0 : 1]!, source, typeOnly: false, start: 0, length: 5, line: 1, character: 1,
+          src: "import './a';", kind: 'import' as const,
+        };
+        return [
+          { ...site, resolution: 'file', target: source, specifier: './a', externalLibrary: false, incomplete: false },
+          { ...site, resolution: 'unresolved', specifier: './missing', incomplete: false },
+          { ...site, resolution: 'nonliteral', kind: 'dynamicImport', expression: 'name', incomplete: false },
+        ];
+      });
+      const answer = moduleDependenciesResult({
+        items: [...items, {
+          ...items[0]!, resolution: 'ambient', specifier: 'ambient', ambient: 'ambient', incomplete: true,
+          declarations: [...files, outside].map((file) => ({ file, line: 1, character: 1 })),
+        }],
+        projects, incompleteProjects: [projects[1]!],
+        failed: [{ project: join(alias, 'child.json'), code: 'InvalidTsconfig', message: 'broken' }],
+        incomplete: true, cap: 100, total: items.length + 1, omitted: 0, truncated: false,
+      }, link);
+      const keys = ['a.ts', '../real/a.ts', '../alias/a.ts'];
+      const configs = ['child.json', '../real/child.json'];
+      for (const group of [answer.results, answer.unresolved, answer.nonliteral]) {
+        expect(Object.keys(group)).toEqual(keys);
+      }
+      for (const [i, file] of keys.entries()) {
+        expect(answer.results[file]![0]).toMatchObject({ target: file, project: configs[i === 0 ? 0 : 1] });
+      }
+      expect(answer.results['a.ts']![1]).toMatchObject({
+        declarations: [...keys, outside].map((file) => ({ file })),
+      });
+      expect(answer).toMatchObject({
+        projects: configs, incompleteProjects: [configs[1]], failed: [{ project: '../alias/child.json' }], external: [outside],
+      });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it.runIf(process.platform === 'win32')('keeps a contained cross-drive graph address absolute without flagging it external', () => {
+    const drive = inside.startsWith('C:') ? 'D:' : 'C:';
+    const linkedRoot = drive + '/link';
+    const project = normalizePath(join(root, 'tsconfig.json'));
+    _setRealpathForTest((path) => realpathSync.native(path === linkedRoot ? root : path));
+    try {
+      const answer = moduleDependenciesResult({
+        items: [], projects: [project], incompleteProjects: [], failed: [],
+        incomplete: false, cap: 100, total: 0, omitted: 0, truncated: false,
+      }, linkedRoot);
+      expect(answer.projects).toEqual([project]);
+      expect(answer.external).toBeUndefined();
+    } finally {
+      _resetRealpathForTest();
     }
   });
 });
