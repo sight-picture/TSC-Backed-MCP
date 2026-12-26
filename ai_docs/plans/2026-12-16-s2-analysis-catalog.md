@@ -67,7 +67,7 @@ Verification proposals: known graph edges/cycles and broken siblings; exact name
 |---|---|---|
 | [catalog-s2-module-graph](https://github.com/sight-picture/TSC-Backed-MCP/pull/252) | None | Shipped project_graph and module_dependencies with compiler-neutral facts and project attribution. See [tool surface](../tool-surface.md). |
 | [catalog-s2-import-cycles](https://github.com/sight-picture/TSC-Backed-MCP/pull/257) | catalog-s2-module-graph | Shipped find_circular_imports with project-specific cycle groups, type-only opt-in and coverage reporting. See [tool surface](../tool-surface.md). |
-| [catalog-s2-layer-rules](../items/catalog-s2-layer-rules.md) | catalog-s2-module-graph | check_layer_violations with verified existing Jedi-compatible rule format; valid forbidden edge reported and allowed edge absent. Parent:184; facts seam |
+| [catalog-s2-layer-rules](https://github.com/sight-picture/TSC-Backed-MCP/pull/261) | catalog-s2-module-graph | Shipped check_layer_violations with ordered Jedi-compatible layers and project-specific coverage. See [tool surface](../tool-surface.md). |
 | [catalog-s2-complexity](../items/catalog-s2-complexity.md) | None | get_complexity_metrics with decided formula and exact branch fixture oracle. Parent:175; compiler facts adapter |
 | [catalog-s2-coupling](../items/catalog-s2-coupling.md) | catalog-s2-module-graph | get_coupling_metrics using decided graph relationship measure, exact coupled/uncoupled oracle. Parent:175 |
 | [catalog-s2-cohesion](../items/catalog-s2-cohesion.md) | None | get_cohesion_metrics with decided member-use definition and exact fixture score. Parent:175 |
