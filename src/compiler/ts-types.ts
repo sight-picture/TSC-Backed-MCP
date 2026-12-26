@@ -42,7 +42,9 @@ export type TsSignatureDeclaration = TsNode & { name?: TsNode; body?: TsNode; pa
 export type TsBinaryExpression = TsNode & { operatorToken: TsNode; left: TsNode };
 export type TsElementAccessExpression = TsNode & { expression: TsNode; argumentExpression: TsNode };
 export type TsArrayLiteralExpression = TsNode & { elements: readonly TsNode[] };
-export type TsBindingElement = TsNode & { name: TsNode; propertyName?: TsNode; dotDotDotToken?: TsNode };
+export type TsBindingPattern = TsNode & { elements: readonly TsNode[] };
+export type TsBindingElement = TsNode & { name: TsNode; propertyName?: TsNode; dotDotDotToken?: TsNode; initializer?: TsNode };
+export type TsSpreadElement = TsNode & { expression: TsNode };
 export type TsPropertyAssignment = TsNode & { name: TsNode; initializer: TsNode };
 export type TsShorthandPropertyAssignment = TsNode & { name: TsIdentifier };
 export type TsForOfStatement = TsNode & { initializer: TsNode };
@@ -55,16 +57,24 @@ export type TsHeritageClause = TsNode & { token: number; types: readonly TsNode[
 /** A class-like (declaration or expression) or interface declaration. */
 export type TsTypeDecl = TsNode & { name?: TsNode; heritageClauses?: readonly TsHeritageClause[] };
 
-export type TsSymbol = { name: string; flags: number; declarations?: TsNode[] };
+export type TsSymbol = { name: string; escapedName: unknown; flags: number; declarations?: TsNode[] };
 /** Opaque: handed back to the checker, never read. */
 export type TsSignature = object;
 export type TsType = {
+  flags: number;
   symbol: TsSymbol;
   getConstructSignatures(): readonly TsSignature[];
   getNumberIndexType(): TsType | undefined;
   isStringLiteral(): this is TsKeyType;
   isNumberLiteral(): this is TsKeyType;
+  isUnion(): this is TsUnionType;
 };
+export type TsUnionType = TsType & { types: readonly TsType[] };
+export type TsUniqueSymbolType = TsType & { escapedName: unknown };
+export type TsIndexInfo = { keyType: TsType; type: TsType };
+export type TsTypeReference = TsType & { target: TsType };
+export type TsTupleTypeReference = TsTypeReference & { target: TsTupleType };
+export type TsTupleType = TsType & { fixedLength: number; elementFlags: readonly number[] };
 export type TsKeyType = TsType & { value: string | number };
 
 export type TsChecker = {
@@ -72,9 +82,21 @@ export type TsChecker = {
   getAliasedSymbol(symbol: TsSymbol): TsSymbol;
   getDeclaredTypeOfSymbol(symbol: TsSymbol): TsType;
   getTypeOfSymbolAtLocation(symbol: TsSymbol, node: TsNode): TsType;
+  getTypeOfSymbol(symbol: TsSymbol): TsType;
   getTypeAtLocation(node: TsNode): TsType;
   getNonNullableType(type: TsType): TsType;
+  getBaseConstraintOfType(type: TsType): TsType | undefined;
+  getStringLiteralType(value: string): TsType;
+  getNumberLiteralType(value: number): TsType;
+  getFalseType(): TsType;
+  isTypeAssignableTo(source: TsType, target: TsType): boolean;
+  isArrayLikeType(type: TsType): boolean;
+  isTupleType(type: TsType): boolean;
+  getTypeArguments(type: TsTypeReference): readonly TsType[];
+  resolveName(name: string, location: TsNode | undefined, meaning: number, excludeGlobals: boolean): TsSymbol | undefined;
   getSignaturesOfType(type: TsType, kind: number): readonly TsSignature[];
+  getReturnTypeOfSignature(signature: TsSignature): TsType;
+  getIndexInfosOfType(type: TsType): readonly TsIndexInfo[];
   getPropertiesOfType(type: TsType): TsSymbol[];
   getPropertyOfType(type: TsType, propertyName: string): TsSymbol | undefined;
   getPropertySymbolOfDestructuringAssignment(location: TsIdentifier): TsSymbol | undefined;
@@ -236,7 +258,9 @@ export type TsModule = {
   isTypeNode(node: TsNode): boolean;
   isElementAccessExpression(node: TsNode): node is TsElementAccessExpression;
   isBindingElement(node: TsNode): node is TsBindingElement;
-  isObjectBindingPattern(node: TsNode): boolean;
+  isObjectBindingPattern(node: TsNode): node is TsBindingPattern;
+  isArrayBindingPattern(node: TsNode): node is TsBindingPattern;
+  isSpreadElement(node: TsNode): node is TsSpreadElement;
   isObjectLiteralExpression(node: TsNode): boolean;
   isArrayLiteralExpression(node: TsNode): node is TsArrayLiteralExpression;
   isPropertyAssignment(node: TsNode): node is TsPropertyAssignment;
@@ -244,7 +268,9 @@ export type TsModule = {
   isForOfStatement(node: TsNode): node is TsForOfStatement;
   isBinaryExpression(node: TsNode): node is TsBinaryExpression;
   LanguageVariant: { JSX: number };
-  SymbolFlags: { Alias: number; Type: number; Value: number; Class: number; Interface: number; TypeAlias: number };
+  SymbolFlags: { Alias: number; Type: number; Value: number; Class: number; Interface: number; TypeAlias: number; Optional: number };
+  TypeFlags: { UniqueESSymbol: number; TypeParameter: number; String: number; Number: number; Any: number; Unknown: number; Never: number };
+  ElementFlags: { Variadic: number };
   SignatureKind: { Call: number; Construct: number };
   DiagnosticCategory: { [category: number]: string };
   isStringLiteralLike(node: TsNode | TsFileReference): node is TsStringLiteral;

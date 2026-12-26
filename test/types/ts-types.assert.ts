@@ -15,6 +15,8 @@ type Ours = {
   'TsModule.ModifierFlags': ours.TsModule['ModifierFlags'];
   'TsModule.LanguageVariant': ours.TsModule['LanguageVariant'];
   'TsModule.SymbolFlags': ours.TsModule['SymbolFlags'];
+  'TsModule.TypeFlags': ours.TsModule['TypeFlags'];
+  'TsModule.ElementFlags': ours.TsModule['ElementFlags'];
   'TsModule.SignatureKind': ours.TsModule['SignatureKind'];
   'TsModule.DiagnosticCategory': ours.TsModule['DiagnosticCategory'];
   'readConfigFile()': ReturnType<ours.TsModule['readConfigFile']>;
@@ -39,6 +41,8 @@ type Ours = {
   TsElementAccessExpression: ours.TsElementAccessExpression;
   TsArrayLiteralExpression: ours.TsArrayLiteralExpression;
   TsBindingElement: ours.TsBindingElement;
+  TsBindingPattern: ours.TsBindingPattern;
+  TsSpreadElement: ours.TsSpreadElement;
   TsPropertyAssignment: ours.TsPropertyAssignment;
   TsShorthandPropertyAssignment: ours.TsShorthandPropertyAssignment;
   TsForOfStatement: ours.TsForOfStatement;
@@ -59,6 +63,12 @@ type Ours = {
   TsSymbol: ours.TsSymbol;
   TsSignature: ours.TsSignature;
   TsType: ours.TsType;
+  TsUnionType: ours.TsUnionType;
+  TsUniqueSymbolType: ours.TsUniqueSymbolType;
+  TsIndexInfo: ours.TsIndexInfo;
+  TsTypeReference: ours.TsTypeReference;
+  TsTupleTypeReference: ours.TsTupleTypeReference;
+  TsTupleType: ours.TsTupleType;
   TsChecker: ours.TsChecker;
   TsProgram: ours.TsProgram;
   TsMessageChain: ours.TsMessageChain;
@@ -92,6 +102,8 @@ type Real = {
   'TsModule.ModifierFlags': typeof real.ModifierFlags;
   'TsModule.LanguageVariant': typeof real.LanguageVariant;
   'TsModule.SymbolFlags': typeof real.SymbolFlags;
+  'TsModule.TypeFlags': typeof real.TypeFlags;
+  'TsModule.ElementFlags': typeof real.ElementFlags;
   'TsModule.SignatureKind': typeof real.SignatureKind;
   'TsModule.DiagnosticCategory': typeof real.DiagnosticCategory;
   'readConfigFile()': ReturnType<typeof real.readConfigFile>;
@@ -116,6 +128,8 @@ type Real = {
   TsElementAccessExpression: real.ElementAccessExpression;
   TsArrayLiteralExpression: real.ArrayLiteralExpression;
   TsBindingElement: real.BindingElement;
+  TsBindingPattern: real.BindingPattern;
+  TsSpreadElement: real.SpreadElement;
   TsPropertyAssignment: real.PropertyAssignment;
   TsShorthandPropertyAssignment: real.ShorthandPropertyAssignment;
   TsForOfStatement: real.ForOfStatement;
@@ -136,6 +150,12 @@ type Real = {
   TsSymbol: real.Symbol;
   TsSignature: real.Signature;
   TsType: real.Type;
+  TsUnionType: real.UnionType;
+  TsUniqueSymbolType: real.UniqueESSymbolType;
+  TsIndexInfo: real.IndexInfo;
+  TsTypeReference: real.TypeReference;
+  TsTupleTypeReference: real.TupleTypeReference;
+  TsTupleType: real.TupleType;
   TsChecker: real.TypeChecker;
   TsProgram: real.Program;
   TsMessageChain: real.DiagnosticMessageChain;

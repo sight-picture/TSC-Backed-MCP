@@ -13,6 +13,7 @@ import { cutUnits } from '../core/text.js';
 import { InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
 import type {
   TsChecker, TsNode, TsLanguageService, TsModule, TsProgram, TsSignatureDeclaration, TsSourceFile, TsSymbol, TsType,
+  TsTupleTypeReference, TsUniqueSymbolType,
 } from './ts-types.js';
 
 // Request-scoped program sync. Without `getProjectVersion`, EVERY LanguageService call (and every
@@ -326,62 +327,219 @@ function instanceField(ts: TsModule, checker: TsChecker, symbol: TsSymbol | unde
   }
 }
 
-function keyedProperty(ts: TsModule, checker: TsChecker, receiver: TsType, key: TsNode) {
-  // Literal property names in patterns are declarations. Their location type can be
-  // the field's value type, so read the compiler's normalized literal text directly.
-  const type = checker.getNonNullableType(receiver);
-  if (ts.isStringLiteralLike(key) || ts.isNumericLiteral(key)) return checker.getPropertyOfType(type, key.text);
+type FieldKey = string | number;
+
+function fieldKey(ts: TsModule, checker: TsChecker, key: TsNode): FieldKey | undefined {
+  // Literal names in patterns are declarations. Their location type can be the
+  // field's value type, so use the compiler's normalized literal text directly.
+  if (ts.isStringLiteralLike(key)) return key.text;
+  if (ts.isNumericLiteral(key)) return Number(key.text);
   const literal = checker.getTypeAtLocation(key);
-  if (literal.isStringLiteral() || literal.isNumberLiteral()) {
-    return checker.getPropertyOfType(type, String(literal.value));
+  if (literal.isStringLiteral() || literal.isNumberLiteral()) return literal.value;
+}
+
+function namedKey(ts: TsModule, checker: TsChecker, name: TsNode) {
+  if (ts.isIdentifier(name)) return name.text;
+  return fieldKey(ts, checker, ts.isComputedPropertyName(name) ? name.expression : name);
+}
+
+// A missing alternative invalidates the whole projection. Never let a known
+// arm establish a field that another possible source cannot resolve.
+type Sources = ReadonlySet<TsType>;
+
+function alternatives(ts: TsModule, checker: TsChecker, values: Iterable<TsType>): Sources {
+  const result = new Set<TsType>();
+  const { Any, Unknown, Never, TypeParameter } = ts.TypeFlags;
+  for (const value of values) {
+    const resolved = value.flags & TypeParameter ? checker.getBaseConstraintOfType(value) : value;
+    if (!resolved) return new Set();
+    const type = checker.getNonNullableType(resolved);
+    for (const arm of type.isUnion() ? type.types : [type]) {
+      if (arm.flags & (Any | Unknown | Never)) return new Set();
+      result.add(arm);
+    }
   }
+  return result;
 }
 
-function namedProperty(ts: TsModule, checker: TsChecker, receiver: TsType, name: TsNode) {
-  if (ts.isIdentifier(name)) return checker.getPropertyOfType(receiver, name.text);
-  return keyedProperty(ts, checker, receiver, ts.isComputedPropertyName(name) ? name.expression : name);
+function projectSources(
+  ts: TsModule, checker: TsChecker, sources: Sources, project: (source: TsType) => Iterable<TsType>,
+): Sources {
+  const values = new Set<TsType>();
+  for (const source of sources) {
+    const projected = new Set(project(source));
+    if (!projected.size) return new Set();
+    for (const value of projected) values.add(value);
+  }
+  return alternatives(ts, checker, values);
 }
 
-// The checker treats the left of a nested default as a new assignment and reads
-// its fallback type. Carry the enclosing source through that subtree instead.
-function assignmentFields(
+function tupleRemainder(ts: TsModule, checker: TsChecker, source: TsType, position: number) {
+  // Callers have checked isTupleType. A fixed slot never borrows the tuple's
+  // aggregate numeric index. Only the variable portion and trailing slots vary.
+  const tuple = source as TsTupleTypeReference;
+  const { fixedLength, elementFlags } = tuple.target;
+  if (position < fixedLength || !Number.isInteger(position)) return [];
+  const args = checker.getTypeArguments(tuple);
+  const values: TsType[] = [];
+  for (let i = fixedLength; i < elementFlags.length; i++) {
+    const argument = args[i]!;
+    if (elementFlags[i]! & ts.ElementFlags.Variadic) {
+      const element = (checker.getBaseConstraintOfType(argument) ?? argument).getNumberIndexType();
+      if (!element) return [];
+      values.push(element);
+    } else {
+      values.push(argument);
+    }
+  }
+  return values;
+}
+
+function propertyValues(ts: TsModule, checker: TsChecker, source: TsType, key: FieldKey) {
+  const text = String(key);
+  const property = checker.getPropertyOfType(source, text);
+  if (property) return [checker.getTypeOfSymbol(property)];
+  const numeric = String(Number(text)) === text;
+  if (numeric && checker.isTupleType(source)) return tupleRemainder(ts, checker, source, Number(text));
+
+  const literal = typeof key === 'number' ? checker.getNumberLiteralType(key) : checker.getStringLiteralType(key);
+  const specific: TsType[] = [];
+  const broad: TsType[] = [];
+  for (const { keyType, type } of checker.getIndexInfosOfType(source)) {
+    if (keyType.flags & ts.TypeFlags.String) {
+      broad.push(type);
+    } else if (checker.isTypeAssignableTo(literal, keyType) || (numeric && keyType.flags & ts.TypeFlags.Number)) {
+      specific.push(type);
+    }
+  }
+  return specific.length ? specific : broad;
+}
+
+function iteratorKey(ts: TsModule, checker: TsChecker) {
+  const symbol = checker.resolveName('Symbol', undefined, ts.SymbolFlags.Value, false);
+  const property = symbol && checker.getPropertyOfType(checker.getTypeOfSymbol(symbol), 'iterator');
+  const key = property && checker.getTypeOfSymbol(property);
+  if (key && key.flags & ts.TypeFlags.UniqueESSymbol) return (key as TsUniqueSymbolType).escapedName;
+}
+
+function callResults(ts: TsModule, checker: TsChecker, property: TsSymbol | undefined): Sources {
+  if (!property || property.flags & ts.SymbolFlags.Optional) return new Set();
+  const methods = alternatives(ts, checker, [checker.getTypeOfSymbol(property)]);
+  return projectSources(ts, checker, methods, (method) =>
+    checker.getSignaturesOfType(method, ts.SignatureKind.Call).map((signature) => checker.getReturnTypeOfSignature(signature)));
+}
+
+function yieldedValues(ts: TsModule, checker: TsChecker, source: TsType, key: unknown) {
+  if (key === undefined) return [];
+  // The checker escapes strings passed to getPropertyOfType. Compare the
+  // compiler's escaped well-known symbol directly instead.
+  const iterator = checker.getPropertiesOfType(source).find((property) => property.escapedName === key);
+  const iterators = callResults(ts, checker, iterator);
+  const results = projectSources(ts, checker, iterators, (type) =>
+    callResults(ts, checker, checker.getPropertyOfType(type, 'next')));
+  const values: TsType[] = [];
+  for (const result of results) {
+    const done = checker.getPropertyOfType(result, 'done');
+    if (done && !checker.isTypeAssignableTo(checker.getFalseType(), checker.getTypeOfSymbol(done))) continue;
+    const value = checker.getPropertyOfType(result, 'value');
+    if (!value) return [];
+    values.push(checker.getTypeOfSymbol(value));
+  }
+  return values;
+}
+
+function arrayProjection(ts: TsModule, checker: TsChecker, sources: Sources) {
+  const yields = new Map<TsType, TsType[]>();
+  const key = iteratorKey(ts, checker);
+  return (position: number) => projectSources(ts, checker, sources, (source) => {
+    if (checker.isArrayLikeType(source)) {
+      const property = checker.getPropertyOfType(source, String(position));
+      if (property) return [checker.getTypeOfSymbol(property)];
+      if (checker.isTupleType(source)) return tupleRemainder(ts, checker, source, position);
+      const element = source.getNumberIndexType();
+      return element ? [element] : [];
+    }
+    let values = yields.get(source);
+    if (!values) {
+      values = yieldedValues(ts, checker, source, key);
+      yields.set(source, values);
+    }
+    return values;
+  });
+}
+
+function sharedField(ts: TsModule, checker: TsChecker, sources: Sources, key: FieldKey) {
+  let field: TsSymbol | undefined;
+  for (const source of sources) {
+    const root = instanceField(ts, checker, checker.getPropertyOfType(source, String(key)));
+    if (!root || (field && root !== field)) return;
+    field = root;
+  }
+  return field;
+}
+
+// The checker treats a nested default as a new assignment or merges its
+// initializer into a binding. Carry the enclosing source past that boundary.
+function patternFields(
   ts: TsModule, checker: TsChecker, target: TsNode, defaults: Set<TsNode>, add: (symbol: TsSymbol | undefined) => void,
 ) {
-  // Undefined delegates to the checker. Null means the enclosing source was unresolved.
-  const stack: { pattern: TsNode; source?: TsType | null }[] = [{ pattern: target }];
+  // Undefined delegates to the checker. An empty set is unresolved and stays so.
+  const stack: { pattern: TsNode; sources?: Sources; offset: number }[] = [{ pattern: target, offset: 0 }];
   while (stack.length) {
-    const { pattern, source } = stack.pop()!;
-    const descend = (child: TsNode, resolve: () => TsType | undefined) => {
+    const { pattern, sources, offset } = stack.pop()!;
+    const binding = ts.isObjectBindingPattern(pattern) || ts.isArrayBindingPattern(pattern);
+    const source = () => sources ?? alternatives(ts, checker, [
+      binding ? checker.getTypeAtLocation(pattern) : checker.getTypeOfAssignmentPattern(pattern),
+    ]);
+    const descend = (child: TsNode, hasDefault: boolean, resolve: () => Sources) => {
       const fallback = ts.isBinaryExpression(child) && child.operatorToken.kind === ts.SyntaxKind.EqualsToken;
       const nested = fallback ? child.left : child;
-      if (!ts.isObjectLiteralExpression(nested) && !ts.isArrayLiteralExpression(nested)) return;
+      if (!ts.isObjectLiteralExpression(nested) && !ts.isArrayLiteralExpression(nested) &&
+          !ts.isObjectBindingPattern(nested) && !ts.isArrayBindingPattern(nested)) return;
       if (fallback) defaults.add(child);
-      if (!fallback && source === undefined) {
-        stack.push({ pattern: nested });
-        return;
-      }
-      const type = source === null ? undefined : resolve();
-      stack.push({ pattern: nested, source: type ? checker.getNonNullableType(type) : null });
+      stack.push({ pattern: nested, sources: fallback || hasDefault || sources ? resolve() : undefined, offset: 0 });
     };
-    if (ts.isArrayLiteralExpression(pattern)) {
+    if (ts.isArrayLiteralExpression(pattern) || ts.isArrayBindingPattern(pattern)) {
+      let project: ReturnType<typeof arrayProjection> | undefined;
       for (const [index, child] of pattern.elements.entries()) {
-        descend(child, () => {
-          const array = source ?? checker.getTypeOfAssignmentPattern(pattern);
-          const element = checker.getPropertyOfType(array, String(index));
-          return element ? checker.getTypeOfSymbolAtLocation(element, child) : array.getNumberIndexType();
+        const position = offset + index;
+        const element = ts.isBindingElement(child) ? child : undefined;
+        const rest = ts.isSpreadElement(child) ? child.expression : element?.dotDotDotToken && element.name;
+        if (rest) {
+          if (ts.isArrayLiteralExpression(rest) || ts.isArrayBindingPattern(rest)) {
+            stack.push({ pattern: rest, sources: source(), offset: position });
+          }
+          continue;
+        }
+        descend(element?.name ?? child, !!element?.initializer, () => {
+          project ??= arrayProjection(ts, checker, source());
+          return project(position);
         });
       }
-    } else if (ts.isObjectLiteralExpression(pattern)) {
+    } else if (ts.isObjectLiteralExpression(pattern) || ts.isObjectBindingPattern(pattern)) {
       ts.forEachChild(pattern, (child) => {
-        if (!ts.isShorthandPropertyAssignment(child) && !ts.isPropertyAssignment(child)) return;
-        const name = child.name;
-        const property = source === null ? undefined
-          : !source && ts.isIdentifier(name)
-            ? checker.getPropertySymbolOfDestructuringAssignment(name)
-            : namedProperty(ts, checker, source ?? checker.getTypeOfAssignmentPattern(pattern), name);
-        add(property);
-        if (ts.isPropertyAssignment(child)) {
-          descend(child.initializer, () => property && checker.getTypeOfSymbolAtLocation(property, name));
+        const element = ts.isBindingElement(child) ? child : undefined;
+        if (element?.dotDotDotToken) {
+          // A binding rest is a new object, with the consumed keys removed.
+          descend(element.name, false, () => new Set());
+          return;
+        }
+        const name = element ? element.propertyName ?? element.name
+          : ts.isShorthandPropertyAssignment(child) || ts.isPropertyAssignment(child) ? child.name : undefined;
+        if (!name) return;
+        const key = namedKey(ts, checker, name);
+        if (sources) {
+          if (key !== undefined) add(sharedField(ts, checker, sources, key));
+        } else if (!binding && ts.isIdentifier(name)) {
+          add(checker.getPropertySymbolOfDestructuringAssignment(name));
+        } else if (key !== undefined) {
+          const type = binding ? checker.getTypeAtLocation(pattern) : checker.getTypeOfAssignmentPattern(pattern);
+          add(checker.getPropertyOfType(checker.getNonNullableType(type), String(key)));
+        }
+        const nested = element?.name ?? (ts.isPropertyAssignment(child) ? child.initializer : undefined);
+        if (nested) {
+          descend(nested, !!element?.initializer, () => key === undefined ? new Set()
+            : projectSources(ts, checker, source(), (type) => propertyValues(ts, checker, type, key)));
         }
       });
     }
@@ -405,13 +563,17 @@ function methodFields(ts: TsModule, checker: TsChecker, method: TsSignatureDecla
     if (ts.isPropertyAccessExpression(node)) {
       add(checker.getSymbolAtLocation(node.name));
     } else if (ts.isElementAccessExpression(node)) {
-      add(keyedProperty(ts, checker, checker.getTypeAtLocation(node.expression), node.argumentExpression));
-    } else if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent) && !node.dotDotDotToken) {
-      add(namedProperty(ts, checker, checker.getTypeAtLocation(node.parent), node.propertyName ?? node.name));
+      const key = fieldKey(ts, checker, node.argumentExpression);
+      if (key !== undefined) {
+        const type = checker.getNonNullableType(checker.getTypeAtLocation(node.expression));
+        add(checker.getPropertyOfType(type, String(key)));
+      }
+    } else if ((ts.isObjectBindingPattern(node) || ts.isArrayBindingPattern(node)) && !ts.isBindingElement(node.parent)) {
+      patternFields(ts, checker, node, defaults, add);
     } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && !defaults.has(node)) {
-      assignmentFields(ts, checker, node.left, defaults, add);
+      patternFields(ts, checker, node.left, defaults, add);
     } else if (ts.isForOfStatement(node)) {
-      assignmentFields(ts, checker, node.initializer, defaults, add);
+      patternFields(ts, checker, node.initializer, defaults, add);
     }
     ts.forEachChild(node, (child) => { stack.push(child); });
   }
