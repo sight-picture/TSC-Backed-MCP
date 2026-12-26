@@ -13,6 +13,7 @@ export type TsSpan = { start: number; length: number };
 
 export type TsNode = {
   kind: number;
+  flags: number;
   end: number;
   /** Undefined at runtime on a SourceFile, as the compiler's own declaration also leaves unsaid. */
   parent: TsNode;
@@ -33,7 +34,7 @@ export type TsImportDeclaration = TsNode & {
 };
 export type TsExportAssignment = TsNode & { expression: TsNode; isExportEquals?: boolean };
 export type TsExportDeclaration = TsNode & { moduleSpecifier?: TsNode; isTypeOnly: boolean; exportClause?: TsNode };
-export type TsNamedBindings = TsNode & { elements: readonly { isTypeOnly: boolean }[] };
+export type TsNamedBindings = TsNode & { elements: readonly (TsNode & { isTypeOnly: boolean })[] };
 export type TsImportEquals = TsNode & { isTypeOnly: boolean; moduleReference: TsNode };
 export type TsExternalReference = TsNode & { expression: TsNode };
 export type TsImportType = TsNode & { argument: TsNode; qualifier?: TsNode };
@@ -84,6 +85,7 @@ export type TsChecker = {
   getAliasedSymbol(symbol: TsSymbol): TsSymbol;
   getExportSymbolOfSymbol(symbol: TsSymbol): TsSymbol;
   getExportsOfModule(symbol: TsSymbol): TsSymbol[];
+  getExportSpecifierLocalTargetSymbol(node: TsNode): TsSymbol | undefined;
   getShorthandAssignmentValueSymbol(node: TsNode | undefined): TsSymbol | undefined;
   getDeclaredTypeOfSymbol(symbol: TsSymbol): TsType;
   getTypeOfSymbolAtLocation(symbol: TsSymbol, node: TsNode): TsType;
@@ -256,7 +258,8 @@ export type TsModule = {
     CatchClause: number; ConditionalExpression: number; AmpersandAmpersandToken: number;
     BarBarToken: number; QuestionQuestionToken: number; EqualsToken: number; ArrowFunction: number;
   };
-  ModifierFlags: { Static: number; Ambient: number; Accessor: number };
+  NodeFlags: { JavaScriptFile: number };
+  ModifierFlags: { Export: number; Static: number; Ambient: number; Accessor: number };
   getCombinedModifierFlags(node: TsNode): number;
   isVariableDeclarationList(node: TsNode): boolean;
   isVariableStatement(node: TsNode): boolean;
@@ -296,6 +299,7 @@ export type TsModule = {
   DiagnosticCategory: { [category: number]: string };
   isStringLiteralLike(node: TsNode | TsFileReference): node is TsStringLiteral;
   isNumericLiteral(node: TsNode): node is TsStringLiteral;
+  isJSDocImportTag(node: TsNode): node is TsImportDeclaration;
   isImportDeclaration(node: TsNode): node is TsImportDeclaration;
   isExportDeclaration(node: TsNode): node is TsExportDeclaration;
   isNamedImports(node: TsNode): node is TsNamedBindings;
@@ -318,6 +322,8 @@ export type TsModule = {
   isHeritageClause(node: TsNode): node is TsHeritageClause;
   isTypeReferenceNode(node: TsNode): boolean;
   isNewExpression(node: TsNode): node is TsNewExpression;
+  isJsxOpeningElement(node: TsNode): boolean;
+  isJsxOpeningFragment(node: TsNode): boolean;
   isJsxElement(node: TsNode): boolean;
   isJsxSelfClosingElement(node: TsNode): boolean;
   isJsxFragment(node: TsNode): boolean;

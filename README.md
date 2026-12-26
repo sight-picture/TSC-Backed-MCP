@@ -2,7 +2,7 @@
 
 An MCP server that answers TypeScript questions — symbols, references, definitions — and performs safe refactors, using the TypeScript compiler **your project already has installed**. It never bundles its own compiler, so its answers match what `tsc` says in your repo, on the TypeScript version your repo actually uses.
 
-The server offers thirty-two tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling and unused symbols), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
+The server offers thirty-three tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports and unused symbols), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
 
 ## What it does
 
@@ -24,6 +24,7 @@ The server offers thirty-two tools for workspace loading, compiler-backed reads 
 | `get_cohesion_metrics` | Fraction of instance-method pairs sharing a field, with pair counts per class. |
 | `get_complexity_metrics` | Cyclomatic complexity and branch counts per callable, including nested functions and callbacks. |
 | `get_coupling_metrics` | Distinct importers, imports, instability and external dependencies per module and project. |
+| `find_unused_imports` | Unused local import bindings, grouped by whether the declaration is wholly or partially unused. |
 | `find_unused_symbols` | Compiler-reported unused locals and export candidates unreachable from explicit and package entries. |
 | `get_syntax_tree` | Bounded syntax tree of a file or line region with canonical kind names |
 | `rename_preview` | Compute a rename without writing. Returns an `editId` and a bounded summary (true totals, capped file list and diff); the full edit stays staged in the server (25 most recent previews per workspace) |
@@ -32,6 +33,12 @@ The server offers thirty-two tools for workspace loading, compiler-backed reads 
 | `revert_last_apply`, `revert_apply_by_sequence` | Undo an apply, refusing if a file has changed since it |
 
 Positions are `file` + `line` + `text` (the identifier on that line), not a character offset; every hit carries the line and text to chain into the next call. `type_hierarchy` is the exception in shape: `supers` and `subs` are flat lists whose `name` is that text, and `subsTotal`, `subsOmitted` and `truncated` are always present. It answers for a class, interface, type alias or constructible value and refuses other targets; use `find_implementations` for members.
+
+## Find unused imports
+
+Call `find_unused_imports` with `{"files":["src/use.ts"]}` or omit filters to scan the workspace. Each row locates a local binding by name and span. For `import { run, stop } from './jobs'` with only `run` referenced, the tool reports `stop` with `usage: "partial"`. If neither is referenced, both rows have `usage: "whole"`.
+
+Type references, local re-exports and JSX factories count as uses. JavaScript files also include JSDoc `@import` bindings and attached JSDoc type references. Bare and empty imports have no bindings to report. A whole declaration can still load a module with side effects.
 
 ## Find unused symbols
 
@@ -115,7 +122,7 @@ Then ask the client to call `workspace_load` with the absolute path of a `tsconf
 - Symbol-property tools (`goto_definition`, `goto_type_definition`, `symbol_info`, `enclosing_symbol`, `get_syntax_tree`) and a rename's renameability check are answered by the single project that owns the file; usage-style tools (references, implementations, callers, subtypes) cross every project that sees it.
 - A project's file list is re-read from its tsconfig before project-wide requests, so new files are seen. All graph tools use the loaded reference topology. Repeat `workspace_load` with the same path to pick up reference changes. Repairing a broken, previously unhosted config also rebuilds the graph and incorporates current references.
 - Keep the paths returned by all graph tools exactly as written. A junction can give the same file two addresses, such as `a.ts` and `../real/a.ts`. Both can be inside the workspace. A path on another drive may need an absolute address. Check `external` for paths outside the workspace.
-- To revisit a `project_graph` row, pass its `project`. Add `files` to restrict the result to the first owners of configured roots. For `module_dependencies`, pass the site's `project` and put its source key in `files`. For `find_circular_imports`, pass the group's `project` and `files` together. For a coupling, cohesion or complexity row, pass its `project` and put its `source` in `files`. Keep the graph and options the same. If a sibling failed, a partial module, cycle, layer or coupling result can include files that sibling owns. Selecting them explicitly raises the owner's error.
+- To revisit a `project_graph` row, pass its `project`. Add `files` to restrict the result to the first owners of configured roots. For `module_dependencies`, pass the site's `project` and put its source key in `files`. For `find_circular_imports`, pass the group's `project` and `files` together. For a coupling, cohesion, complexity or unused import row, pass its `project` and put its `source` in `files`. Keep the graph and options the same. If a sibling failed, a partial module, cycle, layer or coupling result can include files that sibling owns. Selecting them explicitly raises the owner's error.
 - Undo history persists across a server restart and is capped (50 records / 20 MB of before+after text, oldest evicted first).
 - No file operations (move, create, delete) yet.
 

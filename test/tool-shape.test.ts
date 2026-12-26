@@ -22,6 +22,7 @@ import {
   relativizer,
   symbolSearchResult,
   symbolsResult,
+  unusedImportsResult,
   unusedSymbolsResult,
   usageResult,
   writerResult,
@@ -413,6 +414,18 @@ describe('relativizer under a junction/symlink root', () => {
       expect(coupling).toMatchObject({
         projects: configs, incompleteProjects: [configs[1]], failed: [{ project: '../alias/child.json' }], external: [outside],
         results: [{ project: configs[1], source: keys[1], externalDependencies: ['../alias/pkg.d.ts', outside] }],
+      });
+      const imports = unusedImportsResult({
+        items: [...files, outside].map((source) => ({
+          source, project: projects[1]!, name: 'A', kind: 'named', specifier: './lib', typeOnly: true,
+          usage: 'partial', start: 8, length: 1, line: 1, character: 9,
+        })),
+        projects, failed: [{ project: join(alias, 'child.json'), code: 'InvalidTsconfig', message: 'broken' }],
+        incomplete: true, cap: 100, total: 4, omitted: 0, truncated: false,
+      }, link);
+      expect(imports).toMatchObject({
+        projects: configs, failed: [{ project: '../alias/child.json' }], external: [outside], incomplete: true,
+        results: [...keys, outside].map((source) => ({ source, project: configs[1], specifier: './lib' })),
       });
       const cohesion = cohesionMetricsResult({
         items: [...files, outside].map((source) => ({

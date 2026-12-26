@@ -12,6 +12,7 @@ type Ours = {
   TsModule: ours.TsModule;
   'TsModule.ScriptSnapshot': ours.TsModule['ScriptSnapshot'];
   'TsModule.SyntaxKind': ours.TsModule['SyntaxKind'];
+  'TsModule.NodeFlags': ours.TsModule['NodeFlags'];
   'TsModule.ModifierFlags': ours.TsModule['ModifierFlags'];
   'TsModule.LanguageVariant': ours.TsModule['LanguageVariant'];
   'TsModule.SymbolFlags': ours.TsModule['SymbolFlags'];
@@ -29,6 +30,7 @@ type Ours = {
   TsFileReference: ours.TsFileReference;
   TsStringLiteral: ours.TsStringLiteral;
   TsImportDeclaration: ours.TsImportDeclaration;
+  JSDocImportTag: ours.TsImportDeclaration;
   TsExportAssignment: ours.TsExportAssignment;
   TsExportDeclaration: ours.TsExportDeclaration;
   TsNamedBindings: ours.TsNamedBindings;
@@ -102,6 +104,7 @@ type Real = {
   TsModule: typeof real;
   'TsModule.ScriptSnapshot': typeof real.ScriptSnapshot;
   'TsModule.SyntaxKind': typeof real.SyntaxKind;
+  'TsModule.NodeFlags': typeof real.NodeFlags;
   'TsModule.ModifierFlags': typeof real.ModifierFlags;
   'TsModule.LanguageVariant': typeof real.LanguageVariant;
   'TsModule.SymbolFlags': typeof real.SymbolFlags;
@@ -119,6 +122,7 @@ type Real = {
   TsFileReference: real.FileReference;
   TsStringLiteral: real.StringLiteralLike | real.NumericLiteral;
   TsImportDeclaration: real.ImportDeclaration;
+  JSDocImportTag: real.JSDocImportTag;
   TsExportAssignment: real.ExportAssignment;
   TsExportDeclaration: real.ExportDeclaration;
   TsNamedBindings: real.NamedImports | real.NamedExports;

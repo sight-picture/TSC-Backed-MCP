@@ -9,6 +9,7 @@ import { documentSymbolsTool } from '../src/tools/document-symbols.js';
 import { enclosingSymbolTool } from '../src/tools/enclosing-symbol.js';
 import { findCircularImportsTool } from '../src/tools/find-circular-imports.js';
 import { findImplementationsTool } from '../src/tools/find-implementations.js';
+import { findUnusedImportsTool } from '../src/tools/find-unused-imports.js';
 import { findUnusedSymbolsTool } from '../src/tools/find-unused-symbols.js';
 import { findReferencesTool } from '../src/tools/find-references.js';
 import { getCohesionMetricsTool } from '../src/tools/get-cohesion-metrics.js';
@@ -99,6 +100,16 @@ export const CONTRACTS: Contract[] = [
           sourceLayer: 1, targetLayer: 0, kind: 'import', typeOnly: false, line: 1, character: 43,
         }],
         unmatchedLayerPatterns: [], total: 1, incomplete: false,
+      });
+    },
+  },
+  {
+    name: 'find_unused_imports counts the value and type bindings in the oop use module',
+    tool: findUnusedImportsTool,
+    args: () => ({ files: ['src/use.ts'] }),
+    check: (r) => {
+      expect(r).toEqual({
+        results: [], total: 0, omitted: 0, truncated: false, projects: ['tsconfig.json'], incomplete: false,
       });
     },
   },

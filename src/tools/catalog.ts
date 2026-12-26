@@ -5,6 +5,7 @@ import { diagnosticDetailsTool } from './diagnostic-details.js';
 import { documentSymbolsTool } from './document-symbols.js';
 import { enclosingSymbolTool } from './enclosing-symbol.js';
 import { findCircularImportsTool } from './find-circular-imports.js';
+import { findUnusedImportsTool } from './find-unused-imports.js';
 import { findUnusedSymbolsTool } from './find-unused-symbols.js';
 import { findReferencesTool } from './find-references.js';
 import { getCohesionMetricsTool } from './get-cohesion-metrics.js';
@@ -49,6 +50,7 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   projectGraphTool,
   moduleDependenciesTool,
   findCircularImportsTool,
+  findUnusedImportsTool,
   findUnusedSymbolsTool,
   checkLayerViolationsTool,
   getCohesionMetricsTool,

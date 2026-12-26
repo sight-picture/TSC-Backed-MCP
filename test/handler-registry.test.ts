@@ -12,6 +12,7 @@ describe('worker handler registry', () => {
       'findCircularImports',
       'findImplementations',
       'findReferences',
+      'findUnusedImports',
       'findUnusedSymbols',
       'getCohesionMetrics',
       'getComplexityMetrics',
