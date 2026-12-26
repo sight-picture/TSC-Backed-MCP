@@ -63,7 +63,6 @@
 |----|-----|------|----|------|--------|
 | `mcp-cancel-ignored` | Medium | — | **BLOCKED: V3/D6 cancellation contract and scope approval pending.** Propagate explicit cancellation with safe worker cleanup; reviewed plan needs cooperative granularity and 12 files. [type: defect] [source: remediation-plan-review-20261210] | M | items/mcp-cancel-ignored.md |
 | `mcp-cancel-falsy-request-id` | Medium | — | **BLOCKED: awaiting upstream SDK backport (typescript-sdk PR 3044), else operator choice.** Cancel falsy request IDs. [type: defect] [source: remediation-20261214] | M | items/mcp-cancel-falsy-request-id.md |
-| `catalog-s2-cohesion` | Medium | — | **s2 cohesion** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-cohesion.md |
 | `catalog-s2-unused-symbols` | Medium | — | **s2 unused symbols** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-unused-symbols.md |
 | `catalog-s2-unused-imports` | Medium | — | **s2 unused imports** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-unused-imports.md |
 | `catalog-s2-duplicate-code` | Medium | — | **s2 duplicate code** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-duplicate-code.md |
