@@ -24,4 +24,4 @@
 
 ## Context
 
-S2 import-cycle plan review, 2026-12-26. One addressability defect across the existing graph reads. D8 approval pending. The cycle tool consumes raw facts and has its own contract gate.
+S2 import-cycle plan review, 2026-12-26. One addressability defect across the existing graph reads. Operator approved the graph address policy on 2026-12-26. See the S2 plan. The cycle tool consumes raw facts and has its own contract gate.
