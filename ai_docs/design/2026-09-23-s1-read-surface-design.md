@@ -17,9 +17,9 @@ Remaining catalog at baseline = **59 tools** (33 read + 26 mutating) of the pare
 | Slice | Content | Status |
 |---|---|---|
 | **S1** | Read surface: navigation, diagnostics, syntax tree; migrate 4 shipped tools (24 tools total) | **Implemented** (this spec) |
-| [S2](../plans/2026-12-16-s2-analysis-catalog.md) | `analysis/` module: metrics, hygiene, structure (`project_graph`, `module_dependencies`, `find_circular_imports`, `check_layer_violations`), `type_coverage`, test refs; also `semantic_grep` (deferred from S1) | Proposed plan; operator contracts unapproved |
-| [S3](../plans/2026-12-16-s3-language-service-edits.md) | LanguageService edit tools (`organize_imports`, `code_fix`, `fix_all`, `refactor`, `extract_*`, `add_import`, `remove_unused_imports`, `format_*`) via a generic edit builder | Proposed plan; operator contracts unapproved |
-| [S4](../plans/2026-12-16-s4-file-operations.md) | File operations (`move_file`) + caller-supplied edits (`text_edit`, `multi_file_edit`); changes `EditPreview`/`UndoRecord`/`EditStore`/`FileWriter` | Proposed plan; operator contracts unapproved |
+| [S2](../plans/2026-12-16-s2-analysis-catalog.md) | `analysis/` module: metrics, hygiene, structure (`project_graph`, `module_dependencies`, `find_circular_imports`, `check_layer_violations`), `type_coverage`, test refs; also `semantic_grep` (deferred from S1) | Contracts approved 2026-12-26. See linked plan |
+| [S3](../plans/2026-12-16-s3-language-service-edits.md) | LanguageService edit tools (`organize_imports`, `code_fix`, `fix_all`, `refactor`, `extract_*`, `add_import`, `remove_unused_imports`, `format_*`) via a generic edit builder | Contracts approved 2026-12-26. See linked plan |
+| [S4](../plans/2026-12-16-s4-file-operations.md) | File operations (`move_file`) + caller-supplied edits (`text_edit`, `multi_file_edit`); changes `EditPreview`/`UndoRecord`/`EditStore`/`FileWriter` | Contracts approved 2026-12-26. See linked plan |
 | [S5](../plans/2026-12-16-s5-lifecycle-validation.md) | LRU eviction (pin outstanding `editId`) + layer-5 worktree apply tests; backlog rows `lru-eviction-materialized-projects`, `layer5-worktree-apply-roundtrip` | LRU and opt-in rename roundtrip implemented in source; future writers require their own layer-5 coverage; current tests unverified |
 
 ## Goal / non-goals
@@ -81,7 +81,7 @@ Whole-line tools (`enclosing_symbol`, `get_syntax_tree`) take `line` only (`text
 
 ### `tools/list` budget
 
-Structural test: each tool description ≤400 chars (the migration trimmed shipped descriptions that exceeded it, e.g. `find_references`). Total serialized `tools/list` size: `TOOLS_LIST_BYTES_CEILING = 23800` in `test/structural/read-surface.test.ts` (measured 23744 for the proxy serialization at the end of S1; headroom 56 bytes). Raising it is an operator decision; backlog row `tools-list-schema-dedup` lowers it.
+Structural test: each tool description ≤400 chars (the migration trimmed shipped descriptions that exceeded it, e.g. `find_references`). The [approved budget](../plans/2026-12-16-s2-analysis-catalog.md#shared-decisions) supersedes the historical S1 ceiling. Use the structural test for the current measured limit.
 
 ## Tool contracts
 

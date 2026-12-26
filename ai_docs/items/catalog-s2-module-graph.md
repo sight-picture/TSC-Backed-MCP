@@ -1,6 +1,6 @@
-# catalog-s2-module-graph — BLOCKED: operator contract approval pending
+# catalog-s2-module-graph
 
-**row:** `catalog-s2-module-graph` · **pri:** `Medium` · **size:** `L` · **deps:** `catalog-s2-contract-decision`
+**row:** `catalog-s2-module-graph` · **pri:** `Medium` · **size:** `L`
 
 ## Anchors
 
@@ -22,4 +22,4 @@ At d9e7dec7e7c926fb67bbf750bda553ae353f7ce1, src/tools/catalog.ts:22–47 regist
 
 Compiler-neutral module facts plus project_graph/module_dependencies; exact edges and project attribution on solution/broken-sibling fixtures. Parent:174; compiler/project.ts; core/tsconfig-graph.ts. Creates the shared facts seam; future plan must justify production-file spread
 
-Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Public/API/tools-list/dependency/undo decisions remain unapproved. Dependencies: catalog-s2-contract-decision. Re-derive provisional L scope and distinct mechanisms before cold implementation planning. New public contracts need operator approval.
+Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Operator approved the linked plan on 2026-12-26. Re-derive scope and mechanisms before cold implementation planning.

@@ -1,4 +1,4 @@
-# catalog-s4-caller-edits — BLOCKED: operator contract approval pending
+# catalog-s4-caller-edits
 
 **row:** `catalog-s4-caller-edits` · **pri:** `Medium` · **size:** `L` · **deps:** `catalog-s4-operation-transaction`
 
@@ -24,4 +24,4 @@ At d9e7dec7e7c926fb67bbf750bda553ae353f7ce1, src/tools/catalog.ts:22–47 regist
 
 text_edit/multi_file_edit pairs share caller splice escape hatch; exact multi-file edits or clean refusal with overlap/drift/encoding/path guards. Parent:242–246; core/splice.ts
 
-Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Public/API/tools-list/dependency/undo decisions remain unapproved. Dependencies: catalog-s4-operation-transaction. Re-derive provisional L scope and distinct mechanisms before cold implementation planning. New public contracts need operator approval.
+Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Operator approved the linked plan on 2026-12-26. Re-derive scope and mechanisms before cold implementation planning.
