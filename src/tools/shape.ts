@@ -1,3 +1,4 @@
+import type { RawModuleDependencies, RawProjectGraph } from '../worker/handlers/structure.js';
 import type { DiagnosticReport, Summary } from '../core/diagnostics-summary.js';
 import type { ChainLink } from '../core/enclosing.js';
 import type { ApplyWarning } from '../core/types.js';
@@ -34,6 +35,55 @@ export function relativizer(rootDir: string): Relativizer {
     spellings ??= rootSpellings(root);
     return { path: belowRoot(f, spellings) ?? belowRoot(real, spellings) ?? '', external: false };
   };
+}
+
+function graphPaths(rootDir: string) {
+  const rel = relativizer(rootDir);
+  const external = new Set<string>();
+  const path = (file: string) => {
+    const result = rel(file);
+    if (result.external) external.add(result.path);
+    return result.path;
+  };
+  const envelope = (raw: RawProjectGraph | RawModuleDependencies) => ({
+    projects: raw.projects.map(path),
+    total: raw.total,
+    omitted: raw.omitted,
+    truncated: raw.truncated,
+    incomplete: raw.incomplete,
+    ...(raw.failed.length ? { failed: raw.failed.map((failure) => ({ ...failure, project: path(failure.project) })) } : {}),
+    ...(external.size ? { external: [...external] } : {}),
+  });
+  return { path, envelope };
+}
+
+export function projectGraphResult(raw: RawProjectGraph, rootDir: string) {
+  const { path, envelope } = graphPaths(rootDir);
+  const results = raw.items.map((row) => ({
+    ...row, project: path(row.project), references: row.references?.map(path) ?? null,
+  }));
+  return { results, ...envelope(raw) };
+}
+
+export function moduleDependenciesResult(raw: RawModuleDependencies, rootDir: string) {
+  const { path, envelope } = graphPaths(rootDir);
+  type Group = Record<string, object[]>;
+  const results: Group = Object.create(null);
+  const unresolved: Group = Object.create(null);
+  const nonliteral: Group = Object.create(null);
+  for (const { source, ...fact } of raw.items) {
+    const group = fact.resolution === 'unresolved' ? unresolved : fact.resolution === 'nonliteral' ? nonliteral : results;
+    (group[path(source)] ??= []).push({
+      ...fact,
+      project: path(fact.project),
+      ...(fact.resolution === 'file' ? { target: path(fact.target) } : {}),
+      ...(fact.resolution === 'ambient'
+        ? { declarations: fact.declarations.map((decl) => ({ ...decl, file: path(decl.file) })) }
+        : {}),
+    });
+  }
+  const incompleteProjects = raw.incompleteProjects.map(path);
+  return { results, unresolved, nonliteral, incompleteProjects, ...envelope(raw) };
 }
 
 export type At = { line: number; character: number };

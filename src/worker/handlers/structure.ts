@@ -1,10 +1,18 @@
-import { MAX_NODE_CAP } from '../../core/caps.js';
+import { statSync } from 'node:fs';
+import { physicalRootLookup, type ModuleFact, type ModuleGraph } from '../../compiler/project.js';
+import { errorCodeOf } from '../../core/error-codes.js';
+import { ownerMap, NoOwnerError } from '../../core/ownership.js';
+import { USAGE_DEFAULT_CAP } from '../../core/results.js';
+import { MAX_CAP, MAX_NODE_CAP, capList } from '../../core/caps.js';
 import { LineIndex } from '../../core/position.js';
-import { normalizePath } from '../../core/paths.js';
-import { InvalidArgumentError, LineOutOfRangeError } from '../../core/request-errors.js';
+import { assertWithinRoot, normalizePath, parentDir, PathEscapeError, pathKey } from '../../core/paths.js';
+import { echo, InvalidArgumentError, InvalidTsconfigError, LineOutOfRangeError } from '../../core/request-errors.js';
 import { buildKindNamer, type KindNamer } from '../../core/syntax-kind-names.js';
 import type { TsModule, TsNode } from '../../compiler/ts-types.js';
-import { readerOf, sourceOf, type Handler } from '../context.js';
+import {
+  assertIsFile, assertOwnerHealthy, healthy, readerOf, refreshProjects, sourceOf,
+  type Handler, type WorkerRequest, type WorkerState,
+} from '../context.js';
 
 // `more` = direct children of this node that overlap the region but are NOT shown (depth limit or
 // node cap), so an omission is always visible on the node that owns it.
@@ -32,7 +40,178 @@ function intArg(name: string, raw: unknown, fallback: number, min: number, max: 
   return v;
 }
 
+function uniqueAlias(file: string, candidates: string[]): string | undefined {
+  const distinct = new Map(candidates.map((name) => [pathKey(name), name]));
+  if (distinct.size > 1) {
+    throw new InvalidArgumentError(`Ambiguous path ${echo(file)}. Use an exact spelling: ${[...distinct.values()].join(', ')}`);
+  }
+  return distinct.values().next().value;
+}
+
+function graphRequest(state: WorkerState, req: WorkerRequest) {
+  const { projects, topology, failed } = refreshProjects(state);
+  const configs = new Map(topology.map(({ path }) => [pathKey(path), path]));
+  const owners = ownerMap(projects, (host) => host.node.fileNames);
+  let aliases: ReturnType<typeof physicalRootLookup> | undefined;
+  const owner = (file: string) => {
+    const exact = owners.get(pathKey(file));
+    if (exact) return exact;
+    assertIsFile(file);
+    if (!aliases) {
+      const roots = new Map<string, string>();
+      for (const host of projects) {
+        for (const root of host.node.fileNames) {
+          if (!roots.has(pathKey(root))) roots.set(pathKey(root), root);
+        }
+      }
+      aliases = physicalRootLookup(roots.values());
+    }
+    const match = uniqueAlias(file, aliases(file));
+    return match === undefined ? undefined : owners.get(pathKey(match));
+  };
+  const missingOwner = (file: string) => new NoOwnerError(file, projects.map((p) => p.node.path));
+  const files = new Map((req.files as string[] | undefined)?.map((file) => [pathKey(file), file]));
+  const cap = intArg('cap', req.cap, USAGE_DEFAULT_CAP, 1, MAX_CAP);
+  let project: string | undefined;
+  if (typeof req.project === 'string') {
+    project = configs.get(pathKey(req.project)) ?? uniqueAlias(req.project, physicalRootLookup(configs.values())(req.project));
+    if (!project) throw new InvalidArgumentError(`Unknown project ${echo(req.project)}`);
+  }
+  return { projects, topology, failed, owners, owner, files, project, cap, missingOwner };
+}
+
+function failedStatus(path: string): 'missing' | 'broken' {
+  try {
+    statSync(path);
+    return 'broken';
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'broken';
+  }
+}
+
+function inRootFirst<T>(state: WorkerState, rows: T[], path: (row: T) => string): T[] {
+  const root = parentDir(state.tsconfigPath);
+  const inside: T[] = [];
+  const outside: T[] = [];
+  const external = new Map<string, boolean>();
+  for (const row of rows) {
+    const file = path(row);
+    if (!external.has(file)) {
+      try {
+        assertWithinRoot(file, root);
+        external.set(file, false);
+      } catch (error) {
+        if (!(error instanceof PathEscapeError)) throw error;
+        external.set(file, true);
+      }
+    }
+    (external.get(file) ? outside : inside).push(row);
+  }
+  return [...inside, ...outside];
+}
+
+function projectGraph(state: WorkerState, req: WorkerRequest) {
+  const request = graphRequest(state, req);
+  const counts = new Map(request.projects.map((p) => [p.node.path, 0]));
+  for (const host of request.owners.values()) counts.set(host.node.path, counts.get(host.node.path)! + 1);
+  const broken = new Set(request.failed.map((f) => f.project));
+  const rows = request.topology.map(({ path, references }) => {
+    const incomplete = broken.has(path);
+    return {
+      project: path, references, incomplete,
+      ownedFiles: counts.get(path) ?? (incomplete ? null : 0),
+      status: incomplete ? failedStatus(path) : 'healthy' as const,
+    };
+  });
+  const selected = new Set<string>();
+  for (const file of request.files.values()) {
+    const host = request.owner(file);
+    if (!host) throw request.missingOwner(file);
+    selected.add(host.node.path);
+  }
+  const filtered = rows.filter((row) =>
+    (!request.project || row.project === request.project) && (!selected.size || selected.has(row.project)));
+  return {
+    ...capList(inRootFirst(state, filtered, (row) => row.project), request.cap),
+    projects: rows.map((row) => row.project),
+    failed: request.failed,
+    incomplete: request.failed.length > 0,
+  };
+}
+
+function moduleDependencies(state: WorkerState, req: WorkerRequest) {
+  const request = graphRequest(state, req);
+  const graphs = new Map<string, ModuleGraph>();
+  const failures = new Map<string, unknown>();
+  for (const host of healthy(state, request.projects)) {
+    const project = host.node.path;
+    try {
+      graphs.set(project, host.moduleGraph());
+    } catch (error) {
+      failures.set(project, error);
+      request.failed.push({ project, code: errorCodeOf(error), message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  if (request.project) {
+    const detail = state.broken?.get(request.project);
+    if (detail !== undefined) throw new InvalidTsconfigError(request.project, detail);
+    if (failures.has(request.project)) throw failures.get(request.project);
+  }
+  for (const file of request.files.values()) {
+    const host = request.owner(file);
+    if (!host) continue;
+    assertOwnerHealthy(state, host);
+    if (failures.has(host.node.path)) throw failures.get(host.node.path);
+  }
+  // Only an explicitly selected healthy empty config can answer without a host.
+  // Otherwise, if every host failed, surface the first failure in graph order.
+  if (!graphs.size && !request.project) {
+    const first = request.projects[0]!;
+    assertOwnerHealthy(state, first);
+    throw failures.get(first.node.path);
+  }
+
+  const matched = new Set<string>();
+  const facts: ModuleFact[] = [];
+  for (const [project, graph] of graphs) {
+    if (request.project && project !== request.project) continue;
+    const selected = new Set<string>();
+    for (const [key, file] of request.files) {
+      const source = graph.sources.get(key) ?? uniqueAlias(file, graph.aliases(file));
+      if (source) {
+        matched.add(key);
+        selected.add(pathKey(source));
+      }
+    }
+    const rows = graph.facts.filter((fact) => !request.files.size || selected.has(pathKey(fact.source)));
+    rows.sort((a, b) => {
+      const left = pathKey(a.source);
+      const right = pathKey(b.source);
+      return left < right ? -1 : left > right ? 1 : a.start - b.start;
+    });
+    facts.push(...rows);
+  }
+  for (const [key, file] of request.files) {
+    if (matched.has(key)) continue;
+    throw request.missingOwner(file);
+  }
+  const incompleteProjects = [...graphs].filter(([, graph]) => graph.incomplete).map(([project]) => project);
+  return {
+    ...capList(inRootFirst(state, facts, (fact) => fact.source), request.cap),
+    projects: [...graphs.keys()],
+    failed: request.failed,
+    incompleteProjects,
+    incomplete: request.failed.length > 0 || incompleteProjects.length > 0,
+  };
+}
+
+export type RawProjectGraph = ReturnType<typeof projectGraph>;
+export type RawModuleDependencies = ReturnType<typeof moduleDependencies>;
+
 export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
+  ['projectGraph', projectGraph],
+  ['moduleDependencies', moduleDependencies],
   [
     'syntaxTree',
     (state, req) => {

@@ -49,6 +49,7 @@ const LIFECYCLE: ReadonlyMap<string, Handler> = new Map<string, Handler>([
       // Graph-shape change (e.g. a newly referenced project): discard everything; rebuilt lazily.
       // `pins` is kept: staged previews live host-side and survive a reload (keyed by config path).
       state.projects = undefined;
+      state.topology = undefined;
       state.broken = undefined;
       return { reloaded: true };
     },

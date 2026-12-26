@@ -8,6 +8,8 @@ import { getSyntaxTreeTool } from './get-syntax-tree.js';
 import { gotoDefinitionTool } from './goto-definition.js';
 import { findImplementationsTool } from './find-implementations.js';
 import { gotoTypeDefinitionTool } from './goto-type-definition.js';
+import { moduleDependenciesTool } from './module-dependencies.js';
+import { projectGraphTool } from './project-graph.js';
 import { projectDiagnosticsTool } from './project-diagnostics.js';
 import { symbolInfoTool } from './symbol-info.js';
 import { symbolSearchTool } from './symbol-search.js';
@@ -38,6 +40,8 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   callersCalleesTool,
   enclosingSymbolTool,
   projectDiagnosticsTool,
+  projectGraphTool,
+  moduleDependenciesTool,
   workspaceDiagnosticsTool,
   renamePreviewTool,
   renameApplyTool,

@@ -5,8 +5,10 @@ import { readConfigTracked, resolveReferencePath, type ConfigInputs } from './co
 import { EmptyGraphError, resolveGraph, type ConfigNode } from '../core/tsconfig-graph.js';
 import { normalizePath, pathKey } from '../core/paths.js';
 import { sourcePositions } from './source-positions.js';
+import { LineIndex } from '../core/position.js';
+import { cutUnits } from '../core/text.js';
 import { InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
-import type { TsLanguageService, TsModule, TsProgram, TsSourceFile } from './ts-types.js';
+import type { TsChecker, TsNode, TsLanguageService, TsModule, TsProgram, TsSourceFile } from './ts-types.js';
 
 // Request-scoped program sync. Without `getProjectVersion`, EVERY LanguageService call (and every
 // getProgram) runs TypeScript's full host-data sync: one getScriptVersion — a statSync — per
@@ -143,11 +145,37 @@ export class ProjectHost {
   }
 
   sourceFile(file: string): TsSourceFile {
-    const source = programSource(this.getProgram(), file);
+    return this.requireSource(this.getProgram(), file);
+  }
+
+  private requireSource(program: TsProgram, file: string): TsSourceFile {
+    const source = programSource(program, file);
     if (source === undefined) {
       throw new SourceUnreadableError(`cannot read ${file}: project ${this.node.path} lists it but no source text is available`);
     }
     return source;
+  }
+
+  moduleGraph(): ModuleGraph {
+    const program = this.getProgram();
+    const roots = new Set(this.node.fileNames.map((file) => this.requireSource(program, file)));
+    const members = new Map<string, TsSourceFile>();
+    for (const source of program.getSourceFiles()) {
+      if (!roots.has(source) && (program.isSourceFileDefaultLibrary(source) || program.isSourceFileFromExternalLibrary(source))) continue;
+      members.set(pathKey(source.fileName), source);
+    }
+    const sources = new Map([...members].map(([key, source]) => [key, source.fileName]));
+    const aliases = physicalSourceLookup(program);
+    const facts: ModuleFact[] = [];
+    for (const source of members.values()) {
+      scanModules(this.ts, program, source, this.node.path, sources, aliases, facts);
+    }
+    return {
+      sources,
+      aliases: (file) => aliases(file).map((source) => source.fileName).filter((name) => sources.has(pathKey(name))),
+      facts,
+      incomplete: facts.some((fact) => fact.incomplete),
+    };
   }
 
   sourcePositions(file: string): ReturnType<typeof sourcePositions> {
@@ -157,6 +185,129 @@ export class ProjectHost {
   getProgram(): TsProgram {
     return this.getLanguageService().getProgram()!;
   }
+}
+
+type ModuleSite = {
+  project: string;
+  source: string;
+  kind: 'import' | 'export' | 'importType' | 'importEquals' | 'dynamicImport' | 'require';
+  typeOnly: boolean;
+  start: number;
+  length: number;
+  line: number;
+  character: number;
+  src: string;
+};
+
+type Declaration = { file: string; line: number; character: number };
+export type ModuleFact = ModuleSite & (
+  | { resolution: 'file'; specifier: string; target: string; externalLibrary: boolean; incomplete: boolean }
+  | { resolution: 'ambient'; specifier: string; ambient: string; declarations: Declaration[]; incomplete: true }
+  | { resolution: 'unresolved'; specifier: string; incomplete: false }
+  | { resolution: 'nonliteral'; expression: string; incomplete: false }
+);
+
+export type ModuleGraph = {
+  sources: Map<string, string>;
+  aliases(file: string): string[];
+  facts: ModuleFact[];
+  incomplete: boolean;
+};
+
+type ModuleUse = Pick<ModuleSite, 'kind' | 'typeOnly'> & { argument: TsNode };
+
+function moduleUse(ts: TsModule, checker: TsChecker, node: TsNode): ModuleUse | undefined {
+  if (ts.isImportDeclaration(node)) {
+    const clause = node.importClause;
+    const bindings = clause?.namedBindings;
+    const typeOnly = !!clause?.isTypeOnly || (
+      !clause?.name && !!bindings && ts.isNamedImports(bindings) &&
+      bindings.elements.length > 0 && bindings.elements.every((element) => element.isTypeOnly)
+    );
+    return { kind: 'import', typeOnly, argument: node.moduleSpecifier };
+  }
+  if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
+    const bindings = node.exportClause;
+    const typeOnly = node.isTypeOnly || (
+      !!bindings && ts.isNamedExports(bindings) && bindings.elements.length > 0 &&
+      bindings.elements.every((element) => element.isTypeOnly)
+    );
+    return { kind: 'export', typeOnly, argument: node.moduleSpecifier };
+  }
+  if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+    return { kind: 'importEquals', typeOnly: node.isTypeOnly, argument: node.moduleReference.expression };
+  }
+  if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+    return { kind: 'importType', typeOnly: true, argument: node.argument.literal };
+  }
+  if (!ts.isCallExpression(node) || !node.arguments[0]) return;
+  const argument = node.arguments[0];
+  if (node.expression.kind === ts.SyntaxKind.ImportKeyword) return { kind: 'dynamicImport', typeOnly: false, argument };
+  if (!ts.isIdentifier(node.expression) || node.expression.text !== 'require' || node.arguments.length !== 1) return;
+  // A global declaration supplied by Node's types is a loader. A binding in executable
+  // source (parameter, import, local variable or function) shadows that loader.
+  const declarations = checker.getSymbolAtLocation(node.expression)?.declarations;
+  if (declarations?.some((decl) => !decl.getSourceFile().isDeclarationFile)) return;
+  return { kind: 'require', typeOnly: false, argument };
+}
+
+function ambientModule(ts: TsModule, checker: TsChecker, argument: TsNode) {
+  const declarations: Declaration[] = [];
+  let ambient: string | undefined;
+  for (const decl of checker.getSymbolAtLocation(argument)?.declarations ?? []) {
+    if (!ts.isModuleDeclaration(decl) || !ts.isStringLiteralLike(decl.name)) continue;
+    const file = decl.getSourceFile();
+    ambient = decl.name.text;
+    declarations.push({ file: file.fileName, ...new LineIndex(file.text).positionAt(decl.name.getStart(file)) });
+  }
+  return ambient === undefined ? undefined : { ambient, declarations };
+}
+
+function scanModules(
+  ts: TsModule,
+  program: TsProgram,
+  source: TsSourceFile,
+  project: string,
+  sources: Map<string, string>,
+  aliases: (file: string) => TsSourceFile[],
+  facts: ModuleFact[],
+): void {
+  const index = new LineIndex(source.text);
+  const checker = program.getTypeChecker();
+  const options = program.getCompilerOptions();
+  const record = ({ kind, typeOnly, argument }: ModuleUse) => {
+    const start = argument.getStart(source);
+    const position = index.positionAt(start);
+    const site = {
+      project, source: source.fileName, kind, typeOnly, start, length: argument.end - start,
+      ...position, src: cutUnits(index.lineText(position.line).trim(), 160),
+    };
+    if (!ts.isStringLiteralLike(argument)) {
+      facts.push({ ...site, resolution: 'nonliteral', expression: source.text.slice(start, argument.end), incomplete: false });
+      return;
+    }
+    const specifier = source.text.slice(start + 1, argument.end - 1);
+    const mode = program.getModeForUsageLocation(source, argument);
+    const { resolvedModule } = ts.resolveModuleName(argument.text, source.fileName, options, ts.sys, undefined, undefined, mode);
+    if (!resolvedModule) {
+      const ambient = ambientModule(ts, checker, argument);
+      facts.push(ambient
+        ? { ...site, resolution: 'ambient', specifier, ...ambient, incomplete: true }
+        : { ...site, resolution: 'unresolved', specifier, incomplete: false });
+      return;
+    }
+    const target = normalizePath(resolvedModule.resolvedFileName);
+    const externalLibrary = !!resolvedModule.isExternalLibraryImport;
+    const incomplete = !externalLibrary && !sources.has(pathKey(target)) &&
+      !aliases(target).some((member) => sources.has(pathKey(member.fileName)));
+    facts.push({ ...site, resolution: 'file', specifier, target, externalLibrary, incomplete });
+  };
+  const visit = (node: TsNode): void => {
+    const use = moduleUse(ts, checker, node);
+    if (use) record(use);
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
 }
 
 /** Read a tsconfig into its node only (see readConfigTracked for the parse contract). */
@@ -204,6 +355,19 @@ export function buildProjects(
   onBroken?: (configPath: string, detail: string) => void,
   lastGood?: (configPath: string) => { node: ConfigNode; inputs?: ConfigInputs } | undefined,
 ): ProjectHost[] {
+  return buildProjectTable(ts, rootTsconfig, onBroken, lastGood).projects;
+}
+
+export type ConfigTopology = { path: string; references: string[] | null }[];
+
+export function buildProjectTable(
+  ts: TsModule,
+  rootTsconfig: string,
+  onBroken?: (configPath: string, detail: string) => void,
+  lastGood?: (configPath: string) => { node: ConfigNode; inputs?: ConfigInputs } | undefined,
+): { projects: ProjectHost[]; topology: ConfigTopology } {
+  const topology: ConfigTopology = [];
+  const unknown = new Set<string>();
   const root = normalizePath(rootTsconfig);
   const read = readConfigTracked(ts);
   const inputs = new Map<string, ConfigInputs>();
@@ -221,21 +385,30 @@ export function buildProjects(
         if (kept.inputs) inputs.set(pathKey(kept.node.path), kept.inputs);
         return kept.node;
       }
-      const { references = [], detail } = describeBrokenConfig(ts, e);
+      const { references, detail } = describeBrokenConfig(ts, e);
+      if (!references) unknown.add(pathKey(p));
       broken.push(detail === e.detail ? e : new InvalidTsconfigError(e.configPath, detail));
       // No files: resolveGraph hosts nothing for it, but still walks (and cycle-checks) its references.
-      return { path: normalizePath(p), references, fileNames: [] };
+      return { path: normalizePath(p), references: references ?? [], fileNames: [] };
     }
   };
   let nodes: ConfigNode[];
   try {
-    nodes = resolveGraph(root, tolerant);
+    nodes = resolveGraph(root, (path) => {
+      const node = tolerant(path);
+      const references = new Map<string, string>();
+      for (const ref of node.references) {
+        if (!references.has(pathKey(ref))) references.set(pathKey(ref), ref);
+      }
+      topology.push({ path: node.path, references: unknown.has(pathKey(path)) ? null : [...references.values()] });
+      return node;
+    });
   } catch (e) {
     if (e instanceof EmptyGraphError && broken[0]) throw broken[0];
     throw e;
   }
   for (const e of broken) onBroken?.(e.configPath, e.detail);
-  return nodes.map((n) => new ProjectHost(ts, n, inputs.get(pathKey(n.path))));
+  return { projects: nodes.map((n) => new ProjectHost(ts, n, inputs.get(pathKey(n.path)))), topology };
 }
 
 // Every project whose CURRENT Program contains `file` — the owner (file is one of its config
@@ -269,6 +442,32 @@ function physical(name: string): string | undefined {
   }
 }
 
+/** One physical index per synchronous operation. Keep distinct compiler and config spellings. */
+function physicalLookup<T>(entries: Iterable<T>, nameOf: (entry: T) => string): (file: string) => T[] {
+  let groups: Map<string, T[]> | undefined;
+  return (file) => {
+    // Resolve each input anew, including missing targets; never retain an alias across requests.
+    const real = physical(file);
+    if (real === undefined) return [];
+    if (!groups) {
+      groups = new Map();
+      for (const entry of entries) {
+        const candidate = physical(nameOf(entry));
+        if (candidate === undefined) continue;
+        const key = pathKey(candidate);
+        const members = groups.get(key);
+        if (members) members.push(entry);
+        else groups.set(key, [entry]);
+      }
+    }
+    return groups.get(pathKey(real)) ?? [];
+  };
+}
+
+export function physicalRootLookup(paths: Iterable<string>): (file: string) => string[] {
+  return physicalLookup(paths, (path) => path);
+}
+
 /** All members of one physical source, in stable Program order (independent of input spelling). */
 export function physicalProgramSources(program: TsProgram, file: string): TsSourceFile[] {
   return physicalSourceLookup(program)(file);
@@ -276,23 +475,5 @@ export function physicalProgramSources(program: TsProgram, file: string): TsSour
 
 /** Reuse the ordered physical membership scan within one synchronous operation only. */
 export function physicalSourceLookup(program: TsProgram): (file: string) => TsSourceFile[] {
-  let groups: Map<string, TsSourceFile[]> | undefined;
-  return file => {
-    // Resolve each input anew, including missing targets; never retain an alias across requests.
-    const real = physical(file);
-    if (real === undefined) return [];
-    if (!groups) {
-      const ordered = new Map<string, TsSourceFile[]>();
-      for (const source of program.getSourceFiles()) {
-        const candidate = physical(source.fileName);
-        if (candidate === undefined) continue;
-        const key = pathKey(candidate);
-        const members = ordered.get(key);
-        if (members) members.push(source);
-        else ordered.set(key, [source]);
-      }
-      groups = ordered;
-    }
-    return groups.get(pathKey(real)) ?? [];
-  };
+  return physicalLookup(program.getSourceFiles(), (source) => source.fileName);
 }

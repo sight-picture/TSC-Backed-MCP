@@ -21,10 +21,24 @@ export type TsNode = {
   getChildren(sourceFile?: TsSourceFile): readonly TsNode[];
   getSourceFile(): TsSourceFile;
 };
-export type TsSourceFile = TsNode & { fileName: string; text: string; languageVariant: number };
+export type TsSourceFile = TsNode & { fileName: string; text: string; languageVariant: number; isDeclarationFile: boolean };
 
 // Node shapes a type guard narrows to.
 export type TsIdentifier = TsNode & { text: string };
+export type TsFileReference = { fileName: string; pos: number; end: number };
+export type TsStringLiteral = TsNode & { text: string };
+export type TsImportDeclaration = TsNode & {
+  moduleSpecifier: TsNode;
+  importClause?: { isTypeOnly: boolean; name?: TsNode; namedBindings?: TsNode };
+};
+export type TsExportDeclaration = TsNode & { moduleSpecifier?: TsNode; isTypeOnly: boolean; exportClause?: TsNode };
+export type TsNamedBindings = TsNode & { elements: readonly { isTypeOnly: boolean }[] };
+export type TsImportEquals = TsNode & { isTypeOnly: boolean; moduleReference: TsNode };
+export type TsExternalReference = TsNode & { expression: TsNode };
+export type TsImportType = TsNode & { argument: TsNode };
+export type TsLiteralType = TsNode & { literal: TsNode };
+export type TsCallExpression = TsNode & { expression: TsNode; arguments: readonly TsNode[] };
+export type TsModuleDeclaration = TsNode & { name: TsNode };
 export type TsQualifiedName = TsNode & { right: TsNode };
 export type TsPropertyAccessExpression = TsNode & { name: TsNode };
 export type TsNewExpression = TsNode & { expression: TsNode };
@@ -66,6 +80,10 @@ export type TsProgram = {
   getSourceFile(fileName: string): TsSourceFile | undefined;
   getSourceFiles(): readonly TsSourceFile[];
   getTypeChecker(): TsChecker;
+  getCompilerOptions(): object;
+  isSourceFileDefaultLibrary(file: TsSourceFile): boolean;
+  isSourceFileFromExternalLibrary(file: TsSourceFile): boolean;
+  getModeForUsageLocation(file: TsSourceFile, usage: TsStringLiteral): number | undefined;
 };
 
 export type TsMessageChain = { messageText: string };
@@ -173,17 +191,32 @@ export type TsModule = {
     host: TsSys,
     basePath: string,
   ): { fileNames: string[]; options: object; wildcardDirectories?: Record<string, number> };
+  resolveModuleName(
+    name: string, containingFile: string, options: object, host: TsSys,
+    cache: undefined, redirected: undefined, mode: number | undefined,
+  ): { resolvedModule?: { resolvedFileName: string; isExternalLibraryImport?: boolean } };
   resolveProjectReferencePath(ref: { path: string }): string;
   flattenDiagnosticMessageText(message: string | TsMessageChain | undefined, newLine: string): string;
   displayPartsToString(parts: TsDisplayPart[] | undefined): string;
   /** Stops at, and returns, the first truthy value the callback answers. */
   forEachChild<T>(node: TsNode, visit: (child: TsNode) => T | undefined): T | undefined;
   getNameOfDeclaration(node: TsNode | undefined): TsNode | undefined;
-  SyntaxKind: { FirstKeyword: number; LastKeyword: number; JSDoc: number; ImplementsKeyword: number };
+  SyntaxKind: { FirstKeyword: number; LastKeyword: number; JSDoc: number; ImplementsKeyword: number; ImportKeyword: number };
   LanguageVariant: { JSX: number };
   SymbolFlags: { Alias: number; Type: number; Value: number; Class: number; Interface: number; TypeAlias: number };
   SignatureKind: { Call: number; Construct: number };
   DiagnosticCategory: { [category: number]: string };
+  isStringLiteralLike(node: TsNode | TsFileReference): node is TsStringLiteral;
+  isImportDeclaration(node: TsNode): node is TsImportDeclaration;
+  isExportDeclaration(node: TsNode): node is TsExportDeclaration;
+  isNamedImports(node: TsNode): node is TsNamedBindings;
+  isNamedExports(node: TsNode): node is TsNamedBindings;
+  isImportEqualsDeclaration(node: TsNode): node is TsImportEquals;
+  isExternalModuleReference(node: TsNode): node is TsExternalReference;
+  isImportTypeNode(node: TsNode): node is TsImportType;
+  isLiteralTypeNode(node: TsNode): node is TsLiteralType;
+  isCallExpression(node: TsNode): node is TsCallExpression;
+  isModuleDeclaration(node: TsNode): node is TsModuleDeclaration;
   isIdentifier(node: TsNode): node is TsIdentifier;
   isPrivateIdentifier(node: TsNode): node is TsIdentifier;
   isClassDeclaration(node: TsNode): node is TsTypeDecl;

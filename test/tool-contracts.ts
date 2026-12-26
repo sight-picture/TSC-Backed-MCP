@@ -11,6 +11,8 @@ import { findReferencesTool } from '../src/tools/find-references.js';
 import { getSyntaxTreeTool } from '../src/tools/get-syntax-tree.js';
 import { gotoDefinitionTool } from '../src/tools/goto-definition.js';
 import { gotoTypeDefinitionTool } from '../src/tools/goto-type-definition.js';
+import { moduleDependenciesTool } from '../src/tools/module-dependencies.js';
+import { projectGraphTool } from '../src/tools/project-graph.js';
 import { projectDiagnosticsTool } from '../src/tools/project-diagnostics.js';
 import { renamePreviewTool } from '../src/tools/rename.js';
 import { symbolInfoTool } from '../src/tools/symbol-info.js';
@@ -46,6 +48,29 @@ const located = (grouped: Record<string, Hit[]>) =>
 const lineOf = (dir: string, file: string, needle: string, nth = 1) => at(src(dir, file), needle, nth).line;
 
 export const CONTRACTS: Contract[] = [
+  {
+    name: 'project_graph counts all five configured oop roots once',
+    tool: projectGraphTool,
+    args: () => ({}),
+    check: (r) => {
+      expect(r.results).toEqual([{ project: 'tsconfig.json', references: [], ownedFiles: 5, status: 'healthy', incomplete: false }]);
+      expect(r).toMatchObject({ total: 1, omitted: 0, truncated: false, incomplete: false });
+    },
+  },
+  {
+    name: 'module_dependencies reports one runtime edge for a mixed import',
+    tool: moduleDependenciesTool,
+    args: () => ({}),
+    check: (r) => {
+      expect(r).toMatchObject({
+        results: { 'src/use.ts': [{
+          project: 'tsconfig.json', target: 'src/shapes.ts', specifier: './shapes',
+          kind: 'import', typeOnly: false, line: 1, character: 43, resolution: 'file', incomplete: false,
+        }] },
+        total: 1, omitted: 0, truncated: false, incomplete: false, unresolved: {}, nonliteral: {},
+      });
+    },
+  },
   {
     name: 'workspace_status reports the loaded compiler, root and project list',
     tool: workspaceStatusTool,
