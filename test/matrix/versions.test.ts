@@ -126,6 +126,142 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     return { rt, dir, write, link, load, configs, modules, cycles, violations };
   }
 
+  function metrics(rt: Runtime) {
+    const tool = SPINE_TOOLS.find((entry) => entry.name === 'get_complexity_metrics');
+    expect(tool, 'missing descriptor: get_complexity_metrics').toBeDefined();
+    return (args = {}) => tool!.run(rt, args);
+  }
+
+  const zero = { if: 0, loop: 0, case: 0, catch: 0, ternary: 0, and: 0, or: 0, nullish: 0 };
+
+  it('get_complexity_metrics counts each decision once and isolates nested callables', async () => {
+    const { write, load, rt } = solution();
+    const arrow = '() => a ? b && a : false';
+    const inner = 'function inner() { if (a) return x; return 0 }';
+    const text = [
+      'function outer(a: boolean, b: boolean, x: number) {',
+      '  if (a && b || a) x++',
+      '  else if (b) x--',
+      '  for (;;) break',
+      '  for (const k in {}) break',
+      '  for (const v of []) break',
+      '  while (a) break',
+      '  do {} while (b)',
+      '  switch (x) { case 1: break; case 2: break; default: break }',
+      '  try { x++ } catch { x-- } finally { x++ }',
+      '  const nested = ' + arrow,
+      '  const other = ' + inner,
+      '  return (x ?? 1) ? (a && b) : false',
+      '}',
+    ].join('\n');
+    write(root, { files: ['a.ts'] });
+    write('a.ts', text);
+    const { workspaceId } = await load();
+    const site = { project: root, source: 'a.ts' };
+    expect(await metrics(rt)({ workspaceId })).toEqual({
+      projects: [root], total: 3, omitted: 0, truncated: false, incomplete: false,
+      results: [
+        { ...site, kind: 'FunctionDeclaration', name: 'outer', start: 0, length: text.length, line: 1, character: 1,
+          score: 16, branches: { if: 2, loop: 5, case: 2, catch: 1, ternary: 1, and: 2, or: 1, nullish: 1 } },
+        { ...site, kind: 'ArrowFunction', name: null, start: text.indexOf(arrow), length: arrow.length,
+          line: 11, character: 18, score: 3, branches: { ...zero, ternary: 1, and: 1 } },
+        { ...site, kind: 'FunctionExpression', name: 'inner', start: text.indexOf(inner), length: inner.length,
+          line: 12, character: 17, score: 2, branches: { ...zero, if: 1 } },
+      ],
+    });
+  });
+
+  it('get_complexity_metrics scores implementations, initializers and TSX without counting trivia or signatures', async () => {
+    const { write, load, rt } = solution();
+    const first = 'function () { if (flag) return 1 }';
+    const second = '() => 0';
+    const prefix = '  const emoji = "😀";\r[1].map(';
+    const text = [
+      'declare function ambient(): void;',
+      'interface I { method(): void; (): void }',
+      'type T<X> = X extends string ? true : false;',
+      'if (flag) {}',
+      'function over(x: string): void;',
+      'function over(x = flag || "") {',
+      '  // if && || ??',
+      '  const s = "if && || ??"; /a|b/.test(s); x?.toString(); x &&= s; x ||= s; x ??= s;',
+      '  const view = <div>if &amp;&amp; ?? {flag ? 1 : 0}</div>;',
+      prefix + first + ', ' + second + ');',
+      '  if (flag) return;',
+      '}',
+      'class C {',
+      '  constructor() {}',
+      '  get value() { return 1 }',
+      '  set value(x: number) {}',
+      '  #private() { return flag && true }',
+      '  [flag ? "one" : "two"]() {}',
+      '  async *generate() { for await (const x of []) yield x }',
+      '}',
+    ].join('\r\n');
+    write(root, { files: ['a.tsx'], compilerOptions: { jsx: 'preserve' } });
+    write('a.tsx', text);
+    await load();
+    const site = { project: root, source: 'a.tsx' };
+    expect(await metrics(rt)()).toMatchObject({
+      total: 9, incomplete: false,
+      results: [
+        { ...site, kind: 'FunctionDeclaration', name: 'over', line: 6, score: 4, branches: { ...zero, if: 1, or: 1, ternary: 1 } },
+        { ...site, kind: 'FunctionExpression', name: null, line: 10, character: prefix.length + 1,
+          start: text.indexOf(first), length: first.length, score: 2, branches: { ...zero, if: 1 } },
+        { ...site, kind: 'ArrowFunction', name: null, line: 10, character: prefix.length + first.length + 3,
+          start: text.indexOf(second), length: second.length, score: 1, branches: zero },
+        { kind: 'Constructor', name: 'constructor', score: 1, branches: zero },
+        { kind: 'GetAccessor', name: 'value', score: 1, branches: zero },
+        { kind: 'SetAccessor', name: 'value', score: 1, branches: zero },
+        { kind: 'MethodDeclaration', name: '#private', score: 2, branches: { ...zero, and: 1 } },
+        { kind: 'MethodDeclaration', name: '[flag ? "one" : "two"]', score: 1, branches: zero },
+        { kind: 'MethodDeclaration', name: 'generate', score: 2, branches: { ...zero, loop: 1 } },
+      ],
+    });
+  });
+
+  it('get_complexity_metrics selects first owners before filters, including import-only and external sources', async () => {
+    const { dir, write, rt } = solution();
+    write('src/tsconfig.json', { files: [], ...references('app.json', 'node.json') });
+    write('src/app.json', { files: ['shared.ts', 'empty.ts'] });
+    write('src/node.json', { files: ['shared.ts', '../external.ts'] });
+    write('src/shared.ts', "import './dep'; import './missing'; export function shared() {}");
+    write('src/empty.ts', 'export {};');
+    write('src/dep.ts', 'export function dep() {}');
+    write('external.ts', 'export function external() {}');
+    const external = normalizePath(join(dir, 'external.ts'));
+    await rt.load(join(dir, 'src/tsconfig.json'));
+    const query = metrics(rt);
+    const rows = [
+      { project: 'app.json', source: 'dep.ts', name: 'dep', score: 1 },
+      { project: 'app.json', source: 'shared.ts', name: 'shared', score: 1 },
+      { project: 'node.json', source: external, name: 'external', score: 1 },
+    ];
+    expect(await query()).toMatchObject({ results: rows, total: 3, incomplete: false, external: [external] });
+    expect(await query({ project: 'node.json' })).toMatchObject({ total: 1, results: [rows[2]] });
+    expect(await query({ files: ['shared.ts', './shared.ts', join(dir, 'src/shared.ts')] })).toMatchObject({ total: 1, results: [rows[1]] });
+    expect(await query({ files: ['empty.ts'] })).toMatchObject({ total: 0, results: [] });
+    await expect(query({ project: 'node.json', files: ['shared.ts'] })).rejects.toMatchObject({ code: 'NoOwner' });
+  });
+
+  it('get_complexity_metrics caps complete callable scores after selection', async () => {
+    const { write, load, rt } = solution();
+    write(root, { files: ['a.ts'] });
+    const first = 'function first() { if (a && b) return a ?? b }';
+    write('a.ts', first + '\n' + Array.from({ length: 100 }, (_, i) => 'function f' + i + '() {}').join('\n'));
+    await load();
+    const query = metrics(rt);
+    for (const cap of [undefined, 1, 500]) {
+      const count = Math.min(101, cap ?? 100);
+      const answer = await query({ cap });
+      expect(answer).toMatchObject({ total: 101, omitted: 101 - count, truncated: count < 101,
+        results: expect.arrayContaining([{ project: root, source: 'a.ts', kind: 'FunctionDeclaration',
+          name: 'first', start: 0, length: first.length, line: 1, character: 1, score: 4, branches: { ...zero, if: 1, and: 1, nullish: 1 } }]) });
+      expect(answer).toHaveProperty('results.length', count);
+    }
+    await expect(query({ cap: 501 })).rejects.toMatchObject({ code: 'InvalidArgument' });
+  });
+
   async function solutionGraph(name: string) {
     const { rt, load } = solution();
     const { workspaceId, projects } = await load();
@@ -359,8 +495,10 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   });
 
   it.each(['missing', 'broken'] as const)('graph retains hosted ownership but drops module edges while config is %s', async (status) => {
-    const { dir, write, load, configs, modules, cycles } = solution();
+    const { rt, dir, write, load, configs, modules, cycles } = solution();
     const good = readFileSync(join(dir, app), 'utf8');
+    write('vite.config.ts', 'function healthy() {}');
+    const query = metrics(rt);
     const goodNode = readFileSync(join(dir, node), 'utf8');
     await load();
     if (status === 'missing') rmSync(join(dir, app));
@@ -368,9 +506,11 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     const failed = [expect.objectContaining({ project: app, code: 'InvalidTsconfig' })];
     expect(await configs({ project: app })).toMatchObject({ results: [{ status, ownedFiles: 2, incomplete: true }], failed });
     expect(await modules()).toMatchObject({ projects: [node], total: 0, failed, incomplete: true });
+    expect(await query()).toMatchObject({ projects: [node], total: 1, results: [{ name: 'healthy' }], failed, incomplete: true });
     for (const filter of [{ project: app }, { files: ['src/app.ts'] }]) {
       await expect(modules(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
       await expect(cycles(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
+      await expect(query(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
     }
     write(node, '{ broken');
     const bothFailed = [...failed, expect.objectContaining({ project: node, code: 'InvalidTsconfig' })];
@@ -386,11 +526,14 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     await expect(modules()).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
     expect(await cycles({ project: root })).toMatchObject({ results: [], projects: [], total: 0, failed: bothFailed, incomplete: true });
     await expect(cycles()).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
+    expect(await query({ project: root })).toMatchObject({ results: [], total: 0, failed: bothFailed, incomplete: true });
+    await expect(query()).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
 
     write(app, good);
     write(node, goodNode);
     expect(await configs({ project: app })).toMatchObject({ results: [{ status: 'healthy', ownedFiles: 2 }], incomplete: false });
     expect(await modules()).toMatchObject({ projects: [app, node], total: 1, incomplete: false });
+    expect(await query()).toMatchObject({ projects: [app, node], total: 1, incomplete: false });
   });
 
   it('graph rejects cyclic repair without installing partial topology', async () => {
@@ -710,9 +853,9 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     link('shared', 'alias');
     write('src/tsconfig.json', { files: [], ...references('app.json', '../tsconfig.node.json') });
     write('src/app.json', { files: ['app.ts'] });
-    write('src/app.ts', "import '../shared/vite.config';");
+    write('src/app.ts', "import '../shared/vite.config'; function local() {}");
     write('shared/vite.config.ts', 'export {};');
-    write('isolated.ts', 'export {};');
+    write('isolated.ts', 'function isolated() {}');
     write(node, { files: ['shared/vite.config.ts', 'isolated.ts', 'missing.ts'] });
     await rt.load(join(dir, 'src/tsconfig.json'));
     const path = normalizePath(join(dir, node));
@@ -722,6 +865,14 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       total: 1, incomplete: true, results: { 'app.ts': [{ target, project: 'app.json' }] },
       failed: [{ project: path, code: 'SourceUnreadable' }], external: expect.arrayContaining([path, target]),
     });
+    const query = metrics(rt);
+    expect(await query()).toMatchObject({
+      results: [{ project: 'app.json', name: 'local', score: 1 }], total: 1,
+      failed: [{ project: path, code: 'SourceUnreadable' }], incomplete: true, external: [path],
+    });
+    for (const filter of [{ project: path }, { files: [target] }, { project: 'app.json', files: ['../alias/vite.config.ts'] }]) {
+      await expect(query(filter)).rejects.toMatchObject({ code: 'SourceUnreadable' });
+    }
     const layers = [['shared'], ['app']];
     expect(await violations({ layers, files: ['./app.ts'], project: 'app.json' })).toMatchObject({
       results: [{ source: 'app.ts', project: 'app.json', target }], total: 1, incomplete: true,
@@ -750,6 +901,8 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       await expect(query({ files: ['missing.ts'] })).rejects.toMatchObject({ code: 'FileNotFound' });
       await expect(query({ files: ['.'] })).rejects.toMatchObject({ code: 'InvalidArgument' });
     }
+    write('missing.ts', 'export {};');
+    expect(await query()).toMatchObject({ total: 2, incomplete: false, results: [{ name: 'local' }, { name: 'isolated' }] });
   });
 
   it('graph applies one cap across repeated resolved, unresolved and nonliteral sites after filtering', async () => {
@@ -765,7 +918,8 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       expect(Object.keys(answer.nonliteral)).toHaveLength(Number(returned === 101));
     }
     expect(await configs({ cap: 1 })).toMatchObject({ total: 3, omitted: 2, truncated: true, results: [{ references: [app, node] }] });
-    for (const tool of [projectGraphTool, moduleDependenciesTool, findCircularImportsTool]) {
+    const complexity = SPINE_TOOLS.find((tool) => tool.name === 'get_complexity_metrics')!;
+    for (const tool of [projectGraphTool, moduleDependenciesTool, findCircularImportsTool, complexity]) {
       const schema = z.object(tool.inputSchema);
       for (const bad of [{ cap: 501 }, { files: [] }, { files: [''] }, { project: '' }]) expect(schema.safeParse(bad).success).toBe(false);
     }
@@ -946,7 +1100,10 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   });
 
   it('graphs preserve distinct linked config addresses on replay and failure', async () => {
-    const { write, load, cycles, modules, configs, verifyMembers } = linkedRoot();
+    const { write, load, cycles, modules, configs, verifyMembers, link, rt } = linkedRoot();
+    link('real', 'third');
+    const pick = 'export function pick(x: boolean) { return x ? 1 : 0; }';
+    write('real/a.ts', "import './a';\n" + pick);
     const projects = ['child.json', '../real/child.json'];
     write('real/tsconfig.json', { files: [], ...references('./child.json', '../real/child.json') });
     write('real/child.json', { files: ['a.ts'] });
@@ -957,6 +1114,23 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       projects, results: projects.map((project, i) => ({ project, files: [configured[i]], incomplete: false })),
       total: 2, omitted: 0, truncated: false, incomplete: false, incompleteProjects: [],
     });
+    const query = metrics(rt);
+    const expected = projects.map((project, i) => ({
+      project, source: configured[i], kind: 'FunctionDeclaration', name: 'pick', start: 14, length: pick.length,
+      line: 2, character: 1, score: 2, branches: { ...zero, ternary: 1 },
+    }));
+    expect(await query()).toEqual({
+      projects, results: expected, total: 2, omitted: 0, truncated: false, incomplete: false,
+    });
+    for (const row of expected) {
+      const { project, source } = row;
+      for (const filter of [
+        { files: [source] }, { project, files: [source] }, { files: [source, source] }, { project, files: [third] },
+      ]) {
+        expect(await query(filter)).toMatchObject({ results: [row], total: 1 });
+      }
+    }
+    await expect(query({ files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
     const topology = await configs();
     const rows = [
       { project: root, references: projects, ownedFiles: 0, status: 'healthy', incomplete: false },
@@ -993,6 +1167,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
         results: [{ project, status: 'broken', ownedFiles: 1 }], total: 1, failed,
       });
       await expect(modules({ project, files })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
+      await expect(query({ project, files })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
     }
   });
 

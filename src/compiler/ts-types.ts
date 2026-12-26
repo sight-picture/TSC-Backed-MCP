@@ -38,6 +38,8 @@ export type TsExternalReference = TsNode & { expression: TsNode };
 export type TsImportType = TsNode & { argument: TsNode };
 export type TsLiteralType = TsNode & { literal: TsNode };
 export type TsCallExpression = TsNode & { expression: TsNode; arguments: readonly TsNode[] };
+export type TsSignatureDeclaration = TsNode & { name?: TsNode; body?: TsNode; parameters: readonly TsNode[] };
+export type TsBinaryExpression = TsNode & { operatorToken: TsNode };
 export type TsModuleDeclaration = TsNode & { name: TsNode };
 export type TsQualifiedName = TsNode & { right: TsNode };
 export type TsPropertyAccessExpression = TsNode & { name: TsNode };
@@ -201,7 +203,15 @@ export type TsModule = {
   /** Stops at, and returns, the first truthy value the callback answers. */
   forEachChild<T>(node: TsNode, visit: (child: TsNode) => T | undefined): T | undefined;
   getNameOfDeclaration(node: TsNode | undefined): TsNode | undefined;
-  SyntaxKind: { FirstKeyword: number; LastKeyword: number; JSDoc: number; ImplementsKeyword: number; ImportKeyword: number };
+  SyntaxKind: {
+    FirstKeyword: number; LastKeyword: number; JSDoc: number; ImplementsKeyword: number; ImportKeyword: number;
+    Constructor: number; IfStatement: number; ForStatement: number; ForInStatement: number;
+    ForOfStatement: number; WhileStatement: number; DoStatement: number; CaseClause: number;
+    CatchClause: number; ConditionalExpression: number; AmpersandAmpersandToken: number;
+    BarBarToken: number; QuestionQuestionToken: number;
+  };
+  isFunctionLike(node: TsNode | undefined): node is TsSignatureDeclaration;
+  isBinaryExpression(node: TsNode): node is TsBinaryExpression;
   LanguageVariant: { JSX: number };
   SymbolFlags: { Alias: number; Type: number; Value: number; Class: number; Interface: number; TypeAlias: number };
   SignatureKind: { Call: number; Construct: number };

@@ -2,7 +2,7 @@ import { statSync } from 'node:fs';
 import { relative } from 'node:path';
 import { importCycles } from '../../analysis/import-cycles.js';
 import { compileLayerRules, violatesLayerOrder } from '../../analysis/layer-rules.js';
-import { physicalRootLookup, type ModuleFact, type ModuleGraph } from '../../compiler/project.js';
+import { physicalRootLookup, type ModuleFact, type ModuleGraph, type ProjectHost } from '../../compiler/project.js';
 import { errorCodeOf } from '../../core/error-codes.js';
 import { ownerMap, NoOwnerError } from '../../core/ownership.js';
 import { USAGE_DEFAULT_CAP } from '../../core/results.js';
@@ -151,14 +151,14 @@ function projectGraph(state: WorkerState, req: WorkerRequest) {
   };
 }
 
-function moduleRequest(state: WorkerState, req: WorkerRequest) {
+function sourceRequest<T>(state: WorkerState, req: WorkerRequest, extract: (host: ProjectHost) => T) {
   const request = graphRequest(state, req);
-  const graphs = new Map<string, ModuleGraph>();
+  const graphs = new Map<string, T>();
   const failures = new Map<string, unknown>();
   for (const host of healthy(state, request.projects)) {
     const project = host.node.path;
     try {
-      graphs.set(project, host.moduleGraph());
+      graphs.set(project, extract(host));
     } catch (error) {
       failures.set(project, error);
       request.failed.push({ project, code: errorCodeOf(error), message: error instanceof Error ? error.message : String(error) });
@@ -176,14 +176,17 @@ function moduleRequest(state: WorkerState, req: WorkerRequest) {
   return { ...request, graphs, checkOwner };
 }
 
+function moduleRequest(state: WorkerState, req: WorkerRequest) {
+  return sourceRequest(state, req, (host) => host.moduleGraph());
+}
+
 type ModuleRequest = ReturnType<typeof moduleRequest>;
+type SourceRequest = ReturnType<typeof sourceRequest>;
 
 function selectSources(request: ModuleRequest) {
   const { graphs, project, files } = request;
   checkModuleOwners(request);
-  // Only an explicitly selected healthy empty config can answer without a host.
-  // Otherwise, if every host failed, surface the first failure in graph order.
-  if (!graphs.size && !project) request.checkOwner(request.projects[0]!);
+  assertSourceCoverage(request);
 
   const matched = new Set<string>();
   const selection = new Map<string, Set<string>>();
@@ -215,7 +218,9 @@ function moduleCoverage(request: ModuleRequest) {
   };
 }
 
-function compareSites(a: ModuleFact, b: ModuleFact) {
+type Site = { source: string; start: number };
+
+function compareSites(a: Site, b: Site) {
   const left = pathKey(a.source);
   const right = pathKey(b.source);
   return left < right ? -1 : left > right ? 1 : a.start - b.start;
@@ -236,13 +241,24 @@ function moduleDependencies(state: WorkerState, req: WorkerRequest) {
   };
 }
 
+function assertSourceCoverage(request: SourceRequest) {
+  // Only an explicitly selected healthy empty config can answer without a host.
+  // Otherwise, if every host failed, surface the first failure in graph order.
+  if (!request.graphs.size && !request.project) request.checkOwner(request.projects[0]!);
+}
+
+function checkOwners(request: SourceRequest, file: string) {
+  const roots = request.configuredRoots(file);
+  const owners = new Set(roots.map((root) => request.owners.get(pathKey(root))!));
+  for (const host of request.projects) {
+    if (owners.has(host)) request.checkOwner(host);
+  }
+  return roots;
+}
+
 function checkModuleOwners(request: ModuleRequest) {
   for (const [key, file] of request.files) {
-    const roots = request.configuredRoots(file);
-    const owners = new Set(roots.map((root) => request.owners.get(pathKey(root))!));
-    for (const host of request.projects) {
-      if (owners.has(host)) request.checkOwner(host);
-    }
+    const roots = checkOwners(request, file);
     // An exact import-only source can distinguish otherwise ambiguous configured roots.
     // Each selected Program still has to resolve its own spelling independently.
     if (roots.length > 1) {
@@ -344,6 +360,60 @@ function checkLayerViolations(state: WorkerState, req: WorkerRequest) {
   };
 }
 
+function getComplexityMetrics(state: WorkerState, req: WorkerRequest) {
+  const request = sourceRequest(state, req, (host) => host.complexityMetrics());
+  const { graphs, project, files, owners, failed } = request;
+  for (const file of files.values()) checkOwners(request, file);
+  assertSourceCoverage(request);
+
+  // Assign ownership across all hosts before intersecting with the project filter.
+  const eligible = new Map<string, string>();
+  for (const [name, graph] of graphs) {
+    for (const key of graph.sources.keys()) {
+      const owner = owners.get(key);
+      if (!eligible.has(key) && (!owner || owner.node.path === name)) eligible.set(key, name);
+    }
+  }
+  if (project) {
+    for (const [key, name] of eligible) {
+      if (name !== project) eligible.delete(key);
+    }
+  }
+
+  const selected = new Set<string>();
+  for (const [key, file] of files) {
+    if (eligible.has(key)) {
+      selected.add(key);
+      continue;
+    }
+    const aliases: string[] = [];
+    for (const [name, graph] of graphs) {
+      if (project && name !== project) continue;
+      for (const alias of graph.aliases(file)) {
+        if (eligible.get(pathKey(alias)) === name) aliases.push(alias);
+      }
+    }
+    const match = uniqueAlias(file, distinctAliases(aliases));
+    if (!match) throw request.missingOwner(file);
+    selected.add(pathKey(match));
+  }
+
+  const rows = [];
+  for (const [name, graph] of graphs) {
+    const facts = graph.facts.filter(({ source }) => {
+      const key = pathKey(source);
+      return eligible.get(key) === name && (!files.size || selected.has(key));
+    });
+    facts.sort(compareSites);
+    for (const fact of facts) rows.push({ project: name, ...fact });
+  }
+  return {
+    ...capList(inRootFirst(state, rows, (row) => row.source), request.cap),
+    projects: [...graphs.keys()], failed, incomplete: failed.length > 0,
+  };
+}
+
+export type RawComplexityMetrics = ReturnType<typeof getComplexityMetrics>;
 export type RawLayerViolations = ReturnType<typeof checkLayerViolations>;
 export type RawProjectGraph = ReturnType<typeof projectGraph>;
 export type RawModuleDependencies = ReturnType<typeof moduleDependencies>;
@@ -353,6 +423,7 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
   ['projectGraph', projectGraph],
   ['moduleDependencies', moduleDependencies],
   ['checkLayerViolations', checkLayerViolations],
+  ['getComplexityMetrics', getComplexityMetrics],
   ['findCircularImports', findCircularImports],
   [
     'syntaxTree',

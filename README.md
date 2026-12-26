@@ -2,7 +2,7 @@
 
 An MCP server that answers TypeScript questions — symbols, references, definitions — and performs safe refactors, using the TypeScript compiler **your project already has installed**. It never bundles its own compiler, so its answers match what `tsc` says in your repo, on the TypeScript version your repo actually uses.
 
-The server offers twenty-eight tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees and dependency graphs), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
+The server offers twenty-nine tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs and callable complexity), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
 
 ## What it does
 
@@ -21,6 +21,7 @@ The server offers twenty-eight tools for workspace loading, compiler-backed read
 | `module_dependencies` | Outgoing imports, re-exports and require calls by source and project, with type-only edges, unresolved literals, computed expressions and incomplete coverage flagged |
 | `find_circular_imports` | Cyclic groups per project, including self-imports. Select any member to get the whole group. Set `includeTypeOnly` to include type-only edges. |
 | `check_layer_violations` | Imports from lower to higher layers, including type-only sites. Reports unmatched patterns and incomplete coverage. |
+| `get_complexity_metrics` | Cyclomatic complexity and branch counts per callable, including nested functions and callbacks. |
 | `get_syntax_tree` | Bounded syntax tree of a file or line region with canonical kind names |
 | `rename_preview` | Compute a rename without writing. Returns an `editId` and a bounded summary (true totals, capped file list and diff); the full edit stays staged in the server (25 most recent previews per workspace) |
 | `rename_apply` | Apply exactly what was previewed, or refuse if a guarded file changed. Returns a `diagnosticsDelta`: errors the rename added or removed, each file checked by its owning project |
@@ -28,6 +29,12 @@ The server offers twenty-eight tools for workspace loading, compiler-backed read
 | `revert_last_apply`, `revert_apply_by_sequence` | Undo an apply, refusing if a file has changed since it |
 
 Positions are `file` + `line` + `text` (the identifier on that line), not a character offset; every hit carries the line and text to chain into the next call. `type_hierarchy` is the exception in shape: `supers` and `subs` are flat lists whose `name` is that text, and `subsTotal`, `subsOmitted` and `truncated` are always present. It answers for a class, interface, type alias or constructible value and refuses other targets; use `find_implementations` for members.
+
+## Measure callable complexity
+
+Call `get_complexity_metrics` with `{"files":["src/use.ts"]}` to see each implementation's score and branch counts. Each callable starts at 1. Each if, loop, non-default case, catch, ternary, `&&`, `||` and `??` adds 1. Nested callables have separate scores. Parameter defaults count toward their callable.
+
+The first project listing a file owns it. For an import-only file, the first healthy project containing it supplies the score. Optional `project` and `files` filters intersect. File selection prefers an exact compiler path across eligible projects, then a unique physical alias. Results default to 100 rows with a maximum of 500. Failed projects mark coverage incomplete. Each returned score covers the full callable.
 
 ## Check import directions
 
