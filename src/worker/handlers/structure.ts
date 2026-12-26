@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs';
 import { relative } from 'node:path';
 import { importCycles } from '../../analysis/import-cycles.js';
+import { coupling } from '../../analysis/coupling.js';
 import { compileLayerRules, violatesLayerOrder } from '../../analysis/layer-rules.js';
 import { physicalRootLookup, type ModuleFact, type ModuleGraph, type ProjectHost } from '../../compiler/project.js';
 import { errorCodeOf } from '../../core/error-codes.js';
@@ -269,22 +270,48 @@ function checkModuleOwners(request: ModuleRequest) {
   }
 }
 
-function targetKey(graph: ModuleGraph, target: string): string | undefined {
+type Target = { kind: 'member'; key: string } | { kind: 'absent' } | { kind: 'ambiguous' };
+
+function resolveTarget(graph: ModuleGraph, target: string): Target {
   const key = pathKey(target);
-  if (graph.sources.has(key)) return key;
+  if (graph.sources.has(key)) return { kind: 'member', key };
   const candidates = distinctAliases(graph.aliases(target));
-  if (candidates.length > 1) graph.incomplete = true;
-  return candidates.length === 1 ? pathKey(candidates[0]!) : undefined;
+  if (candidates.length > 1) {
+    graph.incomplete = true;
+    return { kind: 'ambiguous' };
+  }
+  return candidates.length ? { kind: 'member', key: pathKey(candidates[0]!) } : { kind: 'absent' };
+}
+
+function markUnknownEdges(graph: ModuleGraph, fact: ModuleFact) {
+  if (fact.resolution === 'unresolved' || fact.resolution === 'nonliteral') graph.incomplete = true;
+}
+
+function projectAdjacency(graph: ModuleGraph, mode: 'runtime' | 'all' | 'coupling') {
+  const adjacency = new Map<string, Set<string>>();
+  const libraries = new Map<string, Map<string, string>>();
+  for (const key of graph.sources.keys()) adjacency.set(key, new Set());
+  for (const fact of graph.facts) {
+    if (mode === 'coupling') markUnknownEdges(graph, fact);
+    if (fact.resolution !== 'file' || (fact.typeOnly && mode === 'runtime')) continue;
+    const source = pathKey(fact.source);
+    const target = resolveTarget(graph, fact.target);
+    if (target.kind === 'member') {
+      adjacency.get(source)!.add(target.key);
+    } else if (mode === 'coupling' && target.kind === 'absent' && fact.externalLibrary) {
+      let dependencies = libraries.get(source);
+      if (!dependencies) {
+        dependencies = new Map();
+        libraries.set(source, dependencies);
+      }
+      dependencies.set(pathKey(fact.target), fact.target);
+    }
+  }
+  return { adjacency, libraries };
 }
 
 function projectCycles(graph: ModuleGraph, includeTypeOnly: boolean) {
-  const adjacency = new Map<string, Set<string>>();
-  for (const key of graph.sources.keys()) adjacency.set(key, new Set());
-  for (const fact of graph.facts) {
-    if (fact.resolution !== 'file' || (fact.typeOnly && !includeTypeOnly)) continue;
-    const target = targetKey(graph, fact.target);
-    if (target !== undefined) adjacency.get(pathKey(fact.source))!.add(target);
-  }
+  const { adjacency } = projectAdjacency(graph, includeTypeOnly ? 'all' : 'runtime');
   const groups = importCycles(adjacency);
   for (const group of groups) group.sort();
   groups.sort(([a], [b]) => a! < b! ? -1 : a! > b! ? 1 : 0);
@@ -331,11 +358,12 @@ function checkLayerViolations(state: WorkerState, req: WorkerRequest) {
     const seen = new Set<string>();
     const violations = [];
     for (const fact of graph.facts) {
-      if (fact.resolution === 'unresolved' || fact.resolution === 'nonliteral') graph.incomplete = true;
+      markUnknownEdges(graph, fact);
       if (fact.resolution !== 'file') continue;
-      const target = targetKey(graph, fact.target);
+      const resolved = resolveTarget(graph, fact.target);
       const source = pathKey(fact.source);
-      if (!selected || target === undefined || (request.files.size && !selected.has(source))) continue;
+      if (!selected || resolved.kind !== 'member' || (request.files.size && !selected.has(source))) continue;
+      const target = resolved.key;
       const sourceLayer = layers.get(source);
       const targetLayer = layers.get(target);
       if (!violatesLayerOrder(sourceLayer, targetLayer)) continue;
@@ -356,6 +384,30 @@ function checkLayerViolations(state: WorkerState, req: WorkerRequest) {
   return {
     ...capList(inRootFirst(state, rows, (row) => row.source), request.cap),
     unmatchedLayerPatterns: [...rules.unmatched],
+    ...moduleCoverage(request),
+  };
+}
+
+function getCouplingMetrics(state: WorkerState, req: WorkerRequest) {
+  const request = moduleRequest(state, req);
+  const selection = selectSources(request);
+  const rows = [];
+  for (const [project, graph] of request.graphs) {
+    const { adjacency, libraries } = projectAdjacency(graph, 'coupling');
+    const metrics = coupling(adjacency);
+    const selected = selection.get(project);
+    if (!selected) continue;
+    for (const key of [...metrics.keys()].sort()) {
+      if (request.files.size && !selected.has(key)) continue;
+      const dependencies = libraries.get(key);
+      const externalDependencies = dependencies ? [...dependencies.keys()].sort().map((id) => dependencies.get(id)!) : [];
+      rows.push({
+        project, source: graph.sources.get(key)!, ...metrics.get(key)!, externalDependencies, incomplete: graph.incomplete,
+      });
+    }
+  }
+  return {
+    ...capList(inRootFirst(state, rows, (row) => row.source), request.cap),
     ...moduleCoverage(request),
   };
 }
@@ -414,6 +466,7 @@ function getComplexityMetrics(state: WorkerState, req: WorkerRequest) {
 }
 
 export type RawComplexityMetrics = ReturnType<typeof getComplexityMetrics>;
+export type RawCouplingMetrics = ReturnType<typeof getCouplingMetrics>;
 export type RawLayerViolations = ReturnType<typeof checkLayerViolations>;
 export type RawProjectGraph = ReturnType<typeof projectGraph>;
 export type RawModuleDependencies = ReturnType<typeof moduleDependencies>;
@@ -424,6 +477,7 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
   ['moduleDependencies', moduleDependencies],
   ['checkLayerViolations', checkLayerViolations],
   ['getComplexityMetrics', getComplexityMetrics],
+  ['getCouplingMetrics', getCouplingMetrics],
   ['findCircularImports', findCircularImports],
   [
     'syntaxTree',

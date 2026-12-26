@@ -11,6 +11,7 @@ import { findCircularImportsTool } from '../src/tools/find-circular-imports.js';
 import { findImplementationsTool } from '../src/tools/find-implementations.js';
 import { findReferencesTool } from '../src/tools/find-references.js';
 import { getComplexityMetricsTool } from '../src/tools/get-complexity-metrics.js';
+import { getCouplingMetricsTool } from '../src/tools/get-coupling-metrics.js';
 import { getSyntaxTreeTool } from '../src/tools/get-syntax-tree.js';
 import { gotoDefinitionTool } from '../src/tools/goto-definition.js';
 import { gotoTypeDefinitionTool } from '../src/tools/goto-type-definition.js';
@@ -96,6 +97,25 @@ export const CONTRACTS: Contract[] = [
           sourceLayer: 1, targetLayer: 0, kind: 'import', typeOnly: false, line: 1, character: 43,
         }],
         unmatchedLayerPatterns: [], total: 1, incomplete: false,
+      });
+    },
+  },
+  {
+    name: 'get_coupling_metrics includes all oop modules and counts the mixed import once',
+    tool: getCouplingMetricsTool,
+    args: () => ({}),
+    check: (r) => {
+      const module = { project: 'tsconfig.json', externalDependencies: [], incomplete: false };
+      const isolated = { ...module, ca: 0, ce: 0, instability: null };
+      expect(r).toEqual({
+        results: [
+          { ...isolated, source: 'src/bad.ts' },
+          { ...isolated, source: 'src/hier.ts' },
+          { ...module, source: 'src/shapes.ts', ca: 1, ce: 0, instability: 0 },
+          { ...module, source: 'src/use.ts', ca: 0, ce: 1, instability: 1 },
+          { ...isolated, source: 'src/view.tsx' },
+        ],
+        projects: ['tsconfig.json'], incompleteProjects: [], incomplete: false, total: 5, omitted: 0, truncated: false,
       });
     },
   },

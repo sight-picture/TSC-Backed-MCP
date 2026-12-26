@@ -2,7 +2,7 @@
 
 An MCP server that answers TypeScript questions — symbols, references, definitions — and performs safe refactors, using the TypeScript compiler **your project already has installed**. It never bundles its own compiler, so its answers match what `tsc` says in your repo, on the TypeScript version your repo actually uses.
 
-The server offers twenty-nine tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs and callable complexity), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
+The server offers thirty tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, callable complexity and module coupling), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
 
 ## What it does
 
@@ -22,6 +22,7 @@ The server offers twenty-nine tools for workspace loading, compiler-backed reads
 | `find_circular_imports` | Cyclic groups per project, including self-imports. Select any member to get the whole group. Set `includeTypeOnly` to include type-only edges. |
 | `check_layer_violations` | Imports from lower to higher layers, including type-only sites. Reports unmatched patterns and incomplete coverage. |
 | `get_complexity_metrics` | Cyclomatic complexity and branch counts per callable, including nested functions and callbacks. |
+| `get_coupling_metrics` | Distinct importers, imports, instability and external dependencies per module and project. |
 | `get_syntax_tree` | Bounded syntax tree of a file or line region with canonical kind names |
 | `rename_preview` | Compute a rename without writing. Returns an `editId` and a bounded summary (true totals, capped file list and diff); the full edit stays staged in the server (25 most recent previews per workspace) |
 | `rename_apply` | Apply exactly what was previewed, or refuse if a guarded file changed. Returns a `diagnosticsDelta`: errors the rename added or removed, each file checked by its owning project |
@@ -29,6 +30,14 @@ The server offers twenty-nine tools for workspace loading, compiler-backed reads
 | `revert_last_apply`, `revert_apply_by_sequence` | Undo an apply, refusing if a file has changed since it |
 
 Positions are `file` + `line` + `text` (the identifier on that line), not a character offset; every hit carries the line and text to chain into the next call. `type_hierarchy` is the exception in shape: `supers` and `subs` are flat lists whose `name` is that text, and `subsTotal`, `subsOmitted` and `truncated` are always present. It answers for a class, interface, type alias or constructible value and refuses other targets; use `find_implementations` for members.
+
+## Measure module coupling
+
+Call `get_coupling_metrics` with `{"project":"tsconfig.json","files":["src/use.ts"]}`. If two modules import `use.ts` and it imports one internal module twice, its row has `ca: 2`, `ce: 1` and `instability` equal to 1/3. Each neighbor counts once per direction, including type-only imports. A self-import counts in both directions. An isolated module has null instability.
+
+Each project scores its own modules before applying filters or the row cap (100 by default, 500 maximum). The same file can have different scores across projects. `externalDependencies` lists distinct resolved library paths outside the project's module set. A path in that list can be inside the workspace. Only physically outside paths appear in `external`.
+
+A row's `incomplete` flag means its project has unknown relationships, such as unresolved imports, computed targets or ambiguous aliases. Check `incompleteProjects` and `failed` for gaps across the workspace, including projects outside your filters.
 
 ## Measure callable complexity
 
@@ -88,9 +97,9 @@ Then ask the client to call `workspace_load` with the absolute path of a `tsconf
 ## Limits of this first cut
 
 - Symbol-property tools (`goto_definition`, `goto_type_definition`, `symbol_info`, `enclosing_symbol`, `get_syntax_tree`) and a rename's renameability check are answered by the single project that owns the file; usage-style tools (references, implementations, callers, subtypes) cross every project that sees it.
-- A project's file list is re-read from its tsconfig before project-wide requests, so new files are seen. All four graph tools use the loaded reference topology. Repeat `workspace_load` with the same path to pick up reference changes. Repairing a broken, previously unhosted config also rebuilds the graph and incorporates current references.
-- Keep the paths returned by all four graph tools exactly as written. A junction can give the same file two addresses, such as `a.ts` and `../real/a.ts`. Both can be inside the workspace. A path on another drive may need an absolute address. Check `external` for paths outside the workspace.
-- To revisit a `project_graph` row, pass its `project`. Add `files` to restrict the result to the first owners of configured roots. For `module_dependencies`, pass the site's `project` and put its source key in `files`. For `find_circular_imports`, pass the group's `project` and `files` together. Keep the graph and options the same. If a sibling failed, a partial module, cycle or layer result can include files that sibling owns. Selecting them explicitly raises the owner's error.
+- A project's file list is re-read from its tsconfig before project-wide requests, so new files are seen. All graph tools use the loaded reference topology. Repeat `workspace_load` with the same path to pick up reference changes. Repairing a broken, previously unhosted config also rebuilds the graph and incorporates current references.
+- Keep the paths returned by all graph tools exactly as written. A junction can give the same file two addresses, such as `a.ts` and `../real/a.ts`. Both can be inside the workspace. A path on another drive may need an absolute address. Check `external` for paths outside the workspace.
+- To revisit a `project_graph` row, pass its `project`. Add `files` to restrict the result to the first owners of configured roots. For `module_dependencies`, pass the site's `project` and put its source key in `files`. For `find_circular_imports`, pass the group's `project` and `files` together. For a coupling row, pass its `project` and put its `source` in `files`. Keep the graph and options the same. If a sibling failed, a partial module, cycle, layer or coupling result can include files that sibling owns. Selecting them explicitly raises the owner's error.
 - Undo history persists across a server restart and is capped (50 records / 20 MB of before+after text, oldest evicted first).
 - No file operations (move, create, delete) yet.
 

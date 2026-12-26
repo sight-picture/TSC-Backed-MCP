@@ -11,6 +11,7 @@ export const EXPECTED_TOOLS = [
   'find_implementations',
   'find_references',
   'get_complexity_metrics',
+  'get_coupling_metrics',
   'get_syntax_tree',
   'goto_definition',
   'goto_type_definition',
