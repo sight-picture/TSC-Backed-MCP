@@ -34,7 +34,7 @@ Operator approved on 2026-12-26 for project_graph, module_dependencies and find_
 
 - Keep each compiler and config spelling independently addressable. For physically contained paths use a slash-normalized relative spelling that resolves to the same identity, including ../real/a.ts under a junction root. Use the exact absolute spelling only where no relative address round-trips, e.g. across drives. External flags follow physical containment.
 - Replay a returned project and files together on an unchanged graph. Preserve owner failures on explicit selection even when an unfiltered read returned a partial row. Preserve exact Program membership among healthy owners and reject ambiguous non-exact aliases.
-- Apply to the new cycle tool. Update the two existing reads separately through [graph-junction-address-identity](../items/graph-junction-address-identity.md) with an ADR and CHANGELOG migration note for clients using output keys.
+- All three graph tools use this policy. See [ADR 0008](../../docs/adr/0008-graph-address-identity.md) and [migration note](../../CHANGELOG.md).
 
 ### S2 reads
 
