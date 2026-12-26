@@ -1,8 +1,9 @@
-import type { RawModuleDependencies, RawProjectGraph } from '../worker/handlers/structure.js';
+import { isAbsolute, relative, resolve } from 'node:path';
+import type { RawCircularImports, RawModuleDependencies, RawProjectGraph } from '../worker/handlers/structure.js';
 import type { DiagnosticReport, Summary } from '../core/diagnostics-summary.js';
 import type { ChainLink } from '../core/enclosing.js';
 import type { ApplyWarning } from '../core/types.js';
-import { PathEscapeError, assertWithinRoot, belowRoot, normalizePath, rootSpellings } from '../core/paths.js';
+import { PathEscapeError, assertWithinRoot, belowRoot, normalizePath, pathKey, rootSpellings } from '../core/paths.js';
 import {
   groupUsage,
   type Capped,
@@ -17,9 +18,8 @@ import {
 // Host-side shaping: turns the worker's raw answers into the agent-facing envelope. The worker
 // holds the source text and returns absolute paths; only here is the workspace root known.
 
-export function relativizer(rootDir: string): Relativizer {
+function containedPaths(rootDir: string, display: (root: string, file: string, real: string) => string): Relativizer {
   const root = normalizePath(rootDir);
-  let spellings: string[] | undefined;
   return (file) => {
     const f = normalizePath(file);
     let real: string;
@@ -30,22 +30,28 @@ export function relativizer(rootDir: string): Relativizer {
       if (e instanceof PathEscapeError) return { path: f, external: true };
       throw e;
     }
-    // Contained. The compiler may spell it through the link or its target (either may be the root's),
-    // or through another alias altogether: then only the realpath is under a known spelling.
-    spellings ??= rootSpellings(root);
-    return { path: belowRoot(f, spellings) ?? belowRoot(real, spellings) ?? '', external: false };
+    return { path: display(root, f, real), external: false };
   };
 }
 
-function graphPaths(rootDir: string) {
-  const rel = relativizer(rootDir);
+export function relativizer(rootDir: string): Relativizer {
+  let spellings: string[] | undefined;
+  return containedPaths(rootDir, (root, f, real) => {
+    // The compiler may spell it through the link or its target (either may be the root's),
+    // or through another alias altogether: then only the realpath is under a known spelling.
+    spellings ??= rootSpellings(root);
+    return belowRoot(f, spellings) ?? belowRoot(real, spellings) ?? '';
+  });
+}
+
+function graphPaths(rel: Relativizer) {
   const external = new Set<string>();
   const path = (file: string) => {
     const result = rel(file);
     if (result.external) external.add(result.path);
     return result.path;
   };
-  const envelope = (raw: RawProjectGraph | RawModuleDependencies) => ({
+  const envelope = (raw: RawProjectGraph | RawModuleDependencies | RawCircularImports) => ({
     projects: raw.projects.map(path),
     total: raw.total,
     omitted: raw.omitted,
@@ -58,7 +64,7 @@ function graphPaths(rootDir: string) {
 }
 
 export function projectGraphResult(raw: RawProjectGraph, rootDir: string) {
-  const { path, envelope } = graphPaths(rootDir);
+  const { path, envelope } = graphPaths(relativizer(rootDir));
   const results = raw.items.map((row) => ({
     ...row, project: path(row.project), references: row.references?.map(path) ?? null,
   }));
@@ -66,7 +72,7 @@ export function projectGraphResult(raw: RawProjectGraph, rootDir: string) {
 }
 
 export function moduleDependenciesResult(raw: RawModuleDependencies, rootDir: string) {
-  const { path, envelope } = graphPaths(rootDir);
+  const { path, envelope } = graphPaths(relativizer(rootDir));
   type Group = Record<string, object[]>;
   const results: Group = Object.create(null);
   const unresolved: Group = Object.create(null);
@@ -84,6 +90,21 @@ export function moduleDependenciesResult(raw: RawModuleDependencies, rootDir: st
   }
   const incompleteProjects = raw.incompleteProjects.map(path);
   return { results, unresolved, nonliteral, incompleteProjects, ...envelope(raw) };
+}
+
+export function circularImportsResult(raw: RawCircularImports, rootDir: string) {
+  // Preserve compiler identity across junctions. A relative address must round-trip
+  // through Runtime.query, including when it starts with '..' but is physically inside.
+  const address = containedPaths(rootDir, (root, file) => {
+    const rel = normalizePath(relative(root, file));
+    return !isAbsolute(rel) && pathKey(normalizePath(resolve(root, rel))) === pathKey(file) ? rel : file;
+  });
+  const { path, envelope } = graphPaths(address);
+  const results = raw.items.map(({ project, files, incomplete }) => ({
+    project: path(project), files: files.map(path), incomplete,
+  }));
+  const incompleteProjects = raw.incompleteProjects.map(path);
+  return { results, incompleteProjects, ...envelope(raw) };
 }
 
 export type At = { line: number; character: number };
