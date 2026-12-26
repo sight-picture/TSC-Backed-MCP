@@ -4,13 +4,13 @@
 
 ## Anchors
 
-- ai_docs/plans/2026-12-16-s4-file-operations.md
-- ai_docs/design/2026-09-21-tsc-mcp-design.md
-- src/tools/catalog.ts
-- src/core/types.ts
-- src/host/edit-store.ts
-- src/host/file-writer.ts
-- src/host/undo-store.ts
+- `ai_docs/plans/2026-12-16-s4-file-operations.md`
+- `ai_docs/design/2026-09-21-tsc-mcp-design.md`
+- `src/tools/catalog.ts`
+- `src/core/types.ts`
+- `src/host/edit-store.ts`
+- `src/host/file-writer.ts`
+- `src/host/undo-store.ts`
 
 ## Acceptance
 
