@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { existsSync, mkdirSync, realpathSync, symlinkSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { checkLayerViolationsTool } from '../../src/tools/check-layer-violations.js';
 import { projectGraphTool } from '../../src/tools/project-graph.js';
 import { importCycles } from '../../src/analysis/import-cycles.js';
 import { findCircularImportsTool } from '../../src/tools/find-circular-imports.js';
@@ -121,7 +122,8 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     const configs = (args = {}) => projectGraphTool.run(rt, args);
     const modules = (args = {}) => moduleDependenciesTool.run(rt, args);
     const cycles = (args: Parameters<typeof findCircularImportsTool.run>[1] = {}) => findCircularImportsTool.run(rt, args);
-    return { rt, dir, write, link, load, configs, modules, cycles };
+    const violations = (args: Parameters<typeof checkLayerViolationsTool.run>[1]) => checkLayerViolationsTool.run(rt, args);
+    return { rt, dir, write, link, load, configs, modules, cycles, violations };
   }
 
   async function solutionGraph(name: string) {
@@ -132,6 +134,96 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     expect(tool, `missing descriptor: ${name}`).toBeDefined();
     return tool!.run(rt, { workspaceId });
   }
+
+  it('check_layer_violations reports only the upward type import and classifies targets outside files', async () => {
+    const { dir, write, load, violations } = solution();
+    const source = 'src/domain/model.ts';
+    const target = 'src/app/api.ts';
+    const src = "import type { Api } from '../app/api';";
+    for (const name of ['domain', 'app', 'apps', 'domainish']) mkdirSync(join(dir, 'src', name));
+    write(root, { files: [source, target, 'src/apps/api.ts', 'src/domainish/other.ts', 'src/isolated.ts', 'src/app/index.d.ts'] });
+    write(source, [src, "import './peer';", "import '../domainish/other';", "import '../apps/api';"].join('\n'));
+    write('src/domain/peer.ts', 'export {};');
+    write(target, "import '../domain/model'; export interface Api {}");
+    write('src/apps/api.ts', 'export {};');
+    write('src/domainish/other.ts', 'export {};');
+    write('src/isolated.ts', 'export {};');
+    write('src/app/index.d.ts', 'export {};');
+    const { workspaceId } = await load();
+    const tool = SPINE_TOOLS.find((entry) => entry.name === 'check_layer_violations');
+    expect(tool, 'missing descriptor: check_layer_violations').toBeDefined();
+    expect(tool).toBe(checkLayerViolationsTool);
+    const layers = [['src.app'], ['domain']];
+    const answer = {
+      results: [{
+        project: root, source, target, sourceLayer: 1, targetLayer: 0, kind: 'import', typeOnly: true,
+        specifier: '../app/api', line: 1, character: 26, start: 25, length: 12, src, incomplete: false,
+      }],
+      unmatchedLayerPatterns: [], projects: [root], incompleteProjects: [], incomplete: false,
+      total: 1, omitted: 0, truncated: false,
+    };
+    expect(await violations({ workspaceId, layers })).toEqual(answer);
+    const files = [source, source, './' + source, join(dir, source)];
+    expect(await violations({ layers, files })).toEqual(answer);
+    expect(await violations({ layers, files: [target] })).toMatchObject({ total: 0, results: [] });
+    expect(await violations({
+      files, cap: 1, layers: [
+        ['src.app', 'typo', 'appsx', 'src.domainishx', 'src.app.index'],
+        ['app', 'domain', 'domain', 'isolated', 'App'], ['src.app.api', 'src.domain.model', 'src.app.index.d'],
+      ],
+    })).toEqual({ ...answer, unmatchedLayerPatterns: ['typo', 'appsx', 'src.domainishx', 'App', 'src.app.index.d'] });
+    expect(await violations({ layers: [] })).toMatchObject({ results: [], total: 0, unmatchedLayerPatterns: [] });
+    await expect(violations({ layers: [['app'], ['app']] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+  });
+
+  it('check_layer_violations counts distinct sites per project before capping and scopes matches to selected projects', async () => {
+    const { write, load, violations } = solution();
+    write(root, { files: [], ...references(app, node) });
+    const source = 'shared.ts';
+    write(source, "import './allowed';\n".repeat(101) + "import 'mapped';\n".repeat(101));
+    write('allowed.ts', 'export {};');
+    write('first.ts', 'export {};');
+    write('second.ts', 'export {};');
+    write(app, { compilerOptions: { paths: { mapped: ['./first'] } }, files: [source] });
+    write(node, { compilerOptions: { paths: { mapped: ['./second'] } }, files: [source] });
+    await load();
+    const files = [source, './shared.ts'];
+    const layers = [['first', 'second'], ['shared', 'allowed']];
+    const both = await violations({ layers, cap: 500, files });
+    expect(both).toMatchObject({ total: 202, unmatchedLayerPatterns: [], results: [
+      ...Array.from({ length: 101 }, (_, i) => ({ project: app, target: 'first.ts', line: 102 + i })),
+      ...Array.from({ length: 101 }, (_, i) => ({ project: node, target: 'second.ts', line: 102 + i })),
+    ] });
+    for (const cap of [undefined, 1, 500]) {
+      const returned = Math.min(cap ?? 100, 101);
+      const answer = await violations({ layers, project: app, files, cap });
+      expect(answer).toMatchObject({
+        total: 101, omitted: 101 - returned, truncated: returned < 101, unmatchedLayerPatterns: ['second'],
+        results: Array.from({ length: returned }, (_, i) => ({ project: app, target: 'first.ts', line: 102 + i })),
+      });
+    }
+    expect(await violations({ layers: [['first'], ['shared', 'second']], files })).toMatchObject({ total: 101 });
+    expect(await violations({ layers, project: node, files: ['allowed.ts'] })).toMatchObject({
+      total: 0, unmatchedLayerPatterns: ['first'],
+    });
+  });
+
+  it('check_layer_violations rejects malformed nested rules at the wire and worker boundaries', async () => {
+    const { rt, load, violations } = solution();
+    await load();
+    const schema = z.object(checkLayerViolationsTool.inputSchema);
+    for (const bad of [{ cap: 501 }, { files: [] }, { files: [''] }, { project: '' }]) {
+      expect(schema.safeParse({ layers: [], ...bad }).success).toBe(false);
+    }
+    for (const layers of [undefined, ['app'], [[42]]]) {
+      expect(schema.safeParse({ layers }).success).toBe(false);
+      await expect(rt.query('checkLayerViolations', { layers })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    }
+    const long = 'x'.repeat(1000);
+    await expect(violations({ layers: [[long], [long]] })).rejects.toMatchObject({
+      code: 'InvalidArgument', message: expect.stringContaining('1000 chars'),
+    });
+  });
 
   it('find_circular_imports groups overlapping cycles once and excludes tails and leaves', async () => {
     const { dir, write, load, cycles } = solution();
@@ -193,8 +285,8 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     });
   });
 
-  it('graph keeps recovered descendants, unique direct links and unknown counts until repair', async () => {
-    const { write, load, configs, modules, cycles } = solution();
+  it('graph and check_layer_violations preserve partial coverage and recover empty configs after repair', async () => {
+    const { write, load, configs, modules, cycles, violations } = solution();
     const missing = 'missing.json';
     write(root, { files: [], ...references(app, './tsconfig.app.json', extra, missing) });
     write(extra, '{"files":[],"references":[{"path":"./tsconfig.node.json"}],');
@@ -212,6 +304,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     for (const project of [extra, missing]) {
       expect(await configs({ project })).toMatchObject({ results: before.results.filter((row) => row.project === project), failed });
       await expect(modules({ project })).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(project) });
+      await expect(violations({ project, layers: [] })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
       await expect(cycles({ project })).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(project) });
     }
     expect(await modules()).toMatchObject({ failed, incomplete: true, total: 1, results: { 'src/aliased.ts': [{ project: app }] } });
@@ -220,12 +313,18 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       results: [{ project: node, files: ['vite.config.ts'], incomplete: false }], failed, incomplete: true, total: 1,
     });
     expect(await cycles({ project: app })).toMatchObject({ results: [], failed, incomplete: true });
+    expect(await violations({ layers: [['app'], ['aliased']] })).toMatchObject({
+      results: [{ project: app, target: 'src/app.ts' }], total: 1, failed, incomplete: true,
+    });
     write(extra, { files: [], ...references(node) });
     write(missing, { files: ['src/app.ts'] });
     expect(await configs()).toMatchObject({ incomplete: false, results: [
       { project: root }, { project: app }, { project: extra, ownedFiles: 0 }, { project: node }, { project: missing, ownedFiles: 0 },
     ] });
     expect(await modules()).not.toHaveProperty('failed');
+    expect(await violations({ project: extra, layers: [['app']] })).toMatchObject({
+      total: 0, incomplete: false, unmatchedLayerPatterns: ['app'],
+    });
     expect(await modules({ project: extra })).toMatchObject({ total: 0, incomplete: false });
   });
 
@@ -359,7 +458,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   });
 
   it('graph keeps separate targets for import-only aliases with different parents', async () => {
-    const { dir, write, link, load, modules, cycles } = solution();
+    const { dir, write, link, load, modules, cycles, violations } = solution();
     mkdirSync(join(dir, 'shared'));
     mkdirSync(join(dir, 'nested'));
     link('shared', 'nested/alias');
@@ -383,13 +482,19 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     for (const [name, edges] of Object.entries(expected)) {
       expect(await modules({ files: [name] })).toMatchObject({ total: 1, results: { [name]: edges } });
     }
+    expect(await violations({ layers: [['dep'], ['app']], files: ['src/app.ts'] })).toMatchObject({
+      total: 0, unmatchedLayerPatterns: [],
+    });
+    expect(await violations({ layers: [['shared', 'nested.alias'], ['app']] })).toMatchObject({
+      total: 2, results: [{ target: 'shared/base.ts' }, { target: 'nested/alias/base.ts' }],
+    });
     expect(await modules({ files: Object.keys(expected) })).toMatchObject({ total: 2, results: expected });
     await expect(modules({ files: ['third/base.ts'] })).rejects.toMatchObject({ code: 'InvalidArgument' });
     await expect(cycles({ files: ['third/base.ts'] })).rejects.toMatchObject({ code: 'InvalidArgument' });
   });
 
   it('graph checks broken physical owner before healthy sibling membership', async () => {
-    const { write, link, load, modules, cycles } = solution();
+    const { write, link, load, modules, cycles, violations } = solution();
     link('src', 'alias');
     link('src', 'third');
     const good = { files: ['src/app.ts'] };
@@ -401,6 +506,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     write(app, '{ broken');
     const filter = { files: ['third/app.ts'], project: node };
     await expect(modules(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
+    await expect(violations({ ...filter, layers: [] })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
     await expect(cycles(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
     expect(await modules({ project: node })).toMatchObject({ total: 2, incomplete: true, failed: [{ project: app }], results: {
       'alias/app.ts': [{ project: node, target: 'dep.ts' }],
@@ -470,8 +576,8 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
 
   const aliasOptions = { preserveSymlinks: true, module: 'ESNext', moduleResolution: 'Bundler' };
 
-  it.each([false, true])('find_circular_imports resolves require targets only through unique Program aliases, double = %s', async (double) => {
-    const { dir, write, link, load, modules, cycles } = solution();
+  it.each([false, true])('find_circular_imports and check_layer_violations resolve require targets only through unique Program aliases, double = %s', async (double) => {
+    const { dir, write, link, load, modules, cycles, violations } = solution();
     mkdirSync(join(dir, 'real'));
     link('real', 'third');
     link('real', 'alias');
@@ -495,6 +601,14 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       incomplete: false, incompleteProjects: [], results: { 'root.ts': [{ target: 'third/a.ts', kind: 'require' }] },
     });
     for (const target of targets) expect(raw.results[target]).toMatchObject([{ target: 'root.ts' }]);
+    const layers = [['real'], ['root']];
+    expect(await violations({ layers })).toMatchObject({
+      results: double ? [] : [{ project: root, source: 'root.ts', target: 'real/a.ts', kind: 'require' }],
+      total: double ? 0 : 1, incomplete: double, incompleteProjects: double ? [root] : [],
+    });
+    expect(await violations({ layers, files: ['unrelated.ts'] })).toMatchObject({
+      results: [], total: 0, incomplete: double, incompleteProjects: double ? [root] : [],
+    });
     if (double) {
       for (const files of [undefined, ['unrelated.ts']]) {
         expect(await cycles({ files })).toMatchObject({ results: [], total: 0, incomplete: true, incompleteProjects: [root] });
@@ -508,8 +622,8 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     }
   });
 
-  it('graph distinguishes checker-bound ambient declarations from unresolved literals', async () => {
-    const { write, load, modules, cycles } = solution();
+  it('graph and check_layer_violations distinguish ambient declarations from unresolved literals', async () => {
+    const { write, load, modules, cycles, violations } = solution();
     write(root, { files: ['root.ts', 'ambient.d.ts'] });
     write('ambient.d.ts', "declare module 'virtual' { export const a: number; }");
     write('root.ts', "import 'virtual';\nimport './missing';");
@@ -521,14 +635,17 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
         declarations: [{ file: 'ambient.d.ts', line: 1, character: 16 }] }] },
       unresolved: { 'root.ts': [{ specifier: './missing', line: 2 }] },
     });
+    expect(await violations({ layers: [['virtual', 'ambient'], ['root']] })).toMatchObject({
+      results: [], total: 0, incomplete: true, unmatchedLayerPatterns: ['virtual'],
+    });
     expect(answer.results['root.ts']![0]).not.toHaveProperty('target');
     for (const files of [undefined, ['ambient.d.ts']]) {
       expect(await cycles({ files })).toMatchObject({ results: [], total: 0, incomplete: true, incompleteProjects: [root] });
     }
   });
 
-  it('graph classifies syntax, ignores decoys and uses import and require export conditions', async () => {
-    const { dir, write, load, modules, cycles } = solution();
+  it('graph and check_layer_violations classify syntax, ignore decoys and use import and require export conditions', async () => {
+    const { dir, write, load, modules, cycles, violations } = solution();
     mkdirSync(join(dir, 'node_modules/pkg'), { recursive: true });
     write('node_modules/pkg/package.json', { name: 'pkg', exports: { import: './esm.d.ts', require: './cjs.d.ts' } });
     for (const mode of ['esm', 'cjs']) write('node_modules/pkg/' + mode + '.d.ts', 'export {};');
@@ -564,6 +681,14 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     const result = await modules();
     expect(result).toMatchObject({ total: 18, incomplete: false, unresolved: { 'root.ts': [{ line: 15, specifier: './missing' }] },
       nonliteral: { 'root.ts': [{ line: 16, expression: 'path' }, { line: 17, expression: "path + '.ts'" }] } });
+    const answer = await violations({ layers: [['dep', 'pkg'], ['root']] });
+    expect(answer).toMatchObject({
+      total: 13, incomplete: true, incompleteProjects: [root], unmatchedLayerPatterns: ['pkg'],
+      results: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 23].map((line) => ({
+        line, source: 'root.ts', target: 'dep.ts', project: root, incomplete: true,
+        typeOnly: [3, 4, 5, 6, 9].includes(line),
+      })),
+    });
     const edge = (line: number, kind: string, typeOnly: boolean, target = 'dep.ts') => ({
       line, kind, typeOnly, target, project: root, specifier: line < 13 ? './dep' : 'pkg',
       character: lines[line - 1]!.indexOf(line === 11 ? '`' : "'") + 1, src: lines[line - 1],
@@ -579,8 +704,8 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     expect(await cycles()).toMatchObject({ results: [], total: 0, incomplete: false });
   });
 
-  it('graph preserves external targets and partial failures when a sibling lists an absent source', async () => {
-    const { dir, write, link, rt, configs, modules, cycles } = solution();
+  it('graph and check_layer_violations preserve external targets and partial failures when a sibling lists an absent source', async () => {
+    const { dir, write, link, rt, configs, modules, cycles, violations } = solution();
     mkdirSync(join(dir, 'shared'));
     link('shared', 'alias');
     write('src/tsconfig.json', { files: [], ...references('app.json', '../tsconfig.node.json') });
@@ -597,6 +722,13 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       total: 1, incomplete: true, results: { 'app.ts': [{ target, project: 'app.json' }] },
       failed: [{ project: path, code: 'SourceUnreadable' }], external: expect.arrayContaining([path, target]),
     });
+    const layers = [['shared'], ['app']];
+    expect(await violations({ layers, files: ['./app.ts'], project: 'app.json' })).toMatchObject({
+      results: [{ source: 'app.ts', project: 'app.json', target }], total: 1, incomplete: true,
+      unmatchedLayerPatterns: [], failed: [{ project: path, code: 'SourceUnreadable' }],
+      external: expect.arrayContaining([path, target]),
+    });
+    await expect(violations({ layers, files: [target] })).rejects.toMatchObject({ code: 'SourceUnreadable' });
     await expect(modules({ project: path })).rejects.toMatchObject({ code: 'SourceUnreadable' });
     await expect(modules({ files: [join(dir, 'isolated.ts')] })).rejects.toMatchObject({ code: 'SourceUnreadable' });
     await expect(modules({ files: [target] })).rejects.toMatchObject({ code: 'SourceUnreadable' });

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { at } from './helpers/at.js';
 import { normalizePath } from '../src/core/paths.js';
 import { callersCalleesTool } from '../src/tools/callers-callees.js';
+import { checkLayerViolationsTool } from '../src/tools/check-layer-violations.js';
 import { diagnosticDetailsTool } from '../src/tools/diagnostic-details.js';
 import { documentSymbolsTool } from '../src/tools/document-symbols.js';
 import { enclosingSymbolTool } from '../src/tools/enclosing-symbol.js';
@@ -80,6 +81,20 @@ export const CONTRACTS: Contract[] = [
       expect(r).toEqual({
         results: [], projects: ['tsconfig.json'], incompleteProjects: [], incomplete: false,
         total: 0, omitted: 0, truncated: false,
+      });
+    },
+  },
+  {
+    name: 'check_layer_violations reports the upward runtime import from use to shapes',
+    tool: checkLayerViolationsTool,
+    args: () => ({ layers: [['shapes'], ['use']] }),
+    check: (r) => {
+      expect(r).toMatchObject({
+        results: [{
+          project: 'tsconfig.json', source: 'src/use.ts', target: 'src/shapes.ts',
+          sourceLayer: 1, targetLayer: 0, kind: 'import', typeOnly: false, line: 1, character: 43,
+        }],
+        unmatchedLayerPatterns: [], total: 1, incomplete: false,
       });
     },
   },

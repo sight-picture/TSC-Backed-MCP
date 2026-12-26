@@ -1,5 +1,7 @@
 import { statSync } from 'node:fs';
+import { relative } from 'node:path';
 import { importCycles } from '../../analysis/import-cycles.js';
+import { compileLayerRules, violatesLayerOrder } from '../../analysis/layer-rules.js';
 import { physicalRootLookup, type ModuleFact, type ModuleGraph } from '../../compiler/project.js';
 import { errorCodeOf } from '../../core/error-codes.js';
 import { ownerMap, NoOwnerError } from '../../core/ownership.js';
@@ -213,17 +215,19 @@ function moduleCoverage(request: ModuleRequest) {
   };
 }
 
+function compareSites(a: ModuleFact, b: ModuleFact) {
+  const left = pathKey(a.source);
+  const right = pathKey(b.source);
+  return left < right ? -1 : left > right ? 1 : a.start - b.start;
+}
+
 function moduleDependencies(state: WorkerState, req: WorkerRequest) {
   const request = moduleRequest(state, req);
   const facts: ModuleFact[] = [];
   for (const [project, selected] of selectSources(request)) {
     const graph = request.graphs.get(project)!;
     const rows = graph.facts.filter((fact) => !request.files.size || selected.has(pathKey(fact.source)));
-    rows.sort((a, b) => {
-      const left = pathKey(a.source);
-      const right = pathKey(b.source);
-      return left < right ? -1 : left > right ? 1 : a.start - b.start;
-    });
+    rows.sort(compareSites);
     facts.push(...rows);
   }
   return {
@@ -249,19 +253,21 @@ function checkModuleOwners(request: ModuleRequest) {
   }
 }
 
+function targetKey(graph: ModuleGraph, target: string): string | undefined {
+  const key = pathKey(target);
+  if (graph.sources.has(key)) return key;
+  const candidates = distinctAliases(graph.aliases(target));
+  if (candidates.length > 1) graph.incomplete = true;
+  return candidates.length === 1 ? pathKey(candidates[0]!) : undefined;
+}
+
 function projectCycles(graph: ModuleGraph, includeTypeOnly: boolean) {
   const adjacency = new Map<string, Set<string>>();
   for (const key of graph.sources.keys()) adjacency.set(key, new Set());
   for (const fact of graph.facts) {
     if (fact.resolution !== 'file' || (fact.typeOnly && !includeTypeOnly)) continue;
-    let target = pathKey(fact.target);
-    if (!adjacency.has(target)) {
-      const candidates = distinctAliases(graph.aliases(fact.target));
-      if (candidates.length > 1) graph.incomplete = true;
-      if (candidates.length !== 1) continue;
-      target = pathKey(candidates[0]!);
-    }
-    adjacency.get(pathKey(fact.source))!.add(target);
+    const target = targetKey(graph, fact.target);
+    if (target !== undefined) adjacency.get(pathKey(fact.source))!.add(target);
   }
   const groups = importCycles(adjacency);
   for (const group of groups) group.sort();
@@ -288,6 +294,57 @@ function findCircularImports(state: WorkerState, req: WorkerRequest) {
   return { ...capList(ordered, request.cap), ...moduleCoverage(request) };
 }
 
+function checkLayerViolations(state: WorkerState, req: WorkerRequest) {
+  const rules = compileLayerRules(req.layers);
+  const request = moduleRequest(state, req);
+  const selection = selectSources(request);
+  const root = parentDir(state.tsconfigPath);
+  const rows = [];
+  for (const [project, graph] of request.graphs) {
+    const selected = selection.get(project);
+    const layers = new Map<string, number>();
+    if (selected) {
+      for (const [key, file] of graph.sources) {
+        // A cross-drive relative path is absolute on Windows. Keep its module components.
+        const modulePath = normalizePath(relative(root, file)).replace(/^[A-Z]:\//, '');
+        const layer = rules.classify(modulePath);
+        if (layer !== undefined) layers.set(key, layer);
+      }
+    }
+
+    const seen = new Set<string>();
+    const violations = [];
+    for (const fact of graph.facts) {
+      if (fact.resolution === 'unresolved' || fact.resolution === 'nonliteral') graph.incomplete = true;
+      if (fact.resolution !== 'file') continue;
+      const target = targetKey(graph, fact.target);
+      const source = pathKey(fact.source);
+      if (!selected || target === undefined || (request.files.size && !selected.has(source))) continue;
+      const sourceLayer = layers.get(source);
+      const targetLayer = layers.get(target);
+      if (!violatesLayerOrder(sourceLayer, targetLayer)) continue;
+      const site = JSON.stringify([source, fact.start, fact.length, target]);
+      if (seen.has(site)) continue;
+      seen.add(site);
+      violations.push({ fact, target: graph.sources.get(target)!, sourceLayer: sourceLayer!, targetLayer: targetLayer! });
+    }
+    violations.sort((a, b) => compareSites(a.fact, b.fact));
+    for (const { fact, target, sourceLayer, targetLayer } of violations) {
+      const { source, kind, typeOnly, specifier, start, length, line, character, src } = fact;
+      rows.push({
+        project, source, target, sourceLayer, targetLayer, kind, typeOnly, specifier,
+        start, length, line, character, src, incomplete: graph.incomplete,
+      });
+    }
+  }
+  return {
+    ...capList(inRootFirst(state, rows, (row) => row.source), request.cap),
+    unmatchedLayerPatterns: [...rules.unmatched],
+    ...moduleCoverage(request),
+  };
+}
+
+export type RawLayerViolations = ReturnType<typeof checkLayerViolations>;
 export type RawProjectGraph = ReturnType<typeof projectGraph>;
 export type RawModuleDependencies = ReturnType<typeof moduleDependencies>;
 export type RawCircularImports = ReturnType<typeof findCircularImports>;
@@ -295,6 +352,7 @@ export type RawCircularImports = ReturnType<typeof findCircularImports>;
 export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   ['projectGraph', projectGraph],
   ['moduleDependencies', moduleDependencies],
+  ['checkLayerViolations', checkLayerViolations],
   ['findCircularImports', findCircularImports],
   [
     'syntaxTree',

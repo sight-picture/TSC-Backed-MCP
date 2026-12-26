@@ -32,7 +32,8 @@ const DESCRIPTION_LIMIT = 400;
 // +140 B): the measured payload was 21545 before.
 // S2 module graph approval, 2026-12-26. Two graph reads add 1814 bytes.
 // S2 import cycles approval. find_circular_imports adds 1126 bytes (23482 -> 24608).
-const TOOLS_LIST_BYTES_CEILING = 24608;
+// S2 layer rules approval. check_layer_violations adds 1226 bytes (24608 -> 25834).
+const TOOLS_LIST_BYTES_CEILING = 25834;
 
 // Measured through the real server and SDK client, not a reconstruction: server.ts builds each
 // entry (schema conversion + annotations) and the SDK serializes it, so a mirror silently misses
@@ -111,6 +112,7 @@ describe('structural: tool descriptions are budgeted', () => {
     );
     expect(maxima).toEqual({
       'callers_callees.cap': 500,
+      'check_layer_violations.cap': 500,
       'document_symbols.cap': 500,
       'find_circular_imports.cap': 500,
       'find_implementations.cap': 500,
