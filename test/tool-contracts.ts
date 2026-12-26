@@ -10,6 +10,7 @@ import { enclosingSymbolTool } from '../src/tools/enclosing-symbol.js';
 import { findCircularImportsTool } from '../src/tools/find-circular-imports.js';
 import { findImplementationsTool } from '../src/tools/find-implementations.js';
 import { findReferencesTool } from '../src/tools/find-references.js';
+import { getCohesionMetricsTool } from '../src/tools/get-cohesion-metrics.js';
 import { getComplexityMetricsTool } from '../src/tools/get-complexity-metrics.js';
 import { getCouplingMetricsTool } from '../src/tools/get-coupling-metrics.js';
 import { getSyntaxTreeTool } from '../src/tools/get-syntax-tree.js';
@@ -116,6 +117,23 @@ export const CONTRACTS: Contract[] = [
           { ...isolated, source: 'src/view.tsx' },
         ],
         projects: ['tsconfig.json'], incompleteProjects: [], incomplete: false, total: 5, omitted: 0, truncated: false,
+      });
+    },
+  },
+  {
+    name: 'get_cohesion_metrics counts only directly implemented methods in shapes',
+    tool: getCohesionMetricsTool,
+    args: () => ({ files: ['src/shapes.ts'] }),
+    check: (r) => {
+      const site = { project: 'tsconfig.json', source: 'src/shapes.ts', kind: 'ClassDeclaration', numerator: 0 };
+      const single = { ...site, denominator: 0, score: null };
+      expect(r).toMatchObject({
+        projects: ['tsconfig.json'], total: 5, omitted: 0, truncated: false, incomplete: false,
+        results: [
+          { ...site, name: 'Base', denominator: 1, score: 0 },
+          { ...single, name: 'Derived' }, { ...single, name: 'Leaf' },
+          { ...single, name: 'Abs' }, { ...single, name: 'Impl' },
+        ],
       });
     },
   },

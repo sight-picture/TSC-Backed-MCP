@@ -10,6 +10,7 @@ export const EXPECTED_TOOLS = [
   'find_circular_imports',
   'find_implementations',
   'find_references',
+  'get_cohesion_metrics',
   'get_complexity_metrics',
   'get_coupling_metrics',
   'get_syntax_tree',

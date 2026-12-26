@@ -2,7 +2,7 @@
 
 An MCP server that answers TypeScript questions — symbols, references, definitions — and performs safe refactors, using the TypeScript compiler **your project already has installed**. It never bundles its own compiler, so its answers match what `tsc` says in your repo, on the TypeScript version your repo actually uses.
 
-The server offers thirty tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, callable complexity and module coupling), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
+The server offers thirty-one tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity and module coupling), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
 
 ## What it does
 
@@ -21,6 +21,7 @@ The server offers thirty tools for workspace loading, compiler-backed reads (nav
 | `module_dependencies` | Outgoing imports, re-exports and require calls by source and project, with type-only edges, unresolved literals, computed expressions and incomplete coverage flagged |
 | `find_circular_imports` | Cyclic groups per project, including self-imports. Select any member to get the whole group. Set `includeTypeOnly` to include type-only edges. |
 | `check_layer_violations` | Imports from lower to higher layers, including type-only sites. Reports unmatched patterns and incomplete coverage. |
+| `get_cohesion_metrics` | Fraction of instance-method pairs sharing a field, with pair counts per class. |
 | `get_complexity_metrics` | Cyclomatic complexity and branch counts per callable, including nested functions and callbacks. |
 | `get_coupling_metrics` | Distinct importers, imports, instability and external dependencies per module and project. |
 | `get_syntax_tree` | Bounded syntax tree of a file or line region with canonical kind names |
@@ -39,11 +40,17 @@ Each project scores its own modules before applying filters or the row cap (100 
 
 A row's `incomplete` flag means its project has unknown relationships, such as unresolved imports, computed targets or ambiguous aliases. Check `incompleteProjects` and `failed` for gaps across the workspace, including projects outside your filters.
 
+## Measure class cohesion
+
+Call `get_cohesion_metrics` with `{"project":"tsconfig.json","files":["src/use.ts"]}` or omit both filters to scan the workspace. If three methods read or write fields and only two share a field, the class has `numerator: 1`, `denominator: 3` and a score of 1/3. A pair counts once even when it shares several fields. Fewer than two methods yields a null score.
+
+The compiler resolves fields by symbol, including private fields, inherited fields and constructor parameter properties. Only instance methods implemented in the class count. Constructors, accessors, static methods and inherited methods are excluded. Reads and writes in parameter defaults and arrow functions count. Calls to other methods add no indirect field uses.
+
 ## Measure callable complexity
 
 Call `get_complexity_metrics` with `{"files":["src/use.ts"]}` to see each implementation's score and branch counts. Each callable starts at 1. Each if, loop, non-default case, catch, ternary, `&&`, `||` and `??` adds 1. Nested callables have separate scores. Parameter defaults count toward their callable.
 
-The first project listing a file owns it. For an import-only file, the first healthy project containing it supplies the score. Optional `project` and `files` filters intersect. File selection prefers an exact compiler path across eligible projects, then a unique physical alias. Results default to 100 rows with a maximum of 500. Failed projects mark coverage incomplete. Each returned score covers the full callable.
+For both class cohesion and callable complexity, the first project listing a file owns it. For an import-only file, the first healthy project containing it supplies the score. Optional `project` and `files` filters intersect. File selection prefers an exact compiler path across eligible projects, then a unique physical alias. Results default to 100 rows with a maximum of 500. Failed projects mark coverage incomplete. Each returned score covers the entire class or callable.
 
 ## Check import directions
 
@@ -99,7 +106,7 @@ Then ask the client to call `workspace_load` with the absolute path of a `tsconf
 - Symbol-property tools (`goto_definition`, `goto_type_definition`, `symbol_info`, `enclosing_symbol`, `get_syntax_tree`) and a rename's renameability check are answered by the single project that owns the file; usage-style tools (references, implementations, callers, subtypes) cross every project that sees it.
 - A project's file list is re-read from its tsconfig before project-wide requests, so new files are seen. All graph tools use the loaded reference topology. Repeat `workspace_load` with the same path to pick up reference changes. Repairing a broken, previously unhosted config also rebuilds the graph and incorporates current references.
 - Keep the paths returned by all graph tools exactly as written. A junction can give the same file two addresses, such as `a.ts` and `../real/a.ts`. Both can be inside the workspace. A path on another drive may need an absolute address. Check `external` for paths outside the workspace.
-- To revisit a `project_graph` row, pass its `project`. Add `files` to restrict the result to the first owners of configured roots. For `module_dependencies`, pass the site's `project` and put its source key in `files`. For `find_circular_imports`, pass the group's `project` and `files` together. For a coupling row, pass its `project` and put its `source` in `files`. Keep the graph and options the same. If a sibling failed, a partial module, cycle, layer or coupling result can include files that sibling owns. Selecting them explicitly raises the owner's error.
+- To revisit a `project_graph` row, pass its `project`. Add `files` to restrict the result to the first owners of configured roots. For `module_dependencies`, pass the site's `project` and put its source key in `files`. For `find_circular_imports`, pass the group's `project` and `files` together. For a coupling, cohesion or complexity row, pass its `project` and put its `source` in `files`. Keep the graph and options the same. If a sibling failed, a partial module, cycle, layer or coupling result can include files that sibling owns. Selecting them explicitly raises the owner's error.
 - Undo history persists across a server restart and is capped (50 records / 20 MB of before+after text, oldest evicted first).
 - No file operations (move, create, delete) yet.
 
