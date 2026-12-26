@@ -37,6 +37,7 @@ type Ours = {
   TsSignatureDeclaration: ours.TsSignatureDeclaration;
   TsBinaryExpression: ours.TsBinaryExpression;
   TsElementAccessExpression: ours.TsElementAccessExpression;
+  TsArrayLiteralExpression: ours.TsArrayLiteralExpression;
   TsBindingElement: ours.TsBindingElement;
   TsPropertyAssignment: ours.TsPropertyAssignment;
   TsShorthandPropertyAssignment: ours.TsShorthandPropertyAssignment;
@@ -113,6 +114,7 @@ type Real = {
   TsSignatureDeclaration: real.SignatureDeclaration;
   TsBinaryExpression: real.BinaryExpression;
   TsElementAccessExpression: real.ElementAccessExpression;
+  TsArrayLiteralExpression: real.ArrayLiteralExpression;
   TsBindingElement: real.BindingElement;
   TsPropertyAssignment: real.PropertyAssignment;
   TsShorthandPropertyAssignment: real.ShorthandPropertyAssignment;

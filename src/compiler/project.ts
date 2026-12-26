@@ -342,23 +342,46 @@ function namedProperty(ts: TsModule, checker: TsChecker, receiver: TsType, name:
   return keyedProperty(ts, checker, receiver, ts.isComputedPropertyName(name) ? name.expression : name);
 }
 
-// Only descend through assignment targets. An ordinary object literal, including one
-// in a default value, has no source field corresponding to its property names.
-function assignmentFields(ts: TsModule, checker: TsChecker, target: TsNode, add: (symbol: TsSymbol | undefined) => void) {
-  const stack = [target];
+// The checker treats the left of a nested default as a new assignment and reads
+// its fallback type. Carry the enclosing source through that subtree instead.
+function assignmentFields(
+  ts: TsModule, checker: TsChecker, target: TsNode, defaults: Set<TsNode>, add: (symbol: TsSymbol | undefined) => void,
+) {
+  // Undefined delegates to the checker. Null means the enclosing source was unresolved.
+  const stack: { pattern: TsNode; source?: TsType | null }[] = [{ pattern: target }];
   while (stack.length) {
-    const pattern = stack.pop()!;
+    const { pattern, source } = stack.pop()!;
+    const descend = (child: TsNode, resolve: () => TsType | undefined) => {
+      const fallback = ts.isBinaryExpression(child) && child.operatorToken.kind === ts.SyntaxKind.EqualsToken;
+      const nested = fallback ? child.left : child;
+      if (!ts.isObjectLiteralExpression(nested) && !ts.isArrayLiteralExpression(nested)) return;
+      if (fallback) defaults.add(child);
+      if (!fallback && source === undefined) {
+        stack.push({ pattern: nested });
+        return;
+      }
+      const type = source === null ? undefined : resolve();
+      stack.push({ pattern: nested, source: type ? checker.getNonNullableType(type) : null });
+    };
     if (ts.isArrayLiteralExpression(pattern)) {
-      ts.forEachChild(pattern, (child) => { stack.push(child); });
+      for (const [index, child] of pattern.elements.entries()) {
+        descend(child, () => {
+          const array = source ?? checker.getTypeOfAssignmentPattern(pattern);
+          const element = checker.getPropertyOfType(array, String(index));
+          return element ? checker.getTypeOfSymbolAtLocation(element, child) : array.getNumberIndexType();
+        });
+      }
     } else if (ts.isObjectLiteralExpression(pattern)) {
       ts.forEachChild(pattern, (child) => {
-        if (ts.isShorthandPropertyAssignment(child)) {
-          add(checker.getPropertySymbolOfDestructuringAssignment(child.name));
-        } else if (ts.isPropertyAssignment(child)) {
-          add(ts.isIdentifier(child.name)
-            ? checker.getPropertySymbolOfDestructuringAssignment(child.name)
-            : namedProperty(ts, checker, checker.getTypeOfAssignmentPattern(pattern), child.name));
-          stack.push(child.initializer);
+        if (!ts.isShorthandPropertyAssignment(child) && !ts.isPropertyAssignment(child)) return;
+        const name = child.name;
+        const property = source === null ? undefined
+          : !source && ts.isIdentifier(name)
+            ? checker.getPropertySymbolOfDestructuringAssignment(name)
+            : namedProperty(ts, checker, source ?? checker.getTypeOfAssignmentPattern(pattern), name);
+        add(property);
+        if (ts.isPropertyAssignment(child)) {
+          descend(child.initializer, () => property && checker.getTypeOfSymbolAtLocation(property, name));
         }
       });
     }
@@ -373,6 +396,7 @@ function methodFields(ts: TsModule, checker: TsChecker, method: TsSignatureDecla
     if (!ids.has(field)) ids.set(field, ids.size);
     fields.add(ids.get(field)!);
   };
+  const defaults = new Set<TsNode>();
   const stack = [method.body!, ...method.parameters];
   while (stack.length) {
     const node = stack.pop()!;
@@ -384,10 +408,10 @@ function methodFields(ts: TsModule, checker: TsChecker, method: TsSignatureDecla
       add(keyedProperty(ts, checker, checker.getTypeAtLocation(node.expression), node.argumentExpression));
     } else if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent) && !node.dotDotDotToken) {
       add(namedProperty(ts, checker, checker.getTypeAtLocation(node.parent), node.propertyName ?? node.name));
-    } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-      assignmentFields(ts, checker, node.left, add);
+    } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && !defaults.has(node)) {
+      assignmentFields(ts, checker, node.left, defaults, add);
     } else if (ts.isForOfStatement(node)) {
-      assignmentFields(ts, checker, node.initializer, add);
+      assignmentFields(ts, checker, node.initializer, defaults, add);
     }
     ts.forEachChild(node, (child) => { stack.push(child); });
   }

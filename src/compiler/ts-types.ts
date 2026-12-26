@@ -41,6 +41,7 @@ export type TsCallExpression = TsNode & { expression: TsNode; arguments: readonl
 export type TsSignatureDeclaration = TsNode & { name?: TsNode; body?: TsNode; parameters: readonly TsNode[] };
 export type TsBinaryExpression = TsNode & { operatorToken: TsNode; left: TsNode };
 export type TsElementAccessExpression = TsNode & { expression: TsNode; argumentExpression: TsNode };
+export type TsArrayLiteralExpression = TsNode & { elements: readonly TsNode[] };
 export type TsBindingElement = TsNode & { name: TsNode; propertyName?: TsNode; dotDotDotToken?: TsNode };
 export type TsPropertyAssignment = TsNode & { name: TsNode; initializer: TsNode };
 export type TsShorthandPropertyAssignment = TsNode & { name: TsIdentifier };
@@ -60,6 +61,7 @@ export type TsSignature = object;
 export type TsType = {
   symbol: TsSymbol;
   getConstructSignatures(): readonly TsSignature[];
+  getNumberIndexType(): TsType | undefined;
   isStringLiteral(): this is TsKeyType;
   isNumberLiteral(): this is TsKeyType;
 };
@@ -236,7 +238,7 @@ export type TsModule = {
   isBindingElement(node: TsNode): node is TsBindingElement;
   isObjectBindingPattern(node: TsNode): boolean;
   isObjectLiteralExpression(node: TsNode): boolean;
-  isArrayLiteralExpression(node: TsNode): boolean;
+  isArrayLiteralExpression(node: TsNode): node is TsArrayLiteralExpression;
   isPropertyAssignment(node: TsNode): node is TsPropertyAssignment;
   isShorthandPropertyAssignment(node: TsNode): node is TsShorthandPropertyAssignment;
   isForOfStatement(node: TsNode): node is TsForOfStatement;
