@@ -4,6 +4,7 @@
 
 ### Added
 
+- Add read-only `type_coverage` for named variable, parameter, property and callable-return sites, once per physical source under first ownership. Report direct annotations resolving to top-level `any` (including JS JSDoc) separately from inferred `any`, including compiler recovery types in both counts. Return the fraction without `any` or null for zero sites. Cap only locations and report omissions and failed projects.
 - Add read-only `find_duplicated_code` for maximal repeated compiler token runs with overlapping UTF-16 ranges. Ignore trivia, preserve identifiers and literal values, normalize physical line endings in tagged raw text and retain recovered spellings. Select one spelling per physical file and keep partners across filters. Cap groups with two locations each plus 500 shared extras and report omitted occurrences.
 
 ### Fixed

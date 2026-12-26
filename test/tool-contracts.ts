@@ -10,6 +10,7 @@ import { enclosingSymbolTool } from '../src/tools/enclosing-symbol.js';
 import { findCircularImportsTool } from '../src/tools/find-circular-imports.js';
 import { findImplementationsTool } from '../src/tools/find-implementations.js';
 import { findDuplicatedCodeTool } from '../src/tools/find-duplicated-code.js';
+import { typeCoverageTool } from '../src/tools/type-coverage.js';
 import { findUnusedImportsTool } from '../src/tools/find-unused-imports.js';
 import { findUnusedSymbolsTool } from '../src/tools/find-unused-symbols.js';
 import { findReferencesTool } from '../src/tools/find-references.js';
@@ -111,6 +112,17 @@ export const CONTRACTS: Contract[] = [
     check: (r) => {
       expect(r).toEqual({
         results: [], total: 0, omitted: 0, truncated: false, projects: ['tsconfig.json'], incomplete: false,
+      });
+    },
+  },
+  {
+    name: 'type_coverage counts five safe sites in oop use',
+    tool: typeCoverageTool,
+    args: () => ({ files: ['src/use.ts'] }),
+    check: (r) => {
+      expect(r).toEqual({
+        total: 5, explicitAny: 0, inferredAny: 0, coverage: 1, results: [], omitted: 0, truncated: false,
+        projects: ['tsconfig.json'], incomplete: false,
       });
     },
   },

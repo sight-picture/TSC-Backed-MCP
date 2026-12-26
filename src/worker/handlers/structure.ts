@@ -1,6 +1,7 @@
 import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { withReadHandle } from '../../core/read-handle.js';
 import { relative, resolve } from 'node:path';
+import { typeCoverage as summarizeCoverage } from '../../analysis/type-coverage.js';
 import { duplicateCode } from '../../analysis/duplicate-code.js';
 import { importCycles } from '../../analysis/import-cycles.js';
 import { packageEntries, reachable, type Root, type CoverageGap, type Binding } from '../../analysis/unused-symbols.js';
@@ -164,14 +165,22 @@ function sourceRequest<T>(state: WorkerState, req: WorkerRequest, extract: (host
   const request = graphRequest(state, req);
   const graphs = new Map<string, T>();
   const failures = new Map<string, unknown>();
-  for (const host of healthy(state, request.projects)) {
-    const project = host.node.path;
+  // A read can discover a project failure while loading members or while scanning
+  // the selected sources. Drop that project's entire result in either case.
+  const collect = <R>(project: string, read: () => R) => {
     try {
-      graphs.set(project, extract(host));
+      return read();
     } catch (error) {
+      graphs.delete(project);
       failures.set(project, error);
       request.failed.push({ project, code: errorCodeOf(error), message: error instanceof Error ? error.message : String(error) });
+      if (request.project === project) throw error;
     }
+  };
+  for (const host of healthy(state, request.projects)) {
+    const project = host.node.path;
+    const graph = collect(project, () => extract(host));
+    if (graph !== undefined) graphs.set(project, graph);
   }
   if (request.project) {
     const detail = state.broken?.get(request.project);
@@ -182,7 +191,7 @@ function sourceRequest<T>(state: WorkerState, req: WorkerRequest, extract: (host
     assertOwnerHealthy(state, host);
     if (failures.has(host.node.path)) throw failures.get(host.node.path);
   };
-  return { ...request, graphs, checkOwner };
+  return { ...request, graphs, checkOwner, collect };
 }
 
 function moduleRequest(state: WorkerState, req: WorkerRequest) {
@@ -593,18 +602,9 @@ function physicalIdentity() {
   return identity;
 }
 
-function findDuplicatedCode(state: WorkerState, req: WorkerRequest) {
-  if (req.minTokens !== undefined && typeof req.minTokens !== 'number') {
-    throw new InvalidArgumentError('minTokens must be an integer in [20, 500]');
-  }
-  const minTokens = intArg('minTokens', req.minTokens, 50, 20, 500);
-  const ids = new Map<string, number>();
-  const intern = (key: string) => {
-    if (!ids.has(key)) ids.set(key, ids.size);
-    return ids.get(key)!;
-  };
-  const request = sourceRequest(state, req, (host) => host.duplicateTokens(intern));
-  const { graphs, files, failed } = request;
+function physicalSources(state: WorkerState, request: SourceRequest & { graphs: Map<string, Sources> }) {
+  const { files } = request;
+  const graphs: Map<string, Sources> = request.graphs;
   const { eligible, allEligible, selected } = propertySelection(request, true);
   const identity = physicalIdentity();
   const isExternal = externalLookup(state);
@@ -613,7 +613,7 @@ function findDuplicatedCode(state: WorkerState, req: WorkerRequest) {
     const graph = graphs.get(project)!;
     const source = graph.sources.get(key)!;
     return {
-      key, source, project, ...graph.tokens.get(key)!,
+      key, source, project,
       selected: eligible.has(key) && (!files.size || selected.has(key)),
       inRoot: !isExternal(source),
     };
@@ -626,7 +626,62 @@ function findDuplicatedCode(state: WorkerState, req: WorkerRequest) {
     const previous = physical.get(key);
     if (!previous || (!previous.selected && candidate.selected)) physical.set(key, candidate);
   }
-  const streams = candidates.filter((candidate) => physical.get(identity(candidate.source)) === candidate);
+  return candidates.filter((candidate) => physical.get(identity(candidate.source)) === candidate);
+}
+
+function typeCoverage(state: WorkerState, req: WorkerRequest) {
+  const request = sourceRequest(state, req, (host) => host.typeCoverage());
+  const { graphs, failed, collect } = request;
+  const selected = new Map<string, { key: string; source: string }[]>();
+  for (const { project, key, source, selected: include } of physicalSources(state, request)) {
+    if (!include) continue;
+    const members = selected.get(project) ?? [];
+    members.push({ key, source });
+    selected.set(project, members);
+  }
+  const rows = [];
+  for (const [project, graph] of graphs) {
+    const sites = collect(project, () => {
+      const facts = [];
+      for (const { key, source } of selected.get(project) ?? []) {
+        for (const site of graph.scan(key)) facts.push({ ...site, project, source });
+      }
+      return facts;
+    });
+    if (!sites) continue;
+    sites.sort((a, b) => compareSites(a, b) || a.length - b.length || a.kind.localeCompare(b.kind));
+    for (const [i, site] of sites.entries()) {
+      const previous = sites[i - 1];
+      if (previous && compareSites(previous, site) === 0 && previous.length === site.length && previous.kind === site.kind) continue;
+      rows.push(site);
+    }
+  }
+  for (const file of request.files.values()) checkOwners(request, file);
+  assertSourceCoverage(request);
+  const { hits, ...summary } = summarizeCoverage(rows);
+  return {
+    ...capList(inRootFirst(state, hits, (row) => row.source), request.cap),
+    ...summary, projects: [...graphs.keys()], failed, incomplete: failed.length > 0,
+  };
+}
+
+export type RawTypeCoverage = ReturnType<typeof typeCoverage>;
+
+function findDuplicatedCode(state: WorkerState, req: WorkerRequest) {
+  if (req.minTokens !== undefined && typeof req.minTokens !== 'number') {
+    throw new InvalidArgumentError('minTokens must be an integer in [20, 500]');
+  }
+  const minTokens = intArg('minTokens', req.minTokens, 50, 20, 500);
+  const ids = new Map<string, number>();
+  const intern = (key: string) => {
+    if (!ids.has(key)) ids.set(key, ids.size);
+    return ids.get(key)!;
+  };
+  const request = sourceRequest(state, req, (host) => host.duplicateTokens(intern));
+  const { graphs, failed } = request;
+  const streams = physicalSources(state, request).map((candidate) => ({
+    ...candidate, ...graphs.get(candidate.project)!.tokens.get(candidate.key)!,
+  }));
   const result = duplicateCode(streams, minTokens, request.cap);
   const lines = new Map<number, LineIndex>();
   const items = result.items.map((group) => ({
@@ -763,6 +818,7 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
   ['getCouplingMetrics', getCouplingMetrics],
   ['findCircularImports', findCircularImports],
   ['findDuplicatedCode', findDuplicatedCode],
+  ['typeCoverage', typeCoverage],
   ['findUnusedImports', findUnusedImports],
   ['findUnusedSymbols', findUnusedSymbols],
   [

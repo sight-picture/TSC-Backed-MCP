@@ -46,11 +46,13 @@ type Ours = {
   TsBindingElement: ours.TsBindingElement;
   TsCommandLine: ours.TsCommandLine;
   TsVariableDeclaration: ours.TsVariableDeclaration;
+  TsTypedDeclaration: ours.TsTypedDeclaration;
+  TsObjectLiteralExpression: ours.TsObjectLiteralExpression;
   TsBindingPattern: ours.TsBindingPattern;
-  TsSpreadElement: ours.TsSpreadElement;
+  TsExpressionContainer: ours.TsExpressionContainer;
   TsPropertyAssignment: ours.TsPropertyAssignment;
   TsShorthandPropertyAssignment: ours.TsShorthandPropertyAssignment;
-  TsForOfStatement: ours.TsForOfStatement;
+  TsLoopInitializer: ours.TsLoopInitializer;
   TsKeyType: ours.TsKeyType;
   TsModuleDeclaration: ours.TsModuleDeclaration;
   'importClause': NonNullable<ours.TsImportDeclaration['importClause']>;
@@ -138,11 +140,14 @@ type Real = {
   TsBindingElement: real.BindingElement;
   TsCommandLine: real.ParsedCommandLine;
   TsVariableDeclaration: real.VariableDeclaration;
+  TsTypedDeclaration: real.ParameterDeclaration | real.PropertyDeclaration | real.PropertySignature;
+  TsObjectLiteralExpression: real.ObjectLiteralExpression;
   TsBindingPattern: real.BindingPattern;
-  TsSpreadElement: real.SpreadElement;
+  TsExpressionContainer: real.SpreadElement | real.SpreadAssignment | real.ParenthesizedExpression | real.NonNullExpression |
+    real.AsExpression | real.TypeAssertion | real.SatisfiesExpression;
   TsPropertyAssignment: real.PropertyAssignment;
   TsShorthandPropertyAssignment: real.ShorthandPropertyAssignment;
-  TsForOfStatement: real.ForOfStatement;
+  TsLoopInitializer: real.ForOfStatement | real.ForInStatement;
   TsKeyType: real.StringLiteralType | real.NumberLiteralType;
   TsModuleDeclaration: real.ModuleDeclaration;
   'importClause': real.ImportClause;

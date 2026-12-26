@@ -2,7 +2,7 @@
 
 An MCP server that answers TypeScript questions — symbols, references, definitions — and performs safe refactors, using the TypeScript compiler **your project already has installed**. It never bundles its own compiler, so its answers match what `tsc` says in your repo, on the TypeScript version your repo actually uses.
 
-The server offers thirty-four tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols and duplicate code), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
+The server offers thirty-five tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols, duplicate code and type coverage), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
 
 ## What it does
 
@@ -25,6 +25,7 @@ The server offers thirty-four tools for workspace loading, compiler-backed reads
 | `get_complexity_metrics` | Cyclomatic complexity and branch counts per callable, including nested functions and callbacks. |
 | `get_coupling_metrics` | Distinct importers, imports, instability and external dependencies per module and project. |
 | `find_duplicated_code` | Repeated compiler token runs and their source ranges across the workspace. |
+| `type_coverage` | Fraction of declaration sites without top-level `any`, with explicit and inferred locations. |
 | `find_unused_imports` | Unused local import bindings, grouped by whether the declaration is wholly or partially unused. |
 | `find_unused_symbols` | Compiler-reported unused locals and export candidates unreachable from explicit and package entries. |
 | `get_syntax_tree` | Bounded syntax tree of a file or line region with canonical kind names |
@@ -46,6 +47,10 @@ A physical file contributes once. The spelling matching your filters takes prior
 The default cap is 100 groups and the maximum is 500. Each retained group includes at least two occurrences, one matching your filters. Groups share up to 500 extra ranges. Check `omitted` for skipped groups, `omittedOccurrences` for missing ranges and `failed` for incomplete project coverage.
 
 ## Find unused imports
+
+Call `type_coverage` with `{"files":["src/use.ts"],"cap":10}` or omit filters for the workspace. In `const x: any = 1, y = x, z: any[] = []` the three variables give `explicitAny: 1`, `inferredAny: 1` and coverage of one third. Only top-level `any` counts, including the compiler's recovery type for unresolved names. Direct annotations that resolve to `any`, including aliases and applicable JavaScript JSDoc, count as explicit. Unannotated sites such as `const value = source as any` count as inferred.
+
+The denominator includes named variables, parameters, properties and each callable return, including overloads and anonymous functions. Destructuring counts the bound names. Constructors, construct signatures, setters and index signatures contribute parameters only. The first owner supplies each source's types. The cap limits locations only. Coverage is null for zero sites. Check `incomplete` for failed projects.
 
 Call `find_unused_imports` with `{"files":["src/use.ts"]}` or omit filters to scan the workspace. Each row locates a local binding by name and span. For `import { run, stop } from './jobs'` with only `run` referenced, the tool reports `stop` with `usage: "partial"`. If neither is referenced, both rows have `usage: "whole"`.
 

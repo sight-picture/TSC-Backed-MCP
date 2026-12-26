@@ -29,6 +29,7 @@ export const EXPECTED_TOOLS = [
   'server_info',
   'symbol_info',
   'symbol_search',
+  'type_coverage',
   'type_hierarchy',
   'workspace_close',
   'workspace_diagnostics',
