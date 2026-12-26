@@ -250,7 +250,7 @@ export type TsModule = {
   forEachChild<T>(node: TsNode, visit: (child: TsNode) => T | undefined): T | undefined;
   getNameOfDeclaration(node: TsNode | undefined): TsNode | undefined;
   SyntaxKind: {
-    FirstKeyword: number; LastKeyword: number; JSDoc: number; ImplementsKeyword: number; ImportKeyword: number; ImportClause: number; ExpressionStatement: number; LessThanToken: number; GreaterThanToken: number; TaggedTemplateExpression: number;
+    FirstKeyword: number; LastKeyword: number; JSDoc: number; ImplementsKeyword: number; ExtendsKeyword: number; ImportKeyword: number; ImportClause: number; ExpressionStatement: number; LessThanToken: number; GreaterThanToken: number; TaggedTemplateExpression: number;
     Constructor: number; Decorator: number; IfStatement: number; ForStatement: number; ForInStatement: number;
     ForOfStatement: number; WhileStatement: number; DoStatement: number; CaseClause: number;
     CatchClause: number; ConditionalExpression: number; AmpersandAmpersandToken: number;
@@ -314,8 +314,8 @@ export type TsModule = {
   isComputedPropertyName(node: TsNode): node is TsComputedPropertyName;
   isQualifiedName(node: TsNode): node is TsQualifiedName;
   isPropertyAccessExpression(node: TsNode): node is TsPropertyAccessExpression;
-  isExpressionWithTypeArguments(node: TsNode): boolean;
-  isHeritageClause(node: TsNode): boolean;
+  isExpressionWithTypeArguments(node: TsNode): node is TsNode & { expression: TsNode };
+  isHeritageClause(node: TsNode): node is TsHeritageClause;
   isTypeReferenceNode(node: TsNode): boolean;
   isNewExpression(node: TsNode): node is TsNewExpression;
   isJsxElement(node: TsNode): boolean;

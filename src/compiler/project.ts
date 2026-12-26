@@ -1038,6 +1038,12 @@ function scanUnused(
         let execution = eager;
         if (ts.isVariableDeclaration(node) || ts.isExportAssignment(node) || ts.isEnumDeclaration(node) || ts.isClassLike(node)) {
           execution = eager ?? context;
+        } else if (ts.isExpressionWithTypeArguments(node) && ts.isHeritageClause(node.parent) &&
+                   node.parent.token === ts.SyntaxKind.ExtendsKeyword && ts.isClassLike(node.parent.parent)) {
+          execution = child === node.expression ? eager : undefined;
+        } else if (ts.isComputedPropertyName(child) && ts.isClassLike(node.parent)) {
+          // A computed class key runs when the class is defined, before any instance or method body.
+          execution = eager;
         } else if (ts.isFunctionLike(node) || ts.isTypeNode(node) ||
                    (ts.isPropertyDeclaration(node) && !(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Static))) {
           execution = undefined;

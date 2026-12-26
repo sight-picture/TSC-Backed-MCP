@@ -603,7 +603,10 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     write('main.ts', "import './effects'; import { used } from './effects'; used()");
     write('effects.ts', [
       "import { live, unused, stat, method, enumerated, defaults, usedDep, peerDep, nested, callback } from './lib';",
+      "import { fromExpression, fromDeclaration, methodKey, fieldKey, Contract, TypeArgument } from './heritage';",
       'class Side { static value = stat(); method() { method() } }',
+      'const Dead = class extends fromExpression() { [methodKey()]() { method() } };',
+      'class Derived extends fromDeclaration()<TypeArgument> implements Contract { [fieldKey()] = 1 }',
       'enum E { A = enumerated() }',
       'export const dead = [live(), () => unused()];',
       'export default defaults();',
@@ -613,9 +616,18 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     ].join('\n'));
     write('lib.ts', ['live', 'unused', 'stat', 'method', 'enumerated', 'defaults', 'usedDep', 'peerDep', 'nested', 'callback']
       .map((name) => 'export function ' + name + '() { return 1 }').join('\n'));
+    write('heritage.ts', [
+      'export function fromExpression() { return class {} }',
+      'export function fromDeclaration() { return class<T> { value?: T } }',
+      'export function methodKey() { return "run" }',
+      'export function fieldKey() { return "value" }',
+      'export interface Contract {}',
+      'export interface TypeArgument {}',
+    ].join('\n'));
     await load();
+    expect(await names({ entryPoints: ['main.ts'], files: ['heritage.ts'] })).toEqual(['Contract', 'TypeArgument']);
     expect(await names({ entryPoints: ['main.ts'], files: ['lib.ts'] })).toEqual(['unused', 'method', 'peerDep', 'callback']);
-    expect(await names({ entryPoints: ['main.ts'], files: ['effects.ts'] })).toEqual(['Side', 'E', 'dead', 'default', 'peer', 'ignored']);
+    expect(await names({ entryPoints: ['main.ts'], files: ['effects.ts'] })).toEqual(['Side', 'Dead', 'Derived', 'E', 'dead', 'default', 'peer', 'ignored']);
   });
 
   it('find_unused_symbols keeps declaration and type-only barrels separate from runtime execution', async () => {
