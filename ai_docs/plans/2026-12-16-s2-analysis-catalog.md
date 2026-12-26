@@ -28,6 +28,14 @@ Operator approved S2–S4 on 2026-12-26. These decisions supersede the proposal 
 - Use the workspace compiler and Node built-ins. Keep compiler objects in the adapter. Verify on TS 5.6.3, 5.9.3 and 6.0.3.
 - Preserve [S1](../design/2026-09-23-s1-read-surface-design.md) workspace selection, ownership, relative paths, external flags, project attribution and partial failures. Mark conclusions dependent on incomplete coverage. Deduplicate before counting. Default cap 100, maximum 500. Compute metrics and graph membership before truncation.
 
+### Graph address decision
+
+Operator approved on 2026-12-26 for project_graph, module_dependencies and find_circular_imports.
+
+- Keep each compiler and config spelling independently addressable. For physically contained paths use a slash-normalized relative spelling that resolves to the same identity, including ../real/a.ts under a junction root. Use the exact absolute spelling only where no relative address round-trips, e.g. across drives. External flags follow physical containment.
+- Replay a returned project and files together on an unchanged graph. Preserve owner failures on explicit selection even when an unfiltered read returned a partial row. Preserve exact Program membership among healthy owners and reject ambiguous non-exact aliases.
+- Apply to the new cycle tool. Update the two existing reads separately through [graph-junction-address-identity](../items/graph-junction-address-identity.md) with an ADR and CHANGELOG migration note for clients using output keys.
+
 ### S2 reads
 
 Default to the workspace. Accept optional project and files filters. Build complete graphs before filtering reported results.
