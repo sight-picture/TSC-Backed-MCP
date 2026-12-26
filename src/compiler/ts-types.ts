@@ -25,7 +25,7 @@ export type TsNode = {
 export type TsSourceFile = TsNode & { fileName: string; text: string; languageVariant: number; isDeclarationFile: boolean };
 
 // Node shapes a type guard narrows to.
-export type TsIdentifier = TsNode & { text: string };
+export type TsIdentifier = TsNode & { text: string; escapedText: unknown };
 export type TsFileReference = { fileName: string; pos: number; end: number };
 export type TsStringLiteral = TsNode & { text: string };
 export type TsImportDeclaration = TsNode & {
@@ -252,6 +252,8 @@ export type TsModule = {
   forEachChild<T>(node: TsNode, visit: (child: TsNode) => T | undefined): T | undefined;
   getNameOfDeclaration(node: TsNode | undefined): TsNode | undefined;
   SyntaxKind: {
+    JsxTextAllWhiteSpaces: number; EndOfFileToken: number; FirstTriviaToken: number; LastTriviaToken: number;
+    FirstPunctuation: number; LastPunctuation: number; TemplateExpression: number; TemplateSpan: number;
     FirstKeyword: number; LastKeyword: number; JSDoc: number; ImplementsKeyword: number; ExtendsKeyword: number; ImportKeyword: number; ImportClause: number; ExpressionStatement: number; LessThanToken: number; GreaterThanToken: number; TaggedTemplateExpression: number;
     Constructor: number; Decorator: number; IfStatement: number; ForStatement: number; ForInStatement: number;
     ForOfStatement: number; WhileStatement: number; DoStatement: number; CaseClause: number;
@@ -299,6 +301,11 @@ export type TsModule = {
   DiagnosticCategory: { [category: number]: string };
   isStringLiteralLike(node: TsNode | TsFileReference): node is TsStringLiteral;
   isNumericLiteral(node: TsNode): node is TsStringLiteral;
+  isToken(node: TsNode): boolean;
+  isBigIntLiteral(node: TsNode): node is TsStringLiteral;
+  isRegularExpressionLiteral(node: TsNode): node is TsStringLiteral;
+  isJsxText(node: TsNode): node is TsStringLiteral;
+  isTemplateLiteralToken(node: TsNode): node is TsStringLiteral & { rawText?: string };
   isJSDocImportTag(node: TsNode): node is TsImportDeclaration;
   isImportDeclaration(node: TsNode): node is TsImportDeclaration;
   isExportDeclaration(node: TsNode): node is TsExportDeclaration;

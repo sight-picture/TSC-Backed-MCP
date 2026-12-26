@@ -7,6 +7,8 @@ import { checkLayerViolationsTool } from '../../src/tools/check-layer-violations
 import { getCouplingMetricsTool } from '../../src/tools/get-coupling-metrics.js';
 import { projectGraphTool } from '../../src/tools/project-graph.js';
 import { reachable, type Binding } from '../../src/analysis/unused-symbols.js';
+import type { duplicatedCodeResult } from '../../src/tools/shape.js';
+import { duplicateCode } from '../../src/analysis/duplicate-code.js';
 import { importCycles } from '../../src/analysis/import-cycles.js';
 import { findUnusedSymbolsTool } from '../../src/tools/find-unused-symbols.js';
 import { findCircularImportsTool } from '../../src/tools/find-circular-imports.js';
@@ -34,6 +36,69 @@ afterEach(() => {
 });
 
 const work = (version: string, fixture: 'flat' | 'solution'): string => matrixCopy(version, fixture, scratch);
+
+it('find_duplicated_code agrees with exhaustive maximality over every start and both contexts', () => {
+  const corpora = [
+    [[1, 2, 3, 1, 2, 3]],
+    [[1, 1, 1, 1, 1]],
+    [[1, 2, 3, 4, 5], [1, 2, 3, 4, 5], [8, 2, 3, 4, 9]],
+    [[1, 2], [3, 4], [1, 2, 3, 4]],
+    [[1, 2, 3, 4], [1, 2, 3, 5], [1, 2, 3, 6]],
+    [[1, 2, 1, 2, 1], [], [2, 1, 2, 1], [1, 2, 1]],
+  ];
+  for (const corpus of corpora) {
+    const sequences = new Map<string, { file: number; token: number }[]>();
+    for (const [file, ids] of corpus.entries()) {
+      for (let token = 0; token < ids.length; token++) {
+        for (let end = token + 1; end <= ids.length; end++) {
+          const key = JSON.stringify(ids.slice(token, end));
+          if (!sequences.has(key)) sequences.set(key, []);
+          sequences.get(key)!.push({ file, token });
+        }
+      }
+    }
+    const expected = [];
+    for (const [key, occurrences] of sequences) {
+      const tokenCount = JSON.parse(key).length;
+      const extendsBy = (offset: number) => {
+        const values = occurrences.map(({ file, token }) => corpus[file]![token + offset]);
+        return values[0] !== undefined && values.every((value) => value === values[0]);
+      };
+      if (occurrences.length > 1 && !extendsBy(-1) && !extendsBy(tokenCount)) {
+        expected.push({ tokenCount, occurrences, occurrenceCount: occurrences.length, omittedOccurrences: 0 });
+      }
+    }
+    const actual = duplicateCode(corpus.map((ids) => ({ ids, inRoot: true, selected: true })), 1, 100);
+    expect(actual.total).toBe(expected.length);
+    expect(actual.items).toEqual(expect.arrayContaining(expected));
+  }
+});
+
+it('find_duplicated_code ranks groups with in-root partners before longer external groups', () => {
+  const streams = [
+    { ids: [1, 2, 3, 4, 5], selected: true, inRoot: false },
+    { ids: [1, 2, 3, 4, 5], selected: true, inRoot: false },
+    { ids: [6, 7, 8], selected: true, inRoot: false },
+    { ids: [6, 7, 8], selected: false, inRoot: true },
+  ];
+  expect(duplicateCode(streams, 2, 1)).toMatchObject({
+    total: 2, omitted: 1, items: [{ tokenCount: 3, occurrences: [{ file: 2, token: 0 }, { file: 3, token: 0 }] }],
+  });
+});
+
+it.each([1, 100, 500])('find_duplicated_code bounds materialization on 20,000 identical tokens at cap %i', (cap) => {
+  const streams = [{ ids: new Array<number>(20000).fill(1), selected: true, inRoot: true }];
+  const result = duplicateCode(streams, 20, cap);
+  expect(result).toMatchObject({ total: 19980, omitted: 19980 - cap, truncated: true });
+  expect(result.items).toHaveLength(cap);
+  let extras = 500;
+  for (const [i, group] of result.items.entries()) {
+    const count = 2 + Math.min(i, extras);
+    extras -= count - 2;
+    expect(group).toMatchObject({ tokenCount: 19999 - i, occurrenceCount: i + 2, omittedOccurrences: i + 2 - count });
+    expect(group.occurrences).toEqual(Array.from({ length: count }, (_, j) => ({ file: 0, token: i + 2 - count + j })));
+  }
+});
 
 it('find_unused_symbols registers a read-only tool', () => {
   expect(SPINE_TOOLS.map((tool) => tool.name)).toContain('find_unused_symbols');
@@ -134,6 +199,228 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     const coupling = (args: Parameters<typeof getCouplingMetricsTool.run>[1] = {}) => getCouplingMetricsTool.run(rt, args);
     return { rt, dir, write, link, load, configs, modules, cycles, violations, coupling };
   }
+
+  function duplicates(rt: Runtime) {
+    const tool = SPINE_TOOLS.find((entry) => entry.name === 'find_duplicated_code');
+    expect(tool, 'missing descriptor: find_duplicated_code').toBeDefined();
+    return (args = {}) => tool!.run(rt, args) as Promise<ReturnType<typeof duplicatedCodeResult>>;
+  }
+
+  const calls = 'a(1); b(2); c(3); d(4);';
+
+  it('find_duplicated_code returns exact UTF-16 ranges without leading or trailing trivia', async () => {
+    const { write, load, rt } = solution();
+    write(root, { files: ['a.ts', 'b.ts'] });
+    const prefix = '/** @type {string} */\r\n/*😀*/ ';
+    const spaced = 'a(1); // 😀\r\n b(2); c(3); d(4);';
+    write('a.ts', '\uFEFF' + prefix + spaced + ' // tail');
+    write('b.ts', calls + '\n');
+    await load();
+    expect(await duplicates(rt)({ minTokens: 20 })).toEqual({
+      projects: [root], total: 1, omitted: 0, truncated: false, incomplete: false,
+      results: [{
+        tokenCount: 20, occurrenceCount: 2, omittedOccurrences: 0,
+        occurrences: [
+          { project: root, source: 'a.ts', start: prefix.length, length: spaced.length, line: 2, character: 8 },
+          { project: root, source: 'b.ts', start: 0, length: calls.length, line: 1, character: 1 },
+        ],
+      }],
+    });
+  });
+
+  async function duplicatePair(left: string, right: string, extension = 'ts') {
+    const { write, load, rt } = solution();
+    const files = ['a.' + extension, 'b.' + extension] as const;
+    write(root, { files, compilerOptions: { jsx: 'preserve', allowJs: true, types: [] } });
+    write(files[0], left);
+    write(files[1], right);
+    await load();
+    const query = duplicates(rt);
+    return { query, write, files };
+  }
+
+  it.each([19, 20, 49, 50, 499, 500, 501])('find_duplicated_code checks the threshold at %i tokens', async (count) => {
+    const text = Array.from({ length: count }, (_, i) => 'v' + i).join(' ');
+    const { query } = await duplicatePair(text, text);
+    for (const minTokens of [20, undefined, 500]) {
+      const expected = count >= (minTokens ?? 50) ? 1 : 0;
+      expect(await query({ minTokens })).toMatchObject({
+        total: expected, results: expected ? [{ tokenCount: count, occurrenceCount: 2 }] : [],
+      });
+    }
+  });
+
+  it('find_duplicated_code validates minTokens at both the schema and the worker', async () => {
+    const { query } = await duplicatePair(calls, calls);
+    const schema = z.object(SPINE_TOOLS.find((tool) => tool.name === 'find_duplicated_code')!.inputSchema);
+    for (const minTokens of [19, 501, 20.5, '20']) {
+      expect(schema.safeParse({ minTokens }).success).toBe(false);
+      await expect(query({ minTokens })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    }
+    for (const minTokens of [20, 500]) expect(schema.safeParse({ minTokens }).success).toBe(true);
+  });
+
+  it('find_duplicated_code preserves identifiers and literal values across refresh', async () => {
+    const { query, write, files } = await duplicatePair(calls, calls);
+    for (const changed of [calls.replace('c', 'e'), calls.replace('3', '0')]) {
+      write(files[1], changed);
+      expect(await query({ minTokens: 20 })).toMatchObject({ results: [], total: 0 });
+    }
+    write(files[1], calls.replace('3', '0x3'));
+    expect(await query({ minTokens: 20 })).toMatchObject({ results: [{ tokenCount: 20 }], total: 1 });
+  });
+
+  it.each([
+    ['identifier and string escapes', 'a("x")', '\\u0061("\\x78")', 'a("y")'],
+    ['numeric values', 'a(0x10)', 'a(1_6)', 'a(17)'],
+    ['bigint precision', 'a(0x20000000000001n)', 'a(9007199254740993n)', 'a(9007199254740992n)'],
+    ['private names', 'class C { #a; }', 'class C{#a;}', 'class C{#b;}'],
+    ['regular expressions', 'a(/x/g)', 'a( /x/g )', 'a(/x/i)'],
+    ['division', 'a(x/y)', 'a(x / y)', 'a(x * y)'],
+    ['shift', 'a(x>>y)', 'a(x >> y)', 'a(x > > y)'],
+    ['generic closers', 'a<B<C>>()', 'a<B<C> >()', 'a<B<C>>=()'],
+    ['template segments', 'a(`x${q}y${z}w`)', 'a(`x${q}\\x79${z}w`)', 'a(`x${q}Y${z}w`)'],
+    ['empty strings', 'a("")', "a('')", "a(' ')"],
+    ['JSX text', '<b> /*x*/ </b>', '<b> /*x*/ </b>', '<b> /*y*/ </b>'],
+    ['JSX whitespace', '<b> </b>', '<b> </b>', '<b>  </b>'],
+  ])('find_duplicated_code compares %s in compiler context', async (_, left, right, changed) => {
+    const code = (s: string) => s + ';' + calls;
+    const { query, write, files } = await duplicatePair(code(left), code(right), 'tsx');
+    const result = await query({ minTokens: 20 });
+    expect(result).toMatchObject({ total: 1, results: [{ occurrences: [{ length: code(left).length }, { length: code(right).length }] }] });
+    write(files[1], code(changed));
+    const after = await query({ minTokens: 20 });
+    expect(after.total).toBe(1);
+    const changedGroup = after.results[0]!;
+    expect(changedGroup.occurrences[0]!.start).toBeGreaterThan(0);
+    expect(changedGroup.occurrences[1]!.start).toBeGreaterThan(0);
+  });
+
+  it('find_duplicated_code ignores hashbangs and attached JSDoc', async () => {
+    const prefix = '#!/usr/bin/env node\n/** `param {string} x */\n';
+    const text = 'function f(x) {' + calls + '}';
+    const { query } = await duplicatePair(prefix + text, text, 'js');
+    expect(await query({ minTokens: 20 })).toMatchObject({
+      total: 1, results: [{ occurrences: [{ start: prefix.length, length: text.length }, { start: 0, length: text.length }] }],
+    });
+  });
+
+  it.each([
+    ['0x1', '0x2'], ["'foo'", "'bar'"], ['1n', '2n'], ['`x`', '`y`'], ['\\', '§'],
+    ['#a', '#b'],
+  ])('find_duplicated_code preserves recovered spellings %s and %s', async (left, right) => {
+    const code = (s: string) => s.startsWith('#')
+      ? 'type T = Foo.' + s + '; a(1); b(2); c(3)'
+      : 'function f(' + s + '){}a(1);b(2);c(3)';
+    const { query, write, files } = await duplicatePair(code(left), code(right));
+    expect(await query({ minTokens: 20 })).toMatchObject({ total: 0, results: [], incomplete: false });
+    write(files[1], code(left));
+    expect(await query({ minTokens: 20 })).toMatchObject({
+      total: 1, incomplete: false, results: [{ tokenCount: 21, occurrences: [
+        { start: 0, length: code(left).length }, { start: 0, length: code(left).length },
+      ] }],
+    });
+  });
+
+  it.each(['', '${q}'])('find_duplicated_code normalizes physical endings but preserves tagged escapes %s', async (expression) => {
+    const tagged = (s: string) => 'tag`x' + expression + s + 'y`;a(1);b(2);c(3);d(4)';
+    const { query, write, files } = await duplicatePair(tagged('\n'), tagged('\r\n'));
+    for (const ending of ['\r\n', '\r']) {
+      write(files[1], tagged(ending));
+      expect(await query({ minTokens: 20 })).toMatchObject({
+        total: 1, results: [{ tokenCount: expression ? 24 : 22, occurrences: [
+          { start: 0, length: tagged('\n').length }, { start: 0, length: tagged(ending).length },
+        ] }],
+      });
+    }
+    write(files[0], tagged('\\n').slice(0, -2));
+    write(files[1], tagged('\\x0a').slice(0, -2));
+    expect(await query({ minTokens: 20 })).toMatchObject({ total: 0, results: [] });
+  });
+
+  it('find_duplicated_code retains all partners across first owners, including imported and external files', async () => {
+    const { dir, write, rt } = solution();
+    const configure = () => write('src/app.json', { files: ['main.ts', 'empty.ts'] });
+    write('src/tsconfig.json', { files: [], ...references('app.json', 'node.json', 'empty.json') });
+    configure();
+    write('src/node.json', { files: ['main.ts', '../outside.d.ts'] });
+    write('src/empty.json', { files: [] });
+    write('src/empty.ts', '');
+    write('src/main.ts', "import './dep';" + calls);
+    write('src/dep.ts', calls);
+    write('outside.d.ts', calls);
+    const external = normalizePath(join(dir, 'outside.d.ts'));
+    await rt.load(join(dir, 'src/tsconfig.json'));
+    const query = duplicates(rt);
+    const occurrences = [
+      { project: 'app.json', source: 'dep.ts' },
+      { project: 'app.json', source: 'main.ts' },
+      { project: 'node.json', source: external },
+    ];
+    for (const site of occurrences) {
+      expect(await query({ project: site.project, files: [site.source], minTokens: 20 })).toMatchObject({
+        total: 1, incomplete: false, external: [external], results: [{ tokenCount: 20, occurrenceCount: 3, occurrences }],
+      });
+    }
+    for (const filter of [{ project: 'node.json', files: ['main.ts'] }, { files: ['empty.ts'] }, { project: 'empty.json' }]) {
+      expect(await query({ ...filter, minTokens: 20 })).toMatchObject({ total: 0, results: [] });
+    }
+    await expect(query({ files: ['missing.ts'] })).rejects.toMatchObject({ code: 'FileNotFound' });
+    write('src/app.json', '{broken');
+    expect(await query({ minTokens: 20 })).toMatchObject({
+      total: 1, incomplete: true, failed: [{ project: 'app.json', code: 'InvalidTsconfig' }],
+      results: [{ occurrenceCount: 2, occurrences: [
+        { project: 'node.json', source: external }, { project: 'node.json', source: 'dep.ts' },
+      ] }],
+    });
+    await expect(query({ project: 'node.json', files: ['main.ts'] })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
+    configure();
+    expect(await query({ minTokens: 20 })).toMatchObject({ incomplete: false, results: [{ occurrences }] });
+    write('src/node.json', { files: ['main.ts', '../outside.d.ts', 'missing.ts'] });
+    expect(await query({ minTokens: 20 })).toMatchObject({
+      incomplete: true, failed: [{ project: 'node.json', code: 'SourceUnreadable' }],
+      results: [{ occurrenceCount: 2, occurrences: occurrences.slice(0, 2) }],
+    });
+    await expect(query({ files: [external] })).rejects.toMatchObject({ code: 'SourceUnreadable' });
+    write('src/missing.ts', '');
+    expect(await query({ minTokens: 20 })).toMatchObject({ incomplete: false, results: [{ occurrences }] });
+  });
+
+  it('find_duplicated_code chooses one physical spelling and preserves exact filters before aliases', async () => {
+    const { write, load, link, rt } = linkedRoot();
+    link('real', 'third');
+    write('real/tsconfig.json', { files: [], ...references('./child.json', '../real/child.json') });
+    write('real/child.json', { files: ['a.ts', 'b.ts'] });
+    write('real/a.ts', calls);
+    write('real/b.ts', '');
+    await load();
+    const query = duplicates(rt);
+    expect(await query({ minTokens: 20 })).toMatchObject({ total: 0, results: [] });
+    write('real/b.ts', calls);
+    for (const [i, source] of configured.entries()) {
+      const project = i ? '../real/child.json' : 'child.json';
+      const answer = await query({ project, files: [source], minTokens: 20 });
+      expect(answer).toMatchObject({
+        total: 1, results: [{ occurrenceCount: 2, occurrences: expect.arrayContaining([{ project, source, start: 0,
+          length: calls.length, line: 1, character: 1 }]) }],
+      });
+    }
+    expect(await query({ project: 'child.json', files: [configured[1]], minTokens: 20 })).toMatchObject({ total: 0 });
+    await expect(query({ files: [third], minTokens: 20 })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    write('real/tsconfig.json', { files: ['a.ts', 'b.ts'] });
+    await load();
+    expect(await query({ files: [third], minTokens: 20 })).toMatchObject({ total: 1, results: [{ occurrenceCount: 2 }] });
+  });
+
+  it('find_duplicated_code retains the filtered start beyond the shared sample budget', async () => {
+    const { query, files } = await duplicatePair(';'.repeat(530), ';'.repeat(20) + 'x');
+    const result = await query({ files: [files[1]], minTokens: 20, cap: 1 });
+    expect(result).toMatchObject({ total: 1, omitted: 0, truncated: true, results: [{
+      occurrenceCount: 512, omittedOccurrences: 10, tokenCount: 20,
+    }] });
+    expect(result.results[0]!.occurrences).toHaveLength(502);
+    expect(result.results[0]!.occurrences.at(-1)).toMatchObject({ source: files[1], start: 0, length: 20 });
+  });
 
   function unusedFixture() {
     const fixture = solution();

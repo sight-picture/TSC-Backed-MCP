@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Add read-only `find_duplicated_code` for maximal repeated compiler token runs with overlapping UTF-16 ranges. Ignore trivia, preserve identifiers and literal values, normalize physical line endings in tagged raw text and retain recovered spellings. Select one spelling per physical file and keep partners across filters. Cap groups with two locations each plus 500 shared extras and report omitted occurrences.
+
 ### Fixed
 
 - Close three CodeQL file-system findings: persist undo state through an exclusive 0o600 temp file renamed into a per-user 0o700 directory on POSIX (the default dir is now `tsc-mcp-undo-<uid>` there, so undo history saved by an older build is not picked up once), and stat and read workspace configs and script versions through one open handle instead of re-resolving the path. No tool-surface change.
