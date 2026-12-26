@@ -76,6 +76,8 @@
 | `catalog-s4-caller-edits` | Medium | catalog-s4-operation-transaction | **s4 caller edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-caller-edits.md |
 | `read-fanout-project-failures` | Medium | — | **Isolate project read failures** — Keep healthy sibling results and report failing projects when compiler calls throw. [type: defect] [source: catalog-s2-module-graph-review-20261226] | L | items/read-fanout-project-failures.md |
 | `large-result-argument-spread` | Medium | — | **Avoid argument limits when collecting results** — Append unbounded arrays without spreading them into a call. [type: defect] [source: catalog-s2-import-cycles-20261226] | L | items/large-result-argument-spread.md |
+| `cohesion-unique-symbol-fields` | Medium | — | **Resolve shared unique-symbol field identity in cohesion** [type: defect] [source: remediation-20261226] | S | items/cohesion-unique-symbol-fields.md |
+| `unused-symbols-unique-symbol-bindings` | Medium | — | **Preserve unique-symbol binding dependencies in unused-symbol analysis** [type: defect] [source: remediation-20261226] | S | items/unused-symbols-unique-symbol-bindings.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
