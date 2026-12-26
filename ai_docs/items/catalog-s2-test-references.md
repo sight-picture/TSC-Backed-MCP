@@ -1,6 +1,6 @@
 # catalog-s2-test-references
 
-**row:** `catalog-s2-test-references` · **pri:** `Medium` · **size:** `L` · **deps:** `catalog-s2-module-graph`
+**row:** `catalog-s2-test-references` · **pri:** `Medium` · **size:** `L`
 
 ## Anchors
 

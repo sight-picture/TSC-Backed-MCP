@@ -1,6 +1,6 @@
 # catalog-s2-import-cycles
 
-**row:** `catalog-s2-import-cycles` · **pri:** `Medium` · **size:** `L` · **deps:** `catalog-s2-module-graph`
+**row:** `catalog-s2-import-cycles` · **pri:** `Medium` · **size:** `L`
 
 ## Anchors
 

@@ -1,6 +1,6 @@
 # catalog-s2-coupling
 
-**row:** `catalog-s2-coupling` · **pri:** `Medium` · **size:** `L` · **deps:** `catalog-s2-module-graph`
+**row:** `catalog-s2-coupling` · **pri:** `Medium` · **size:** `L`
 
 ## Anchors
 

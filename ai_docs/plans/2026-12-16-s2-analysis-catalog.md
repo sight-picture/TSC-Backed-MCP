@@ -57,7 +57,7 @@ Verification proposals: known graph edges/cycles and broken siblings; exact name
 
 | Row | Dependencies | Deliverable |
 |---|---|---|
-| [catalog-s2-module-graph](../items/catalog-s2-module-graph.md) | None | Compiler-neutral module facts plus project_graph/module_dependencies; exact edges and project attribution on solution/broken-sibling fixtures. Parent:174; compiler/project.ts; core/tsconfig-graph.ts. Creates the shared facts seam; future plan must justify production-file spread |
+| [catalog-s2-module-graph](https://github.com/sight-picture/TSC-Backed-MCP/pull/252) | None | Shipped project_graph and module_dependencies with compiler-neutral facts and project attribution. See [tool surface](../tool-surface.md). |
 | [catalog-s2-import-cycles](../items/catalog-s2-import-cycles.md) | catalog-s2-module-graph | find_circular_imports over the same module graph; exact cycle membership and acyclic negative. Parent:174; proposed analysis module |
 | [catalog-s2-layer-rules](../items/catalog-s2-layer-rules.md) | catalog-s2-module-graph | check_layer_violations with verified existing Jedi-compatible rule format; valid forbidden edge reported and allowed edge absent. Parent:184; facts seam |
 | [catalog-s2-complexity](../items/catalog-s2-complexity.md) | None | get_complexity_metrics with decided formula and exact branch fixture oracle. Parent:175; compiler facts adapter |

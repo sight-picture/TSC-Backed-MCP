@@ -63,17 +63,16 @@
 |----|-----|------|----|------|--------|
 | `mcp-cancel-ignored` | Medium | — | **BLOCKED: V3/D6 cancellation contract and scope approval pending.** Propagate explicit cancellation with safe worker cleanup; reviewed plan needs cooperative granularity and 12 files. [type: defect] [source: remediation-plan-review-20261210] | M | items/mcp-cancel-ignored.md |
 | `mcp-cancel-falsy-request-id` | Medium | — | **BLOCKED: awaiting upstream SDK backport (typescript-sdk PR 3044), else operator choice.** Cancel falsy request IDs. [type: defect] [source: remediation-20261214] | M | items/mcp-cancel-falsy-request-id.md |
-| `catalog-s2-module-graph` | Medium | — | **s2 module graph** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-module-graph.md |
-| `catalog-s2-import-cycles` | Medium | catalog-s2-module-graph | **s2 import cycles** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-import-cycles.md |
-| `catalog-s2-layer-rules` | Medium | catalog-s2-module-graph | **s2 layer rules** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-layer-rules.md |
+| `catalog-s2-import-cycles` | Medium | — | **s2 import cycles** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-import-cycles.md |
+| `catalog-s2-layer-rules` | Medium | — | **s2 layer rules** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-layer-rules.md |
 | `catalog-s2-complexity` | Medium | — | **s2 complexity** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-complexity.md |
-| `catalog-s2-coupling` | Medium | catalog-s2-module-graph | **s2 coupling** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-coupling.md |
+| `catalog-s2-coupling` | Medium | — | **s2 coupling** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-coupling.md |
 | `catalog-s2-cohesion` | Medium | — | **s2 cohesion** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-cohesion.md |
-| `catalog-s2-unused-symbols` | Medium | catalog-s2-module-graph | **s2 unused symbols** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-unused-symbols.md |
+| `catalog-s2-unused-symbols` | Medium | — | **s2 unused symbols** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-unused-symbols.md |
 | `catalog-s2-unused-imports` | Medium | — | **s2 unused imports** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-unused-imports.md |
 | `catalog-s2-duplicate-code` | Medium | — | **s2 duplicate code** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-duplicate-code.md |
 | `catalog-s2-type-coverage` | Medium | — | **s2 type coverage** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-type-coverage.md |
-| `catalog-s2-test-references` | Medium | catalog-s2-module-graph | **s2 test references** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-test-references.md |
+| `catalog-s2-test-references` | Medium | — | **s2 test references** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-test-references.md |
 | `catalog-s2-semantic-grep` | Medium | — | **s2 semantic grep** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-semantic-grep.md |
 | `catalog-s3-preview-builder` | Medium | — | **s3 preview builder** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-preview-builder.md |
 | `catalog-s3-import-cleanup` | Medium | catalog-s3-preview-builder | **s3 import cleanup** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-import-cleanup.md |
