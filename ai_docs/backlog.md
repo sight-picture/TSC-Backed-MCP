@@ -84,6 +84,7 @@
 | `catalog-s4-move-file` | Medium | catalog-s4-operation-transaction | **s4 move file** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-move-file.md |
 | `catalog-s4-caller-edits` | Medium | catalog-s4-operation-transaction | **s4 caller edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-caller-edits.md |
 | `read-fanout-project-failures` | Medium | — | **Isolate project read failures** — Keep healthy sibling results and report failing projects when compiler calls throw. [type: defect] [source: catalog-s2-module-graph-review-20261226] | L | items/read-fanout-project-failures.md |
+| `graph-junction-address-identity` | Medium | — | **BLOCKED: D8 graph address approval pending.** **Preserve graph identities** — Keep junction-root addresses independently selectable. [type: defect] [source: catalog-s2-import-cycles-review-20261226] | M | items/graph-junction-address-identity.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
