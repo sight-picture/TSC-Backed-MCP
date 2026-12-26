@@ -14,7 +14,7 @@ import { cohesion } from '../analysis/cohesion.js';
 import { cutUnits } from '../core/text.js';
 import { InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
 import type {
-  TsChecker, TsNode, TsLanguageService, TsModule, TsProgram, TsSignatureDeclaration, TsSourceFile, TsSymbol, TsType,
+  TsChecker, TsIdentifier, TsNode, TsLanguageService, TsModule, TsProgram, TsSignatureDeclaration, TsSourceFile, TsSymbol, TsType,
   TsTupleTypeReference, TsUniqueSymbolType,
 } from './ts-types.js';
 
@@ -199,6 +199,17 @@ export class ProjectHost {
     return { ...facts, outputs };
   }
 
+  unusedImports() {
+    const { program, members, sources, eligibleAliases } = this.programMembers();
+    const checker = program.getTypeChecker();
+    const options = program.getCompilerOptions();
+    const facts: ImportFact[] = [];
+    for (const source of members.values()) {
+      scanUnusedImports(this.ts, checker, options, source, facts);
+    }
+    return { sources, aliases: eligibleAliases, facts };
+  }
+
   complexityMetrics() {
     const { members, sources, eligibleAliases } = this.programMembers();
     const kindName = buildKindNamer(this.ts.SyntaxKind);
@@ -226,6 +237,147 @@ export class ProjectHost {
 
   getProgram(): TsProgram {
     return this.getLanguageService().getProgram()!;
+  }
+}
+
+type ImportFact = {
+  source: string;
+  name: string;
+  kind: 'default' | 'named' | 'namespace' | 'importEquals';
+  specifier: string;
+  typeOnly: boolean;
+  usage: 'whole' | 'partial';
+  start: number;
+  length: number;
+  line: number;
+  character: number;
+};
+
+type ImportBinding = {
+  symbol: TsSymbol;
+  name: TsIdentifier;
+  kind: ImportFact['kind'];
+  typeOnly: boolean;
+};
+
+function importGroup(ts: TsModule, checker: TsChecker, source: TsSourceFile, node: TsNode) {
+  const bindings: ImportBinding[] = [];
+  const add = (name: TsNode | undefined, kind: ImportFact['kind'], typeOnly: boolean) => {
+    const symbol = name && checker.getSymbolAtLocation(name);
+    if (!name || !ts.isIdentifier(name) || !symbol || !(symbol.flags & ts.SymbolFlags.Alias) ||
+        symbol.declarations?.length !== 1 || ts.getNameOfDeclaration(symbol.declarations[0]) !== name) {
+      throw new SourceUnreadableError(`cannot identify import binding in ${source.fileName} at ${node.getStart(source)}`);
+    }
+    bindings.push({ name, symbol, kind, typeOnly });
+  };
+  if (ts.isImportEqualsDeclaration(node)) {
+    if (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export) return;
+    add(ts.getNameOfDeclaration(node), 'importEquals', node.isTypeOnly);
+    const ref = node.moduleReference;
+    const target = ts.isExternalModuleReference(ref) ? ref.expression : ref;
+    const specifier = ts.isStringLiteralLike(target) ? target.text : source.text.slice(target.getStart(source), target.end);
+    return { specifier, bindings };
+  }
+  const jsdoc = ts.isJSDocImportTag(node);
+  if (!jsdoc && !ts.isImportDeclaration(node)) return;
+  const clause = node.importClause;
+  if (!clause) return;
+  const typeOnly = jsdoc || clause.isTypeOnly;
+  if (clause.name) add(clause.name, 'default', typeOnly);
+  const named = clause.namedBindings;
+  if (named && ts.isNamespaceImport(named)) add(ts.getNameOfDeclaration(named), 'namespace', typeOnly);
+  if (named && ts.isNamedImports(named)) {
+    for (const element of named.elements) add(ts.getNameOfDeclaration(element), 'named', typeOnly || element.isTypeOnly);
+  }
+  if (!bindings.length) return;
+  if (!ts.isStringLiteralLike(node.moduleSpecifier)) {
+    throw new SourceUnreadableError(`cannot identify import module in ${source.fileName} at ${node.getStart(source)}`);
+  }
+  return { specifier: node.moduleSpecifier.text, bindings };
+}
+
+function markJsxUses(
+  ts: TsModule, checker: TsChecker, options: object, source: TsSourceFile, node: TsNode, used: Set<TsSymbol>,
+) {
+  // Internal compiler helpers account for file pragmas even when diagnostics are disabled.
+  const runtime = ts as TsModule & { getJSXImplicitImportBase?(options: object, file: TsSourceFile): string | undefined };
+  const factory = checker as TsChecker & { getJsxNamespace?(location: TsNode): string };
+  if (typeof runtime.getJSXImplicitImportBase !== 'function' || typeof factory.getJsxNamespace !== 'function') {
+    throw new SourceUnreadableError(`cannot resolve JSX factories in ${source.fileName} with this TypeScript version`);
+  }
+  if (runtime.getJSXImplicitImportBase(options, source)) return;
+  const mark = (location: TsNode) => {
+    const name = factory.getJsxNamespace!(location);
+    const symbol = checker.resolveName(name, node, ts.SymbolFlags.Value, false);
+    if (symbol) used.add(symbol);
+  };
+  mark(node);
+  if (ts.isJsxOpeningFragment(node)) mark(node.parent);
+}
+
+function scanUnusedImports(
+  ts: TsModule, checker: TsChecker, options: object, source: TsSourceFile, facts: ImportFact[],
+) {
+  const groups: NonNullable<ReturnType<typeof importGroup>>[] = [];
+  const used = new Set<TsSymbol>();
+  const docs = new Set<TsNode>();
+  const stack: TsNode[] = [source];
+  const visit = (node: TsNode) => { stack.push(node); };
+  // Join after the walk so even references preceding the declaration count.
+  let discoverDocs = !!(source.flags & ts.NodeFlags.JavaScriptFile);
+  while (stack.length || (discoverDocs && docs.size)) {
+    if (!stack.length) {
+      discoverDocs = false;
+      for (const root of docs) stack.push(root);
+    }
+    const node = stack.pop()!;
+    if (discoverDocs) {
+      // getJSDocTags filters earlier comments. Direct roots include them and EOF attachments.
+      for (const child of node.getChildren(source)) {
+        if (child.kind === ts.SyntaxKind.JSDoc) docs.add(child);
+      }
+    }
+    ts.forEachChild(node, visit);
+    if (ts.isImportDeclaration(node) || ts.isJSDocImportTag(node) || ts.isImportEqualsDeclaration(node)) {
+      const group = importGroup(ts, checker, source, node);
+      if (group) groups.push(group);
+      continue;
+    }
+    if (ts.isExportSpecifier(node)) {
+      const declaration = node.parent.parent;
+      if (ts.isExportDeclaration(declaration) && !declaration.moduleSpecifier) {
+        const symbol = checker.getExportSpecifierLocalTargetSymbol(node);
+        if (symbol) used.add(symbol);
+      }
+      continue;
+    }
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningFragment(node)) {
+      markJsxUses(ts, checker, options, source, node, used);
+    }
+    if (ts.isIdentifier(node)) {
+      const parent = node.parent;
+      // Skip both sides of import specifiers, but visit the RHS of import-equals.
+      if (ts.isImportSpecifier(parent) || ts.isNamespaceImport(parent) || parent.kind === ts.SyntaxKind.ImportClause ||
+          ts.isExportSpecifier(parent) || (ts.isImportEqualsDeclaration(parent) && ts.getNameOfDeclaration(parent) === node)) {
+        continue;
+      }
+      const symbol = ts.isShorthandPropertyAssignment(parent) && parent.name === node
+        ? checker.getShorthandAssignmentValueSymbol(parent)
+        : checker.getSymbolAtLocation(node);
+      if (symbol) used.add(symbol);
+    }
+  }
+  const index = new LineIndex(source.text);
+  for (const { bindings, specifier } of groups) {
+    const unused = bindings.filter(({ symbol }) => !used.has(symbol));
+    const usage = unused.length === bindings.length ? 'whole' : 'partial';
+    for (const { name, kind, typeOnly } of unused) {
+      const start = name.getStart(source);
+      facts.push({
+        source: source.fileName, name: name.text, kind, specifier, typeOnly, usage,
+        start, length: name.end - start, ...index.positionAt(start),
+      });
+    }
   }
 }
 

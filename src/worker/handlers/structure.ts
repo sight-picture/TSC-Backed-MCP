@@ -461,13 +461,13 @@ function propertySelection(request: SourceRequest & { graphs: Map<string, Source
   return { eligible, selected };
 }
 
-function propertyMetrics<T extends { source: string; start: number }>(
+function propertyRows<T extends { source: string; start: number; length: number }>(
   state: WorkerState, req: WorkerRequest,
-  extract: (host: ProjectHost) => Sources & { facts: T[] },
+  extract: (host: ProjectHost) => Sources & { facts: T[] }, globalExact: boolean,
 ) {
   const request = sourceRequest(state, req, extract);
   const { graphs, files, failed } = request;
-  const { eligible, selected } = propertySelection(request);
+  const { eligible, selected } = propertySelection(request, globalExact);
   const rows = [];
   for (const [name, graph] of graphs) {
     const facts = graph.facts.filter(({ source }) => {
@@ -475,7 +475,11 @@ function propertyMetrics<T extends { source: string; start: number }>(
       return eligible.get(key) === name && (!files.size || selected.has(key));
     });
     facts.sort(compareSites);
-    for (const fact of facts) rows.push({ project: name, ...fact });
+    for (const [i, fact] of facts.entries()) {
+      const previous = facts[i - 1];
+      if (previous && compareSites(previous, fact) === 0 && previous.length === fact.length) continue;
+      rows.push({ project: name, ...fact });
+    }
   }
   return {
     ...capList(inRootFirst(state, rows, (row) => row.source), request.cap),
@@ -667,13 +671,18 @@ function findUnusedSymbols(state: WorkerState, req: WorkerRequest) {
 export type RawUnusedSymbols = ReturnType<typeof findUnusedSymbols>;
 
 function getComplexityMetrics(state: WorkerState, req: WorkerRequest) {
-  return propertyMetrics(state, req, (host) => host.complexityMetrics());
+  return propertyRows(state, req, (host) => host.complexityMetrics(), false);
 }
 
 function getCohesionMetrics(state: WorkerState, req: WorkerRequest) {
-  return propertyMetrics(state, req, (host) => host.cohesionMetrics());
+  return propertyRows(state, req, (host) => host.cohesionMetrics(), false);
 }
 
+function findUnusedImports(state: WorkerState, req: WorkerRequest) {
+  return propertyRows(state, req, (host) => host.unusedImports(), true);
+}
+
+export type RawUnusedImports = ReturnType<typeof findUnusedImports>;
 export type RawCohesionMetrics = ReturnType<typeof getCohesionMetrics>;
 export type RawComplexityMetrics = ReturnType<typeof getComplexityMetrics>;
 export type RawCouplingMetrics = ReturnType<typeof getCouplingMetrics>;
@@ -690,6 +699,7 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
   ['getComplexityMetrics', getComplexityMetrics],
   ['getCouplingMetrics', getCouplingMetrics],
   ['findCircularImports', findCircularImports],
+  ['findUnusedImports', findUnusedImports],
   ['findUnusedSymbols', findUnusedSymbols],
   [
     'syntaxTree',

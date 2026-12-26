@@ -146,7 +146,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   }
 
   it.each([false, true])('find_unused_symbols maps compiler spans to unused leaves with unused checks %s', async (enabled) => {
-    const { write, load, scan, configure } = unusedFixture();
+    const { rt, write, load, scan, configure } = unusedFixture();
     configure(['main.ts'], { noUnusedLocals: enabled, noUnusedParameters: enabled });
     write('lib.ts', 'export default 1; export const used=1, unused=1, whole=1; export type Keep=string; export type Drop=string');
     const source = "import base, { used, unused } from './lib';\nimport type { Keep, Drop } from './lib';\nimport * as ns from './lib';\nimport { whole } from './lib';\nconst hidden = 1;\ntype U = string;\nfunction one<A>(param: number) {}\nfunction both<B,C>() {}\nfunction pair<D,E>(arg:D) { return arg }\nclass Holder { private field = 1; #hidden = 2; private get status() { return 1 } }\nconst a=1, b=2;\nconst c=1, d=2;\nconst {key: alias, sub: [first, , ...rest]} = {key: 1, sub: [1,2,3]};\nconst {x, y: z = 0} = {x:1, y:2};\nconst publicName = base + used + c + x;\nexport { publicName, one, both, pair, Holder };\nexport type Good = Keep;\nconst bad: number = \"bad\";\nexport { bad };\nexport class Other { constructor(private prop: string) {} }\nconst {u, v: w} = {u:1,v:2};";
@@ -158,6 +158,12 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       ['z', 6133], ['prop', 6138], ['u', 6198], ['w', 6198],
     ] as const;
     const rows = (await scan({ entryPoints: ['main.ts'], files: ['main.ts'] })).results;
+    expect(await imports(rt)({ files: ['main.ts'] })).toMatchObject({
+      total: 4, results: [
+        binding(source, 'unused', 'partial'), binding(source, 'Drop', 'partial', 'named', true),
+        binding(source, 'ns', 'whole', 'namespace'), binding(source, 'whole', 'whole'),
+      ],
+    });
     expect(rows.map((row) => [row.name, 'code' in row ? row.code : null])).toEqual(expected);
     for (const row of rows) {
       expect(row.evidence).toBe('local');
@@ -165,6 +171,238 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       const prefix = source.slice(0, row.start).split('\n');
       expect([row.line, row.character]).toEqual([prefix.length, prefix.at(-1)!.length + 1]);
     }
+  });
+
+  function imports(rt: Runtime) {
+    const tool = SPINE_TOOLS.find((entry) => entry.name === 'find_unused_imports');
+    expect(tool, 'missing descriptor: find_unused_imports').toBeDefined();
+    return (args = {}) => tool!.run(rt, args);
+  }
+
+  function binding(
+    text: string, name: string, usage: 'partial' | 'whole', kind = 'named', typeOnly = false, specifier = './lib',
+  ) {
+    const start = text.indexOf(name);
+    const prefix = text.slice(0, start).split('\n');
+    return {
+      project: root, source: 'main.ts', name, kind, specifier, typeOnly, usage, start, length: name.length,
+      line: prefix.length, character: prefix.at(-1)!.length + 1,
+    };
+  }
+
+  it('find_unused_imports distinguishes aliases, keys, shadowing, re-exports and uses inside dead code', async () => {
+    const { rt, configure, write, load } = unusedFixture();
+    configure(['main.ts'], { verbatimModuleSyntax: true, isolatedModules: true });
+    write('lib.ts', 'export default 1; export const v=1; export type T = string;');
+    const text = [
+      "import shadow, { v as use, type T as Keep, type T as Drop } from './lib';",
+      "import type { T as K, T as Discard } from './lib';",
+      "import dead, * as ns from './lib';",
+      "import { v as one, v as two, v as re, v as asType } from './lib';",
+      "import { v as copy, v as other } from './lib';",
+      "import './effects'; import {} from './lib';",
+      "export { re }; export { v as copy } from './lib';",
+      "export type { K }; export type Query = typeof asType;",
+      "export const object = { one, two: 1, shadow: 1 };",
+      "function hidden(shadow: number) { return shadow + use; }",
+      "export type Alive = Keep;",
+    ].join('\n');
+    write('main.ts', text);
+    await load();
+    const results = [
+      binding(text, 'shadow', 'partial', 'default'), binding(text, 'Drop', 'partial', 'named', true),
+      binding(text, 'Discard', 'partial', 'named', true), binding(text, 'dead', 'whole', 'default'),
+      binding(text, 'ns', 'whole', 'namespace'), binding(text, 'two', 'partial'),
+      binding(text, 'copy', 'whole'), binding(text, 'other', 'whole'),
+    ];
+    expect(await imports(rt)()).toEqual({
+      results, total: 8, omitted: 0, truncated: false, incomplete: false, projects: [root],
+    });
+  });
+
+  it('find_unused_imports counts qualified import-equals targets and preserves exported aliases in namespaces', async () => {
+    const { rt, configure, write, load } = unusedFixture();
+    configure(['main.ts'], { module: 'commonjs', moduleResolution: 'node' });
+    write('lib.ts', 'export namespace N { export class Item {} }');
+    const text = [
+      "import Lib = require('./lib');",
+      "import Unused = require('./lib');",
+      "export import Public = require('./lib');",
+      "export namespace Inner {",
+      "  import Hidden = Lib.N.Item;",
+      "  export import Exposed = Lib.N.Item;",
+      "}",
+    ].join('\n');
+    write('main.ts', text);
+    await load();
+    expect(await imports(rt)()).toMatchObject({
+      total: 2, results: [
+        binding(text, 'Unused', 'whole', 'importEquals'),
+        binding(text, 'Hidden', 'whole', 'importEquals', false, 'Lib.N.Item'),
+      ],
+    });
+  });
+
+  it('find_unused_imports includes declaration files and ignores import types without bindings', async () => {
+    const { rt, configure, write, load } = unusedFixture();
+    configure(['main.d.ts']);
+    write('lib.ts', 'export class A {} export class B {}');
+    const text = "import type { A, B } from './lib'; export type T = A | import('./lib').B;";
+    write('main.d.ts', text);
+    await load();
+    expect(await imports(rt)()).toMatchObject({
+      results: [{ ...binding(text, 'B', 'partial', 'named', true), source: 'main.d.ts' }], total: 1,
+    });
+  });
+
+  it.each([
+    ['noCheck', { noCheck: true }, ''],
+    ['suppression', { noUnusedLocals: true }, '// @ts-ignore\n'],
+    ['nocheck directive', {}, '// @ts-nocheck\n'],
+  ] as const)('find_unused_imports ignores diagnostic exemptions under %s', async (_, options, prefix) => {
+    const { rt, configure, write, load } = unusedFixture();
+    configure(['main.ts'], options);
+    write('lib.ts', 'export const v = 1;');
+    const text = prefix + "import { v as _unused } from './lib';";
+    write('main.ts', text);
+    await load();
+    expect(await imports(rt)()).toMatchObject({ results: [binding(text, '_unused', 'whole')], total: 1 });
+  });
+
+  it.each([
+    ['classic tag', { jsx: 'react', jsxFactory: 'Factory.make' }, '', '<Frag />', ['React']],
+    ['classic', { jsx: 'react', jsxFactory: 'Factory.make', jsxFragmentFactory: 'Frag' }, '', '<><div /></>', ['React']],
+    ['automatic', { jsx: 'react-jsx', jsxImportSource: './runtime' }, '', '<><div /></>', ['Factory', 'Frag', 'React']],
+    ['pragma', { jsx: 'react-jsx' }, '/** @jsxRuntime classic */\n/** @jsx Factory.make */\n/** @jsxFrag Frag */\n', '<></>', ['React']],
+    ['shadow', { jsx: 'react', jsxFactory: 'Factory.make' }, '', '((Factory: any) => <div />)(null)', ['Factory', 'Frag', 'React']],
+  ] as const)('find_unused_imports resolves implicit JSX bindings in %s mode', async (_, options, pragma, expression, names) => {
+    const { rt, configure, write, load, dir } = unusedFixture();
+    configure(['main.tsx'], options);
+    mkdirSync(join(dir, 'runtime'));
+    write('runtime/jsx-runtime.d.ts', 'export function jsx(): any; export function jsxs(): any; export const Fragment: any;');
+    write('lib.ts', 'export const Factory = {}, Frag = {}, React = {};');
+    const text = pragma + "import { Factory, Frag, React } from './lib';\nexport const element = " + expression;
+    write('main.tsx', text);
+    await load();
+    expect(await imports(rt)()).toMatchObject({
+      results: names.map((name) => ({ ...binding(text, name, names.length === 3 ? 'whole' : 'partial'), source: 'main.tsx' })),
+      total: names.length,
+    });
+  });
+
+  const adjacentImport = "/** @import {Foo, Bar} from './lib' */\n/** @type {Foo} */\nexport const x = 1;";
+  it.each([
+    ['earlier typedef', "import {Foo} from './lib';\n/** @typedef {Foo} Local */\n/** @type {Local} */\nexport const x = 1;", []],
+    ['earlier import', adjacentImport, [['Bar', 'partial']]],
+    ['unchecked JS', adjacentImport, [['Bar', 'partial']]],
+    ['default and alias', "/** @import D, {Foo as F, Bar} from './lib' */\n/** @type {F} */\nexport const x = 1;",
+      [['D', 'partial', 'default'], ['Bar', 'partial']]],
+    ['qualified use', "/** @import * as NS from './lib' */\n/** @type {NS.Foo} */\nexport const x = 1;", []],
+    ['unused namespace', "/** @import * as NS from './lib' */\nexport const x = 1;", [['NS', 'whole', 'namespace']]],
+    ['EOF', "export const x = 1;\n/** @import {Foo, Bar} from './lib' */", [['Foo', 'whole'], ['Bar', 'whole']]],
+    ['prose', "import {Foo} from './lib';\n/** Foo */\nexport const x = 'Foo';", [['Foo', 'whole']]],
+    ['TypeScript', adjacentImport, []],
+  ] as const)('find_unused_imports respects JSDoc attachment and ownership for %s', async (scenario, text, expected) => {
+    const { rt, configure, write, load } = unusedFixture();
+    const source = scenario === 'TypeScript' ? 'main.ts' : 'main.js';
+    configure([source], { allowJs: true, checkJs: scenario !== 'unchecked JS' });
+    write('lib.ts', 'export class Foo {} export class Bar {} export default class Baz {}');
+    write(source, text);
+    await load();
+    const results = expected.map(([name, usage, kind]) => ({
+      ...binding(text, name, usage, kind, scenario !== 'prose'), source,
+    }));
+    expect(await imports(rt)()).toEqual({
+      results, total: results.length, projects: [root], incomplete: false, omitted: 0, truncated: false,
+    });
+  });
+
+  it('find_unused_imports classifies complete groups before capping and refreshes changed references', async () => {
+    const { rt, configure, write, load } = unusedFixture();
+    configure(['main.ts']);
+    const names = Array.from({ length: 101 }, (_, i) => 'v' + i);
+    write('lib.ts', 'export const v = 1;');
+    const text = "import { " + names.map((name) => 'v as ' + name).join(', ') + " } from './lib';";
+    write('main.ts', text);
+    await load();
+    const query = imports(rt);
+    for (const cap of [undefined, 1, 500]) {
+      const count = Math.min(101, cap ?? 100);
+      expect(await query({ cap })).toMatchObject({
+        results: names.slice(0, count).map((name) => binding(text, name, 'whole')),
+        total: 101, omitted: 101 - count, truncated: count < 101,
+      });
+    }
+    write('main.ts', text + '\nexport { v100 };');
+    expect(await query({ cap: 1 })).toMatchObject({
+      results: [binding(text, 'v0', 'partial')], total: 100, omitted: 99, truncated: true,
+    });
+    await expect(query({ cap: 501 })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    const schema = z.object(SPINE_TOOLS.find((tool) => tool.name === 'find_unused_imports')!.inputSchema);
+    for (const invalid of [{ files: [] }, { cap: 0 }, { cap: 501 }, { cap: 1.5 }]) {
+      expect(schema.safeParse(invalid).success).toBe(false);
+    }
+  });
+
+  it('find_unused_imports selects owners before filters and replays external and unowned sources', async () => {
+    const { dir, write, rt } = solution();
+    write('src/tsconfig.json', { files: [], ...references('app.json', 'node.json', 'empty.json') });
+    write('src/app.json', { files: ['shared.ts', 'empty.ts'] });
+    write('src/node.json', { files: ['shared.ts', '../external.ts'] });
+    write('src/empty.json', { files: [] });
+    write('src/shared.ts', "import './dep'; import { a } from './dep';");
+    write('src/empty.ts', 'export {};');
+    write('src/dep.ts', "import { b } from './lib'; export const a = 1;");
+    write('src/lib.ts', 'export const b = 1;');
+    write('external.ts', "import { c } from './missing';");
+    const external = normalizePath(join(dir, 'external.ts'));
+    await rt.load(join(dir, 'src/tsconfig.json'));
+    const query = imports(rt);
+    const rows = [
+      { project: 'app.json', source: 'dep.ts', name: 'b' },
+      { project: 'app.json', source: 'shared.ts', name: 'a' },
+      { project: 'node.json', source: external, name: 'c' },
+    ];
+    expect(await query()).toMatchObject({ results: rows, total: 3, incomplete: false, external: [external] });
+    for (const { project, source, name } of rows) {
+      expect(await query({ project, files: [source, source] })).toMatchObject({ total: 1, results: [{ project, source, name }] });
+    }
+    expect(await query({ project: 'node.json' })).toMatchObject({ results: [rows[2]], total: 1 });
+    expect(await query({ project: 'node.json', files: ['shared.ts'] })).toMatchObject({ results: [], total: 0 });
+    expect(await query({ project: 'empty.json' })).toMatchObject({ results: [], total: 0 });
+    expect(await query({ files: ['empty.ts'] })).toMatchObject({ results: [], total: 0 });
+    write('src/app.json', '{broken');
+    expect(await query()).toMatchObject({
+      results: [{ ...rows[0], project: 'node.json' }, rows[2]], total: 2, incomplete: true,
+      failed: [{ project: 'app.json', code: 'InvalidTsconfig' }],
+    });
+    await expect(query({ project: 'node.json', files: ['shared.ts'] })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
+    write('src/node.json', '{broken');
+    write('src/empty.json', '{broken');
+    await expect(query()).rejects.toMatchObject({ code: 'InvalidTsconfig' });
+  });
+
+  it('find_unused_imports resolves exact zero-row sources globally before physical aliases', async () => {
+    const { write, load, link, rt } = linkedRoot();
+    link('real', 'third');
+    write('real/tsconfig.json', { files: [], ...references('./child.json', '../real/child.json') });
+    write('real/child.json', { files: ['a.ts'] });
+    write('real/a.ts', "import { a } from './dep';");
+    write('real/dep.ts', 'export const a = 1;');
+    await load();
+    const query = imports(rt);
+    const project = 'child.json';
+    const source = configured[0]!;
+    expect(await query({ project, files: [configured[1]!] })).toMatchObject({ total: 0, results: [] });
+    expect(await query({ project, files: [source] })).toMatchObject({ total: 1, results: [{ project, source, name: 'a' }] });
+    await expect(query({ project, files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    write('real/a.ts', 'export {};');
+    expect(await query({ project, files: [configured[1]!] })).toMatchObject({ total: 0, results: [] });
+    await expect(query({ files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    write('real/tsconfig.json', { files: ['a.ts'] });
+    await load();
+    write('real/a.ts', "import { a } from './dep';");
+    expect(await query({ files: [third] })).toMatchObject({ total: 1, results: [{ source, name: 'a' }] });
   });
 
   it('find_unused_symbols follows aliases through helpers and rejects disconnected cycles', async () => {
