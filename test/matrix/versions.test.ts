@@ -138,6 +138,107 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     return (args = {}) => tool!.run(rt, args);
   }
 
+  function cohesion(rt: Runtime) {
+    const tool = SPINE_TOOLS.find((entry) => entry.name === 'get_cohesion_metrics');
+    expect(tool, 'missing descriptor: get_cohesion_metrics').toBeDefined();
+    return (args = {}) => tool!.run(rt, args);
+  }
+
+  function pairs(numerator: number, denominator: number) {
+    return { numerator, denominator, score: denominator ? numerator / denominator : null };
+  }
+
+  it('get_cohesion_metrics counts unordered pairs once and isolates class and method boundaries', async () => {
+    const { write, load, rt } = solution();
+    const methods = '#x = 0; y = 0; z = 0; a() { this.#x++; this.#x; this.y = 1 } b() { return this.#x + this["y"] } c() { return this.z }';
+    const nested = 'class { x = 1; a() { return this.x } b() { return this.x } }';
+    const outer = 'class Outer { x = 1; a() { const self = this; function inner() { return self.x } return ' + nested + ' } b() { return this.x } }';
+    const cases = [
+      ['Three', 'class Three { ' + methods + ' }', 1, 3],
+      ['Four', 'class Four { ' + methods + ' d() { return this.z + this.y } }', 4, 6],
+      ['Empty', 'class Empty {}', 0, 0],
+      ['One', 'class One { a() {} }', 0, 0],
+      ['Base', 'abstract class Base { x = 1; inherited() { return this.x } abstract other(): void }', 0, 0],
+      ['Derived', 'abstract class Derived extends Base { constructor() { super() } static skip() {} get value() { return this.x } set value(n: number) {} fn = () => this.x; a(): number; a() { return this.x } private async *b() { yield this.x } }', 1, 1],
+      ['Outer', outer, 0, 1],
+    ] as const;
+    const text = ['declare class Ambient { x: number } declare namespace N { class Hidden {} }',
+      ...cases.map(([, code]) => code)].join('\n');
+    write(root, { files: ['a.ts', 'b.d.ts'], compilerOptions: { strict: true } });
+    write('a.ts', text);
+    write('b.d.ts', 'declare class Declaration {}');
+    await load();
+    const site = { project: root, source: 'a.ts' };
+    expect(await cohesion(rt)()).toEqual({
+      projects: [root], total: 8, omitted: 0, truncated: false, incomplete: false,
+      results: [
+        ...cases.map(([name, code, numerator, denominator], i) => ({
+          ...site, name, kind: 'ClassDeclaration', start: text.indexOf(code), length: code.length,
+          line: i + 2, character: 1, ...pairs(numerator, denominator),
+        })),
+        { ...site, name: null, kind: 'ClassExpression', start: text.indexOf(nested), length: nested.length,
+          line: 8, character: outer.indexOf(nested) + 1, ...pairs(1, 1) },
+      ],
+    });
+  });
+
+  it('get_cohesion_metrics resolves executable field symbols across access and binding forms', async () => {
+    const { write, load, rt } = solution();
+    const cases = [
+      ['Optional', 'a(c?: Optional) { return c?.["x"] }', 1],
+      ['Singleton', 'a(c?: Singleton) { return c?.[key] }', 1],
+      ['Dynamic', 'a(k: string) { return this[k] }', 0],
+      ['Missing', 'a() { return this.missing }', 0],
+      ['Foreign', 'a() { return { x: 1 }.x }', 0],
+      ['Local', 'a(x: number) { return x }', 0],
+      ['Receiver', 'a() { const self = this; return self.x }', 1],
+      ['Write', 'a() { this.x = 1 }', 1],
+      ['OptionalDot', 'a(c?: OptionalDot) { return c?.x }', 1],
+      ['Independent', 'a() { const self = this; return function () { return self.x } }', 0],
+      ['Target', 'a() { ({ y: this.x } = { y: 1 }) }', 1],
+      ['Fallback', 'a() { let local = 0; ({ y: local = this.x } = {}) }', 1],
+      ['TypeOnly', 'a() { type T = typeof this.x }', 0],
+      ['Arrow', 'a() { return () => this.x }', 1],
+      ['Default', 'a(value = this.x) { return value }', 1],
+      ['Binding', 'a() { const { x } = this; return x }', 1],
+      ['AliasedBinding', 'a() { const { [key]: local } = this; return local }', 1],
+      ['Rest', 'a() { const { ...rest } = this; return rest }', 0],
+      ['Shorthand', 'a() { let x = 0; ({x} = this); return x }', 1],
+      ['Alias', 'a() { let local = 0; ({x: local} = this) }', 1],
+      ['Quoted', 'a() { let local = 0; ({"x": local} = this) }', 1],
+      ['Computed', 'a() { let local = 0; ({[key]: local} = this) }', 1],
+      ['Nested', 'a() { let local = 0; ({ value: [{x: local}] } = { value: [this] }) }', 1],
+      ['ForOf', 'a() { let x = 0; for ({x} of [this]) {} }', 1],
+      ['Literal', 'a() { const x = 0; return {x} }', 0],
+      ['Property', 'a() { const local = 0; return {x: local} }', 0],
+      ['DefaultLiteral', 'a() { let local = {}; ({ value: local = {x: 0} } = {}) }', 0],
+      ['Ambiguous', 'a(c: Ambiguous | Other) { return c.x }', 0],
+    ] as const;
+    write(root, { files: ['a.ts'], compilerOptions: { strict: true } });
+    write('a.ts', [
+      'const key = "x" as const; class Other { x = 0 }',
+      ...cases.map(([name, method]) => 'class ' + name + ' { x = 0; ' + method + ' b() { return this.x } }'),
+      'class Generic<T> { constructor(public x: T) {} a(c: Generic<string>) { return c.x } b() { return this.x } }',
+      'class Instantiated<T> { x!: T; a(c: Instantiated<string>) { return c.x } b(c: Instantiated<number>) { return c.x } }',
+      'class Numeric { 1 = 0; a() { return this[1] } b() { const { 1: local } = this; return local } }',
+      'class Distinct { a(c: Other) { return c.x } b(c: Generic<number>) { return c.x } }',
+      'class Excluded { static x = 0; get value() { return 1 } a() { return Excluded.x + this.value } b() { return Excluded.x + this.value } }',
+    ].join('\n'));
+    await load();
+    expect(await cohesion(rt)()).toMatchObject({
+      total: cases.length + 6,
+      results: [
+        { name: 'Other', ...pairs(0, 0) },
+        ...cases.map(([name, , numerator]) => ({ name, ...pairs(numerator, 1) })),
+        { name: 'Generic', ...pairs(1, 1) },
+        { name: 'Instantiated', ...pairs(1, 1) },
+        { name: 'Numeric', ...pairs(1, 1) },
+        { name: 'Distinct', ...pairs(0, 1) },
+        { name: 'Excluded', ...pairs(0, 1) },
+      ],
+    });
+  });
+
   const zero = { if: 0, loop: 0, case: 0, catch: 0, ternary: 0, and: 0, or: 0, nullish: 0 };
 
   it('get_complexity_metrics counts each decision once and isolates nested callables', async () => {
@@ -238,10 +339,10 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     write('src/tsconfig.json', { files: [], ...references('app.json', 'node.json') });
     write('src/app.json', { files: ['shared.ts', 'empty.ts'] });
     write('src/node.json', { files: ['shared.ts', '../external.ts'] });
-    write('src/shared.ts', "import './dep'; import './missing'; export function shared() {}");
+    write('src/shared.ts', "import './dep'; import './missing'; export function shared() {} export class Shared {}");
     write('src/empty.ts', 'export {};');
-    write('src/dep.ts', 'export function dep() {}');
-    write('external.ts', 'export function external() {}');
+    write('src/dep.ts', 'export function dep() {} export class Dep {}');
+    write('external.ts', 'export function external() {} export class External {}');
     const external = normalizePath(join(dir, 'external.ts'));
     await rt.load(join(dir, 'src/tsconfig.json'));
     const query = metrics(rt);
@@ -255,6 +356,14 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     expect(await query({ files: ['shared.ts', './shared.ts', join(dir, 'src/shared.ts')] })).toMatchObject({ total: 1, results: [rows[1]] });
     expect(await query({ files: ['empty.ts'] })).toMatchObject({ total: 0, results: [] });
     await expect(query({ project: 'node.json', files: ['shared.ts'] })).rejects.toMatchObject({ code: 'NoOwner' });
+    const classes = cohesion(rt);
+    const classRows = rows.map((row, i) => ({ ...row, name: ['Dep', 'Shared', 'External'][i], ...pairs(0, 0) }));
+    expect(await classes()).toMatchObject({ results: classRows, total: 3, incomplete: false, external: [external] });
+    expect(await classes({ cap: 2 })).toMatchObject({ total: 3, results: classRows.slice(0, 2) });
+    expect(await classes({ project: 'node.json' })).toMatchObject({ total: 1, results: [classRows[2]] });
+    expect(await classes({ files: ['shared.ts', './shared.ts', join(dir, 'src/shared.ts')] })).toMatchObject({ total: 1, results: [classRows[1]] });
+    expect(await classes({ files: ['empty.ts'] })).toMatchObject({ total: 0, results: [] });
+    await expect(classes({ project: 'node.json', files: ['shared.ts'] })).rejects.toMatchObject({ code: 'NoOwner' });
   });
 
   it('get_complexity_metrics caps complete callable scores after selection', async () => {
@@ -271,6 +380,26 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
         results: expect.arrayContaining([{ project: root, source: 'a.ts', kind: 'FunctionDeclaration',
           name: 'first', start: 0, length: first.length, line: 1, character: 1, score: 4, branches: { ...zero, if: 1, and: 1, nullish: 1 } }]) });
       expect(answer).toHaveProperty('results.length', count);
+    }
+    await expect(query({ cap: 501 })).rejects.toMatchObject({ code: 'InvalidArgument' });
+  });
+
+  it('get_cohesion_metrics caps whole class scores after selection', async () => {
+    const { write, load, rt } = solution();
+    write(root, { files: ['a.ts'] });
+    const first = 'class First { x = 1; a() { return this.x } b() { return this.x } c() {} }';
+    write('a.ts', first + '\n' + Array.from({ length: 100 }, (_, i) => 'class C' + i + ' {}').join('\n'));
+    await load();
+    const query = cohesion(rt);
+    for (const cap of [undefined, 1, 500]) {
+      const count = Math.min(101, cap ?? 100);
+      const answer = await query({ cap });
+      expect(answer).toMatchObject({ total: 101, omitted: 101 - count, truncated: count < 101 });
+      expect(answer).toHaveProperty('results.length', count);
+      expect(answer).toHaveProperty('results.0', {
+        project: root, source: 'a.ts', kind: 'ClassDeclaration', name: 'First',
+        start: 0, length: first.length, line: 1, character: 1, ...pairs(1, 3),
+      });
     }
     await expect(query({ cap: 501 })).rejects.toMatchObject({ code: 'InvalidArgument' });
   });
@@ -554,7 +683,8 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   it.each(['missing', 'broken'] as const)('graph retains hosted ownership but drops module edges while config is %s', async (status) => {
     const { rt, dir, write, load, configs, modules, cycles, coupling } = solution();
     const good = readFileSync(join(dir, app), 'utf8');
-    write('vite.config.ts', 'function healthy() {}');
+    write('vite.config.ts', 'function healthy() {} class Healthy { x = 1; a() { return this.x } b() { return this.x } }');
+    const classes = cohesion(rt);
     const query = metrics(rt);
     const goodNode = readFileSync(join(dir, node), 'utf8');
     await load();
@@ -566,12 +696,17 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     expect(await coupling()).toMatchObject({
       projects: [node], results: [couplingRow('vite.config.ts', 0, 0, null, node)], failed, incomplete: true,
     });
-    expect(await query()).toMatchObject({ projects: [node], total: 1, results: [{ name: 'healthy' }], failed, incomplete: true });
+    const callables = [{ name: 'healthy' }, { name: 'a' }, { name: 'b' }];
+    expect(await query()).toMatchObject({ projects: [node], total: 3, results: callables, failed, incomplete: true });
+    expect(await classes()).toMatchObject({
+      projects: [node], total: 1, results: [{ name: 'Healthy', ...pairs(1, 1) }], failed, incomplete: true,
+    });
     for (const filter of [{ project: app }, { files: ['src/app.ts'] }]) {
       await expect(modules(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
       await expect(coupling(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
       await expect(cycles(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
       await expect(query(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
+      await expect(classes(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
     }
     write(node, '{ broken');
     const bothFailed = [...failed, expect.objectContaining({ project: node, code: 'InvalidTsconfig' })];
@@ -597,7 +732,10 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     expect(await configs({ project: app })).toMatchObject({ results: [{ status: 'healthy', ownedFiles: 2 }], incomplete: false });
     expect(await modules()).toMatchObject({ projects: [app, node], total: 1, incomplete: false });
     expect(await coupling()).toMatchObject({ projects: [app, node], total: 3, incomplete: false });
-    expect(await query()).toMatchObject({ projects: [app, node], total: 1, incomplete: false });
+    expect(await query()).toMatchObject({ projects: [app, node], total: 3, results: callables, incomplete: false });
+    expect(await classes()).toMatchObject({
+      projects: [app, node], total: 1, results: [{ name: 'Healthy', ...pairs(1, 1) }], incomplete: false,
+    });
   });
 
   it('graph rejects cyclic repair without installing partial topology', async () => {
@@ -1069,7 +1207,8 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     }
     expect(await configs({ cap: 1 })).toMatchObject({ total: 3, omitted: 2, truncated: true, results: [{ references: [app, node] }] });
     const complexity = SPINE_TOOLS.find((tool) => tool.name === 'get_complexity_metrics')!;
-    for (const tool of [projectGraphTool, moduleDependenciesTool, findCircularImportsTool, complexity, getCouplingMetricsTool]) {
+    const classMetrics = SPINE_TOOLS.find((tool) => tool.name === 'get_cohesion_metrics')!;
+    for (const tool of [projectGraphTool, moduleDependenciesTool, findCircularImportsTool, complexity, classMetrics, getCouplingMetricsTool]) {
       const schema = z.object(tool.inputSchema);
       for (const bad of [{ cap: 501 }, { files: [] }, { files: [''] }, { project: '' }]) expect(schema.safeParse(bad).success).toBe(false);
     }
@@ -1296,7 +1435,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     const { write, load, cycles, modules, configs, verifyMembers, link, rt, coupling } = linkedRoot();
     link('real', 'third');
     const pick = 'export function pick(x: boolean) { return x ? 1 : 0; }';
-    write('real/a.ts', "import './a';\n" + pick);
+    write('real/a.ts', "import './a';\n" + pick + '\nclass Pick {}');
     const projects = ['child.json', '../real/child.json'];
     write('real/tsconfig.json', { files: [], ...references('./child.json', '../real/child.json') });
     write('real/child.json', { files: ['a.ts'] });
@@ -1324,6 +1463,13 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       }
     }
     await expect(query({ files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    const classes = cohesion(rt);
+    const classRows = projects.map((project, i) => ({ project, source: configured[i], name: 'Pick', ...pairs(0, 0) }));
+    expect(await classes()).toMatchObject({ results: classRows, total: 2 });
+    for (const row of classRows) {
+      expect(await classes({ project: row.project, files: [row.source] })).toMatchObject({ results: [row], total: 1 });
+    }
+    await expect(classes({ files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
     const topology = await configs();
     const rows = [
       { project: root, references: projects, ownedFiles: 0, status: 'healthy', incomplete: false },

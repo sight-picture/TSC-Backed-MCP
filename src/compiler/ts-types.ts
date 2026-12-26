@@ -39,7 +39,12 @@ export type TsImportType = TsNode & { argument: TsNode };
 export type TsLiteralType = TsNode & { literal: TsNode };
 export type TsCallExpression = TsNode & { expression: TsNode; arguments: readonly TsNode[] };
 export type TsSignatureDeclaration = TsNode & { name?: TsNode; body?: TsNode; parameters: readonly TsNode[] };
-export type TsBinaryExpression = TsNode & { operatorToken: TsNode };
+export type TsBinaryExpression = TsNode & { operatorToken: TsNode; left: TsNode };
+export type TsElementAccessExpression = TsNode & { expression: TsNode; argumentExpression: TsNode };
+export type TsBindingElement = TsNode & { name: TsNode; propertyName?: TsNode; dotDotDotToken?: TsNode };
+export type TsPropertyAssignment = TsNode & { name: TsNode; initializer: TsNode };
+export type TsShorthandPropertyAssignment = TsNode & { name: TsIdentifier };
+export type TsForOfStatement = TsNode & { initializer: TsNode };
 export type TsModuleDeclaration = TsNode & { name: TsNode };
 export type TsQualifiedName = TsNode & { right: TsNode };
 export type TsPropertyAccessExpression = TsNode & { name: TsNode };
@@ -52,7 +57,13 @@ export type TsTypeDecl = TsNode & { name?: TsNode; heritageClauses?: readonly Ts
 export type TsSymbol = { name: string; flags: number; declarations?: TsNode[] };
 /** Opaque: handed back to the checker, never read. */
 export type TsSignature = object;
-export type TsType = { symbol: TsSymbol; getConstructSignatures(): readonly TsSignature[] };
+export type TsType = {
+  symbol: TsSymbol;
+  getConstructSignatures(): readonly TsSignature[];
+  isStringLiteral(): this is TsKeyType;
+  isNumberLiteral(): this is TsKeyType;
+};
+export type TsKeyType = TsType & { value: string | number };
 
 export type TsChecker = {
   getSymbolAtLocation(node: TsNode): TsSymbol | undefined;
@@ -63,6 +74,10 @@ export type TsChecker = {
   getNonNullableType(type: TsType): TsType;
   getSignaturesOfType(type: TsType, kind: number): readonly TsSignature[];
   getPropertiesOfType(type: TsType): TsSymbol[];
+  getPropertyOfType(type: TsType, propertyName: string): TsSymbol | undefined;
+  getPropertySymbolOfDestructuringAssignment(location: TsIdentifier): TsSymbol | undefined;
+  getTypeOfAssignmentPattern(pattern: TsNode): TsType;
+  getRootSymbols(symbol: TsSymbol): readonly TsSymbol[];
 };
 
 /** INTERNAL compiler API, absent from typescript.d.ts, so it is kept apart from the checked shapes. */
@@ -208,15 +223,30 @@ export type TsModule = {
     Constructor: number; Decorator: number; IfStatement: number; ForStatement: number; ForInStatement: number;
     ForOfStatement: number; WhileStatement: number; DoStatement: number; CaseClause: number;
     CatchClause: number; ConditionalExpression: number; AmpersandAmpersandToken: number;
-    BarBarToken: number; QuestionQuestionToken: number;
+    BarBarToken: number; QuestionQuestionToken: number; EqualsToken: number; ArrowFunction: number;
   };
+  ModifierFlags: { Static: number; Ambient: number; Accessor: number };
+  getCombinedModifierFlags(node: TsNode): number;
   isFunctionLike(node: TsNode | undefined): node is TsSignatureDeclaration;
+  isMethodDeclaration(node: TsNode): node is TsSignatureDeclaration;
+  isPropertyDeclaration(node: TsNode): boolean;
+  isParameterPropertyDeclaration(node: TsNode, parent: TsNode): boolean;
+  isTypeNode(node: TsNode): boolean;
+  isElementAccessExpression(node: TsNode): node is TsElementAccessExpression;
+  isBindingElement(node: TsNode): node is TsBindingElement;
+  isObjectBindingPattern(node: TsNode): boolean;
+  isObjectLiteralExpression(node: TsNode): boolean;
+  isArrayLiteralExpression(node: TsNode): boolean;
+  isPropertyAssignment(node: TsNode): node is TsPropertyAssignment;
+  isShorthandPropertyAssignment(node: TsNode): node is TsShorthandPropertyAssignment;
+  isForOfStatement(node: TsNode): node is TsForOfStatement;
   isBinaryExpression(node: TsNode): node is TsBinaryExpression;
   LanguageVariant: { JSX: number };
   SymbolFlags: { Alias: number; Type: number; Value: number; Class: number; Interface: number; TypeAlias: number };
   SignatureKind: { Call: number; Construct: number };
   DiagnosticCategory: { [category: number]: string };
   isStringLiteralLike(node: TsNode | TsFileReference): node is TsStringLiteral;
+  isNumericLiteral(node: TsNode): node is TsStringLiteral;
   isImportDeclaration(node: TsNode): node is TsImportDeclaration;
   isExportDeclaration(node: TsNode): node is TsExportDeclaration;
   isNamedImports(node: TsNode): node is TsNamedBindings;

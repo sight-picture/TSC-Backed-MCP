@@ -1,6 +1,6 @@
 # Agent Guidelines
 
-TSC-Backed-MCP is a public Node.js / TypeScript semantic-analysis and refactoring MCP server that analyses every workspace with **its own** `typescript` (5.6–6.x, never a bundled copy) in one forked worker process per workspace. It exposes 30 tools, covering the 13-tool spine, the S1 read surface and the S2 `project_graph`, `module_dependencies`, `find_circular_imports`, `check_layer_violations`, `get_complexity_metrics` and `get_coupling_metrics` reads. See `ai_docs/design/2026-09-23-s1-read-surface-design.md` for slices S2–S5. Run **Session Start (Required)** before any task, then follow the rule sources below. Global rules live in `~/.claude/CLAUDE.md` and its Codex and Grok mirrors.
+TSC-Backed-MCP is a public Node.js / TypeScript semantic-analysis and refactoring MCP server that analyses every workspace with **its own** `typescript` (5.6–6.x, never a bundled copy) in one forked worker process per workspace. It exposes 31 tools, covering the 13-tool spine, the S1 read surface and the S2 `project_graph`, `module_dependencies`, `find_circular_imports`, `check_layer_violations`, `get_cohesion_metrics`, `get_complexity_metrics` and `get_coupling_metrics` reads. See `ai_docs/design/2026-09-23-s1-read-surface-design.md` for slices S2–S5. Run **Session Start (Required)** before any task, then follow the rule sources below. Global rules live in `~/.claude/CLAUDE.md` and its Codex and Grok mirrors.
 
 ## Standing Engineering Directives
 

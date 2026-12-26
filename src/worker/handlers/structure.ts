@@ -412,8 +412,11 @@ function getCouplingMetrics(state: WorkerState, req: WorkerRequest) {
   };
 }
 
-function getComplexityMetrics(state: WorkerState, req: WorkerRequest) {
-  const request = sourceRequest(state, req, (host) => host.complexityMetrics());
+function propertyMetrics<T extends { source: string; start: number }>(
+  state: WorkerState, req: WorkerRequest,
+  extract: (host: ProjectHost) => { sources: Map<string, string>; aliases(file: string): string[]; facts: T[] },
+) {
+  const request = sourceRequest(state, req, extract);
   const { graphs, project, files, owners, failed } = request;
   for (const file of files.values()) checkOwners(request, file);
   assertSourceCoverage(request);
@@ -465,6 +468,15 @@ function getComplexityMetrics(state: WorkerState, req: WorkerRequest) {
   };
 }
 
+function getComplexityMetrics(state: WorkerState, req: WorkerRequest) {
+  return propertyMetrics(state, req, (host) => host.complexityMetrics());
+}
+
+function getCohesionMetrics(state: WorkerState, req: WorkerRequest) {
+  return propertyMetrics(state, req, (host) => host.cohesionMetrics());
+}
+
+export type RawCohesionMetrics = ReturnType<typeof getCohesionMetrics>;
 export type RawComplexityMetrics = ReturnType<typeof getComplexityMetrics>;
 export type RawCouplingMetrics = ReturnType<typeof getCouplingMetrics>;
 export type RawLayerViolations = ReturnType<typeof checkLayerViolations>;
@@ -476,6 +488,7 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
   ['projectGraph', projectGraph],
   ['moduleDependencies', moduleDependencies],
   ['checkLayerViolations', checkLayerViolations],
+  ['getCohesionMetrics', getCohesionMetrics],
   ['getComplexityMetrics', getComplexityMetrics],
   ['getCouplingMetrics', getCouplingMetrics],
   ['findCircularImports', findCircularImports],

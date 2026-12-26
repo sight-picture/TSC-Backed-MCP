@@ -12,6 +12,7 @@ type Ours = {
   TsModule: ours.TsModule;
   'TsModule.ScriptSnapshot': ours.TsModule['ScriptSnapshot'];
   'TsModule.SyntaxKind': ours.TsModule['SyntaxKind'];
+  'TsModule.ModifierFlags': ours.TsModule['ModifierFlags'];
   'TsModule.LanguageVariant': ours.TsModule['LanguageVariant'];
   'TsModule.SymbolFlags': ours.TsModule['SymbolFlags'];
   'TsModule.SignatureKind': ours.TsModule['SignatureKind'];
@@ -35,6 +36,12 @@ type Ours = {
   TsCallExpression: ours.TsCallExpression;
   TsSignatureDeclaration: ours.TsSignatureDeclaration;
   TsBinaryExpression: ours.TsBinaryExpression;
+  TsElementAccessExpression: ours.TsElementAccessExpression;
+  TsBindingElement: ours.TsBindingElement;
+  TsPropertyAssignment: ours.TsPropertyAssignment;
+  TsShorthandPropertyAssignment: ours.TsShorthandPropertyAssignment;
+  TsForOfStatement: ours.TsForOfStatement;
+  TsKeyType: ours.TsKeyType;
   TsModuleDeclaration: ours.TsModuleDeclaration;
   'importClause': NonNullable<ours.TsImportDeclaration['importClause']>;
   'binding': ours.TsNamedBindings['elements'][number];
@@ -81,6 +88,7 @@ type Real = {
   TsModule: typeof real;
   'TsModule.ScriptSnapshot': typeof real.ScriptSnapshot;
   'TsModule.SyntaxKind': typeof real.SyntaxKind;
+  'TsModule.ModifierFlags': typeof real.ModifierFlags;
   'TsModule.LanguageVariant': typeof real.LanguageVariant;
   'TsModule.SymbolFlags': typeof real.SymbolFlags;
   'TsModule.SignatureKind': typeof real.SignatureKind;
@@ -93,7 +101,7 @@ type Real = {
   TsSpan: real.TextSpan;
   TsNode: real.Node;
   TsFileReference: real.FileReference;
-  TsStringLiteral: real.StringLiteralLike;
+  TsStringLiteral: real.StringLiteralLike | real.NumericLiteral;
   TsImportDeclaration: real.ImportDeclaration;
   TsExportDeclaration: real.ExportDeclaration;
   TsNamedBindings: real.NamedImports | real.NamedExports;
@@ -104,6 +112,12 @@ type Real = {
   TsCallExpression: real.CallExpression;
   TsSignatureDeclaration: real.SignatureDeclaration;
   TsBinaryExpression: real.BinaryExpression;
+  TsElementAccessExpression: real.ElementAccessExpression;
+  TsBindingElement: real.BindingElement;
+  TsPropertyAssignment: real.PropertyAssignment;
+  TsShorthandPropertyAssignment: real.ShorthandPropertyAssignment;
+  TsForOfStatement: real.ForOfStatement;
+  TsKeyType: real.StringLiteralType | real.NumberLiteralType;
   TsModuleDeclaration: real.ModuleDeclaration;
   'importClause': real.ImportClause;
   'binding': real.ImportSpecifier | real.ExportSpecifier;
