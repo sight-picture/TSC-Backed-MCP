@@ -197,13 +197,17 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       '  [flag ? "one" : "two"]() {}',
       '  async *generate() { for await (const x of []) yield x }',
       '}',
+      'declare function dec(x: boolean): ParameterDecorator;',
+      'function outer(flag: boolean) {',
+      '  class D { m(@dec(flag && true) x = flag || false) {} }',
+      '}',
     ].join('\r\n');
-    write(root, { files: ['a.tsx'], compilerOptions: { jsx: 'preserve' } });
+    write(root, { files: ['a.tsx'], compilerOptions: { jsx: 'preserve', experimentalDecorators: true } });
     write('a.tsx', text);
     await load();
     const site = { project: root, source: 'a.tsx' };
     expect(await metrics(rt)()).toMatchObject({
-      total: 9, incomplete: false,
+      total: 11, incomplete: false,
       results: [
         { ...site, kind: 'FunctionDeclaration', name: 'over', line: 6, score: 4, branches: { ...zero, if: 1, or: 1, ternary: 1 } },
         { ...site, kind: 'FunctionExpression', name: null, line: 10, character: prefix.length + 1,
@@ -216,6 +220,9 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
         { kind: 'MethodDeclaration', name: '#private', score: 2, branches: { ...zero, and: 1 } },
         { kind: 'MethodDeclaration', name: '[flag ? "one" : "two"]', score: 1, branches: zero },
         { kind: 'MethodDeclaration', name: 'generate', score: 2, branches: { ...zero, loop: 1 } },
+        // Parameter decorators run in the enclosing scope. Defaults run inside the method.
+        { kind: 'FunctionDeclaration', name: 'outer', score: 2, branches: { ...zero, and: 1 } },
+        { kind: 'MethodDeclaration', name: 'm', score: 2, branches: { ...zero, or: 1 } },
       ],
     });
   });

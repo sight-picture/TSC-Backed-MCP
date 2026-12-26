@@ -205,7 +205,7 @@ export type TsModule = {
   getNameOfDeclaration(node: TsNode | undefined): TsNode | undefined;
   SyntaxKind: {
     FirstKeyword: number; LastKeyword: number; JSDoc: number; ImplementsKeyword: number; ImportKeyword: number;
-    Constructor: number; IfStatement: number; ForStatement: number; ForInStatement: number;
+    Constructor: number; Decorator: number; IfStatement: number; ForStatement: number; ForInStatement: number;
     ForOfStatement: number; WhileStatement: number; DoStatement: number; CaseClause: number;
     CatchClause: number; ConditionalExpression: number; AmpersandAmpersandToken: number;
     BarBarToken: number; QuestionQuestionToken: number;

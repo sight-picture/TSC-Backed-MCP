@@ -260,8 +260,13 @@ function scanComplexity(ts: TsModule, source: TsSourceFile, kindName: (kind: num
     }
     ts.forEachChild(node, (child) => {
       // Computed names and decorators execute in the surrounding scope.
-      const own = callable && (child === callable.body || callable.parameters.includes(child));
-      stack.push({ node: child, current: own ? branches : current });
+      if (callable && callable.parameters.includes(child)) {
+        ts.forEachChild(child, (part) => {
+          stack.push({ node: part, current: part.kind === ts.SyntaxKind.Decorator ? current : branches });
+        });
+      } else {
+        stack.push({ node: child, current: child === callable?.body ? branches : current });
+      }
     });
   }
   for (let i = first; i < facts.length; i++) {
