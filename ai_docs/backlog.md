@@ -63,7 +63,6 @@
 |----|-----|------|----|------|--------|
 | `mcp-cancel-ignored` | Medium | — | **BLOCKED: V3/D6 cancellation contract and scope approval pending.** Propagate explicit cancellation with safe worker cleanup; reviewed plan needs cooperative granularity and 12 files. [type: defect] [source: remediation-plan-review-20261210] | M | items/mcp-cancel-ignored.md |
 | `mcp-cancel-falsy-request-id` | Medium | — | **BLOCKED: awaiting upstream SDK backport (typescript-sdk PR 3044), else operator choice.** Cancel falsy request IDs. [type: defect] [source: remediation-20261214] | M | items/mcp-cancel-falsy-request-id.md |
-| `catalog-s2-duplicate-code` | Medium | — | **s2 duplicate code** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-duplicate-code.md |
 | `catalog-s2-type-coverage` | Medium | — | **s2 type coverage** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-type-coverage.md |
 | `catalog-s2-test-references` | Medium | — | **s2 test references** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-test-references.md |
 | `catalog-s2-semantic-grep` | Medium | — | **s2 semantic grep** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-semantic-grep.md |
