@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { buildProjects, describeBrokenConfig, projectsSeeing, readConfigWith, type ProjectHost } from '../compiler/project.js';
+import { buildProjectTable, type ConfigTopology, describeBrokenConfig, projectsSeeing, readConfigWith, type ProjectHost } from '../compiler/project.js';
 import { inputsUnchanged, readConfigTracked } from '../compiler/config-inputs.js';
 import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { collectDiagnostics } from '../compiler/diagnostics.js';
@@ -21,6 +21,7 @@ export type WorkerState = {
   resolvedFrom: string;
   ts: TsModule;
   projects?: ProjectHost[];
+  topology?: ConfigTopology;
   broken?: Map<string, string>; // config path -> the compiler's detail; see refreshProjects
   /** Most LanguageServices kept materialized between requests (TS_MCP_MAX_MATERIALIZED_PROJECTS). */
   maxMaterialized: number;
@@ -109,7 +110,9 @@ export function enforceCap(state: WorkerState): ProjectHost[] {
 export function projectsOf(state: WorkerState): ProjectHost[] {
   if (!state.projects) {
     const broken = new Map<string, string>();
-    state.projects = buildProjects(state.ts, state.tsconfigPath, (path, detail) => broken.set(path, detail));
+    const table = buildProjectTable(state.ts, state.tsconfigPath, (path, detail) => broken.set(path, detail));
+    state.projects = table.projects;
+    state.topology = table.topology;
     state.broken = broken;
   }
   return state.projects;
@@ -130,8 +133,9 @@ export function projectsOf(state: WorkerState): ProjectHost[] {
 // attribution and its last-good references) rather than dropping to NoOwner.
 export type { FailedProject };
 
-export function refreshProjects(state: WorkerState): { projects: ProjectHost[]; failed: FailedProject[] } {
-  if (!state.projects) return { projects: projectsOf(state), failed: failedOf(state) }; // the build itself reads current disk state
+export function refreshProjects(state: WorkerState): { projects: ProjectHost[]; topology: ConfigTopology; failed: FailedProject[] } {
+  const result = () => ({ projects: projectsOf(state), topology: state.topology!, failed: failedOf(state) });
+  if (!state.projects) return result(); // the build itself reads current disk state
   const tracked = readConfigTracked(state.ts);
   const broken = (state.broken ??= new Map<string, string>());
   const hosted = new Set(state.projects.map((p) => pathKey(p.node.path)));
@@ -166,31 +170,31 @@ export function refreshProjects(state: WorkerState): { projects: ProjectHost[]; 
     // attributed to the repaired config: it remains broken and unhosted, so every later refresh
     // re-reads it, re-attempts the rebuild and reports the cycle again until it is broken.
     const current = state.projects;
-    const currentBroken = broken;
     const snapshot = new Map(current.map((p) => [pathKey(p.node.path), { node: p.node, inputs: p.inputs }]));
-    state.projects = undefined;
     try {
       const fresh = new Map<string, string>();
-      state.projects = buildProjects(
+      const table = buildProjectTable(
         state.ts,
         state.tsconfigPath,
         (p, detail) => fresh.set(p, detail),
         (p) => snapshot.get(pathKey(p)),
       );
+      state.projects = table.projects;
+      state.topology = table.topology;
       state.broken = fresh;
-      return { projects: state.projects, failed: failedOf(state) };
+      return result();
     } catch (e) {
-      state.projects = current;
-      state.broken = currentBroken;
       if (e instanceof TsconfigCycleError) {
         broken.set(path, `${e.message} (it is not loaded until the cycle is broken)`);
-      } else if (!(e instanceof InvalidTsconfigError)) {
+      } else if (e instanceof InvalidTsconfigError) {
+        broken.set(path, `Rebuild failed: ${e.message}`);
+      } else {
         throw e;
       }
       break;
     }
   }
-  return { projects: state.projects, failed: failedOf(state) };
+  return result();
 }
 
 export function failedOf(state: WorkerState): FailedProject[] {

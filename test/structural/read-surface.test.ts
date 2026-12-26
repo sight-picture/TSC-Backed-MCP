@@ -30,7 +30,8 @@ const DESCRIPTION_LIMIT = 400;
 // (workspace_close/revert_apply_by_sequence workspaceId, both editIds, sequence).
 // Set to the measured 21668 when `cap`/`diffLimit` gained maxima (ADR 0005; operator-approved up to
 // +140 B): the measured payload was 21545 before.
-const TOOLS_LIST_BYTES_CEILING = 21668;
+// S2 module graph approval, 2026-12-26. Two graph reads add 1814 bytes.
+const TOOLS_LIST_BYTES_CEILING = 23482;
 
 // Measured through the real server and SDK client, not a reconstruction: server.ts builds each
 // entry (schema conversion + annotations) and the SDK serializes it, so a mirror silently misses
@@ -115,7 +116,9 @@ describe('structural: tool descriptions are budgeted', () => {
       'get_syntax_tree.cap': 1000,
       'goto_definition.cap': 500,
       'goto_type_definition.cap': 500,
+      'module_dependencies.cap': 500,
       'project_diagnostics.cap': 500,
+      'project_graph.cap': 500,
       'rename_preview.cap': 500,
       'rename_preview.diffLimit': 100_000,
       'symbol_search.cap': 500,

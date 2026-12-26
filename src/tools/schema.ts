@@ -23,6 +23,15 @@ export const fileField = z.string().describe('Relative/absolute path: any progra
 
 export const capField = z.number().int().min(1).max(MAX_CAP).optional().describe('Maximum hits returned (default 100). `total` is always the true count.');
 
+export const graphFields = {
+  workspaceId: workspaceIdField,
+  project: z.string().min(1).optional().describe('Workspace-relative or absolute tsconfig path.'),
+  files: z.array(z.string().min(1)).min(1).optional().describe('Workspace-relative or absolute source paths.'),
+  cap: capField,
+};
+
+export type GraphArgs = { workspaceId?: string; project?: string; files?: string[]; cap?: number };
+
 export const positionFields = {
   file: fileField,
   line: z.number().int().min(1).describe('1-based line, as shown by Read/grep.'),
