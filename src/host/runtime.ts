@@ -237,11 +237,13 @@ export class Runtime {
     const abs = (p: string): string => normalizePath(isAbsolute(p) ? p : resolve(entry.rootDir, p));
     const file = typeof rest.file === 'string' ? abs(rest.file) : undefined;
     const files = Array.isArray(rest.files) ? (rest.files as unknown[]).map((f) => abs(String(f))) : undefined;
+    const entryPoints = Array.isArray(rest.entryPoints) ? rest.entryPoints.map((f) => abs(String(f))) : undefined;
     const project = typeof rest.project === 'string' ? abs(rest.project) : undefined;
     const result = await this.supervisor.request<T>(entry.id, {
       ...rest,
       ...(file !== undefined ? { file } : {}),
       ...(files !== undefined ? { files } : {}),
+      ...(entryPoints !== undefined ? { entryPoints } : {}),
       ...(project !== undefined ? { project } : {}),
       kind, // LAST: no argument (e.g. one named `kind`) can replace the request kind
     });

@@ -2,7 +2,7 @@
 
 An MCP server that answers TypeScript questions — symbols, references, definitions — and performs safe refactors, using the TypeScript compiler **your project already has installed**. It never bundles its own compiler, so its answers match what `tsc` says in your repo, on the TypeScript version your repo actually uses.
 
-The server offers thirty-one tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity and module coupling), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
+The server offers thirty-two tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling and unused symbols), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
 
 ## What it does
 
@@ -24,6 +24,7 @@ The server offers thirty-one tools for workspace loading, compiler-backed reads 
 | `get_cohesion_metrics` | Fraction of instance-method pairs sharing a field, with pair counts per class. |
 | `get_complexity_metrics` | Cyclomatic complexity and branch counts per callable, including nested functions and callbacks. |
 | `get_coupling_metrics` | Distinct importers, imports, instability and external dependencies per module and project. |
+| `find_unused_symbols` | Compiler-reported unused locals and export candidates unreachable from explicit and package entries. |
 | `get_syntax_tree` | Bounded syntax tree of a file or line region with canonical kind names |
 | `rename_preview` | Compute a rename without writing. Returns an `editId` and a bounded summary (true totals, capped file list and diff); the full edit stays staged in the server (25 most recent previews per workspace) |
 | `rename_apply` | Apply exactly what was previewed, or refuse if a guarded file changed. Returns a `diagnosticsDelta`: errors the rename added or removed, each file checked by its owning project |
@@ -31,6 +32,14 @@ The server offers thirty-one tools for workspace loading, compiler-backed reads 
 | `revert_last_apply`, `revert_apply_by_sequence` | Undo an apply, refusing if a file has changed since it |
 
 Positions are `file` + `line` + `text` (the identifier on that line), not a character offset; every hit carries the line and text to chain into the next call. `type_hierarchy` is the exception in shape: `supers` and `subs` are flat lists whose `name` is that text, and `subsTotal`, `subsOmitted` and `truncated` are always present. It answers for a class, interface, type alias or constructible value and refuses other targets; use `find_implementations` for members.
+
+## Find unused symbols
+
+Call `find_unused_symbols` with `{"entryPoints":["src/index.ts"],"files":["src/helpers.ts"]}`. The tool follows calls, references, types and re-exports across the workspace. It treats exports of `src/index.ts` as public and adds declared package entries. A package `bin` starts execution only. Include any other application or library entry points that consumers use.
+
+Rows with `evidence: "local"` report compiler diagnostics and their codes, including suggestions when unused checks are disabled. Imports are excluded. Rows with `evidence: "export"` name declarations that the static scan could not reach. Dynamic access, reflection and external callers can still use them. Inspect `roots`, `coverage` and `failed` before acting. If `incomplete` is true, treat every export candidate as provisional. With no usable entries the tool reports `no-roots`.
+
+Use `project` and `files` to filter the results after analysis. To revisit a row, pass its `project` and `source` in `files` with the same entry points, package manifests and compiler options. The default limit is 100 rows and the maximum is 500. Roots and coverage remain available at any limit.
 
 ## Measure module coupling
 

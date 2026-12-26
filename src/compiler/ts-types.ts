@@ -31,17 +31,19 @@ export type TsImportDeclaration = TsNode & {
   moduleSpecifier: TsNode;
   importClause?: { isTypeOnly: boolean; name?: TsNode; namedBindings?: TsNode };
 };
+export type TsExportAssignment = TsNode & { expression: TsNode; isExportEquals?: boolean };
 export type TsExportDeclaration = TsNode & { moduleSpecifier?: TsNode; isTypeOnly: boolean; exportClause?: TsNode };
 export type TsNamedBindings = TsNode & { elements: readonly { isTypeOnly: boolean }[] };
 export type TsImportEquals = TsNode & { isTypeOnly: boolean; moduleReference: TsNode };
 export type TsExternalReference = TsNode & { expression: TsNode };
-export type TsImportType = TsNode & { argument: TsNode };
+export type TsImportType = TsNode & { argument: TsNode; qualifier?: TsNode };
 export type TsLiteralType = TsNode & { literal: TsNode };
 export type TsCallExpression = TsNode & { expression: TsNode; arguments: readonly TsNode[] };
 export type TsSignatureDeclaration = TsNode & { name?: TsNode; body?: TsNode; parameters: readonly TsNode[] };
 export type TsBinaryExpression = TsNode & { operatorToken: TsNode; left: TsNode };
 export type TsElementAccessExpression = TsNode & { expression: TsNode; argumentExpression: TsNode };
 export type TsArrayLiteralExpression = TsNode & { elements: readonly TsNode[] };
+export type TsVariableDeclaration = TsNode & { name: TsNode; initializer?: TsNode };
 export type TsBindingPattern = TsNode & { elements: readonly TsNode[] };
 export type TsBindingElement = TsNode & { name: TsNode; propertyName?: TsNode; dotDotDotToken?: TsNode; initializer?: TsNode };
 export type TsSpreadElement = TsNode & { expression: TsNode };
@@ -80,6 +82,9 @@ export type TsKeyType = TsType & { value: string | number };
 export type TsChecker = {
   getSymbolAtLocation(node: TsNode): TsSymbol | undefined;
   getAliasedSymbol(symbol: TsSymbol): TsSymbol;
+  getExportSymbolOfSymbol(symbol: TsSymbol): TsSymbol;
+  getExportsOfModule(symbol: TsSymbol): TsSymbol[];
+  getShorthandAssignmentValueSymbol(node: TsNode | undefined): TsSymbol | undefined;
   getDeclaredTypeOfSymbol(symbol: TsSymbol): TsType;
   getTypeOfSymbolAtLocation(symbol: TsSymbol, node: TsNode): TsType;
   getTypeOfSymbol(symbol: TsSymbol): TsType;
@@ -121,6 +126,7 @@ export type TsProgram = {
   getSourceFiles(): readonly TsSourceFile[];
   getTypeChecker(): TsChecker;
   getCompilerOptions(): object;
+  getProjectReferences(): readonly object[] | undefined;
   isSourceFileDefaultLibrary(file: TsSourceFile): boolean;
   isSourceFileFromExternalLibrary(file: TsSourceFile): boolean;
   getModeForUsageLocation(file: TsSourceFile, usage: TsStringLiteral): number | undefined;
@@ -166,6 +172,7 @@ export type TsLanguageService = {
   getProgram(): TsProgram | undefined;
   getSyntacticDiagnostics(fileName: string): TsDiagnostic[];
   getSemanticDiagnostics(fileName: string): TsDiagnostic[];
+  getSuggestionDiagnostics(fileName: string): TsDiagnostic[];
   getQuickInfoAtPosition(fileName: string, position: number): TsQuickInfo | undefined;
   getDefinitionAtPosition(fileName: string, position: number): readonly TsDefinition[] | undefined;
   getTypeDefinitionAtPosition(fileName: string, position: number): readonly TsDefinition[] | undefined;
@@ -216,6 +223,7 @@ export type TsSys = {
   ): string[];
 };
 
+export type TsCommandLine = { options: object; fileNames: string[]; errors: TsDiagnostic[] };
 export type TsModule = {
   sys: TsSys;
   ScriptSnapshot: { fromString(text: string): unknown };
@@ -231,6 +239,7 @@ export type TsModule = {
     host: TsSys,
     basePath: string,
   ): { fileNames: string[]; options: object; wildcardDirectories?: Record<string, number> };
+  getOutputFileNames(commandLine: TsCommandLine, inputFileName: string, ignoreCase: boolean): readonly string[];
   resolveModuleName(
     name: string, containingFile: string, options: object, host: TsSys,
     cache: undefined, redirected: undefined, mode: number | undefined,
@@ -242,7 +251,7 @@ export type TsModule = {
   forEachChild<T>(node: TsNode, visit: (child: TsNode) => T | undefined): T | undefined;
   getNameOfDeclaration(node: TsNode | undefined): TsNode | undefined;
   SyntaxKind: {
-    FirstKeyword: number; LastKeyword: number; JSDoc: number; ImplementsKeyword: number; ImportKeyword: number;
+    FirstKeyword: number; LastKeyword: number; JSDoc: number; ImplementsKeyword: number; ImportKeyword: number; ImportClause: number; ExpressionStatement: number; LessThanToken: number; GreaterThanToken: number; TaggedTemplateExpression: number;
     Constructor: number; Decorator: number; IfStatement: number; ForStatement: number; ForInStatement: number;
     ForOfStatement: number; WhileStatement: number; DoStatement: number; CaseClause: number;
     CatchClause: number; ConditionalExpression: number; AmpersandAmpersandToken: number;
@@ -250,6 +259,18 @@ export type TsModule = {
   };
   ModifierFlags: { Static: number; Ambient: number; Accessor: number };
   getCombinedModifierFlags(node: TsNode): number;
+  isVariableDeclarationList(node: TsNode): boolean;
+  isVariableStatement(node: TsNode): boolean;
+  isVariableDeclaration(node: TsNode): node is TsVariableDeclaration;
+  isTypeParameterDeclaration(node: TsNode): boolean;
+  isParameter(node: TsNode): boolean;
+  isFunctionDeclaration(node: TsNode): boolean;
+  isTypeAliasDeclaration(node: TsNode): boolean;
+  isEnumDeclaration(node: TsNode): boolean;
+  isExportAssignment(node: TsNode): node is TsExportAssignment;
+  isExportSpecifier(node: TsNode): boolean;
+  isImportSpecifier(node: TsNode): boolean;
+  isNamespaceImport(node: TsNode): boolean;
   isFunctionLike(node: TsNode | undefined): node is TsSignatureDeclaration;
   isMethodDeclaration(node: TsNode): node is TsSignatureDeclaration;
   isPropertyDeclaration(node: TsNode): boolean;

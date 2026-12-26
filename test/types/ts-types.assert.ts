@@ -29,6 +29,7 @@ type Ours = {
   TsFileReference: ours.TsFileReference;
   TsStringLiteral: ours.TsStringLiteral;
   TsImportDeclaration: ours.TsImportDeclaration;
+  TsExportAssignment: ours.TsExportAssignment;
   TsExportDeclaration: ours.TsExportDeclaration;
   TsNamedBindings: ours.TsNamedBindings;
   TsImportEquals: ours.TsImportEquals;
@@ -41,6 +42,8 @@ type Ours = {
   TsElementAccessExpression: ours.TsElementAccessExpression;
   TsArrayLiteralExpression: ours.TsArrayLiteralExpression;
   TsBindingElement: ours.TsBindingElement;
+  TsCommandLine: ours.TsCommandLine;
+  TsVariableDeclaration: ours.TsVariableDeclaration;
   TsBindingPattern: ours.TsBindingPattern;
   TsSpreadElement: ours.TsSpreadElement;
   TsPropertyAssignment: ours.TsPropertyAssignment;
@@ -116,6 +119,7 @@ type Real = {
   TsFileReference: real.FileReference;
   TsStringLiteral: real.StringLiteralLike | real.NumericLiteral;
   TsImportDeclaration: real.ImportDeclaration;
+  TsExportAssignment: real.ExportAssignment;
   TsExportDeclaration: real.ExportDeclaration;
   TsNamedBindings: real.NamedImports | real.NamedExports;
   TsImportEquals: real.ImportEqualsDeclaration;
@@ -128,6 +132,8 @@ type Real = {
   TsElementAccessExpression: real.ElementAccessExpression;
   TsArrayLiteralExpression: real.ArrayLiteralExpression;
   TsBindingElement: real.BindingElement;
+  TsCommandLine: real.ParsedCommandLine;
+  TsVariableDeclaration: real.VariableDeclaration;
   TsBindingPattern: real.BindingPattern;
   TsSpreadElement: real.SpreadElement;
   TsPropertyAssignment: real.PropertyAssignment;

@@ -8,6 +8,8 @@ import { sourcePositions } from './source-positions.js';
 import { LineIndex } from '../core/position.js';
 import { buildKindNamer } from '../core/syntax-kind-names.js';
 import { branchCounts, complexityScore, countDecision, type BranchCounts, type Decision } from '../analysis/complexity.js';
+import type { Binding, CoverageGap, Entry, Site } from '../analysis/unused-symbols.js';
+import { symbolAt } from './reference-roles.js';
 import { cohesion } from '../analysis/cohesion.js';
 import { cutUnits } from '../core/text.js';
 import { InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
@@ -178,12 +180,22 @@ export class ProjectHost {
   }
 
   moduleGraph(): ModuleGraph {
-    const { program, members, sources, aliases, eligibleAliases } = this.programMembers();
+    return this.modules(this.programMembers());
+  }
+
+  private modules({ program, members, sources, aliases, eligibleAliases }: ReturnType<ProjectHost['programMembers']>): ModuleGraph {
     const facts: ModuleFact[] = [];
     for (const source of members.values()) {
       scanModules(this.ts, program, source, this.node.path, sources, aliases, facts);
     }
     return { sources, aliases: eligibleAliases, facts, incomplete: facts.some((fact) => fact.incomplete) };
+  }
+
+  unusedSymbols() {
+    const snapshot = this.programMembers();
+    const facts = scanUnused(this.ts, this.getLanguageService(), snapshot.program, snapshot.members, this.modules(snapshot));
+    const outputs = outputSources(this.ts, this.node.path, snapshot.program, snapshot.members);
+    return { ...facts, outputs };
   }
 
   complexityMetrics() {
@@ -693,12 +705,310 @@ function scanModules(
       !aliases(target).some((member) => sources.has(pathKey(member.fileName)));
     facts.push({ ...site, resolution: 'file', specifier, target, externalLibrary, incomplete });
   };
-  const visit = (node: TsNode): void => {
+  const pending: TsNode[] = [source];
+  while (pending.length) {
+    const node = pending.pop()!;
     const use = moduleUse(ts, checker, node);
     if (use) record(use);
-    ts.forEachChild(node, visit);
+    const children: TsNode[] = [];
+    ts.forEachChild(node, (child) => { children.push(child); });
+    for (let i = children.length - 1; i >= 0; i--) pending.push(children[i]!);
+  }
+}
+
+function outputSources(ts: TsModule, configFilePath: string, program: TsProgram, members: Map<string, TsSourceFile>) {
+  const options = { ...program.getCompilerOptions(), configFilePath } as {
+    configFilePath: string; noEmit?: boolean; outFile?: string; noEmitForJsFiles?: boolean;
+    rootDir?: string; composite?: boolean; allowJs?: boolean; resolveJsonModule?: boolean;
   };
-  visit(source);
+  if (options.noEmit || options.outFile || program.getProjectReferences()?.length) return;
+  const fileNames: string[] = [];
+  for (const source of members.values()) {
+    if (source.isDeclarationFile || program.isSourceFileFromExternalLibrary(source) || program.isSourceFileDefaultLibrary(source)) continue;
+    const file = normalizePath(source.fileName);
+    if (/\.[cm]?jsx?$/i.test(file)) {
+      if (options.noEmitForJsFiles) continue;
+      if (!options.allowJs) return;
+    } else if (!/\.[cm]?tsx?$/i.test(file) && !(options.resolveJsonModule && file.endsWith('.json'))) {
+      return;
+    }
+    const root = options.rootDir ?? (options.composite ? dirname(configFilePath) : undefined);
+    if (root && !pathKey(file).startsWith(pathKey(root).replace(/\/$/, '') + '/')) return;
+    fileNames.push(file);
+  }
+  const commandLine = { options, fileNames, errors: [] };
+  const outputs = new Map<string, string[]>();
+  for (const file of fileNames) {
+    for (const output of ts.getOutputFileNames(commandLine, file, !ts.sys.useCaseSensitiveFileNames)) {
+      if (output.endsWith('.map')) continue;
+      const key = pathKey(output);
+      const origins = outputs.get(key) ?? [];
+      origins.push(file);
+      outputs.set(key, origins);
+    }
+  }
+  return outputs;
+}
+
+function scanUnused(
+  ts: TsModule, service: TsLanguageService, program: TsProgram, members: Map<string, TsSourceFile>, graph: ModuleGraph,
+) {
+  const checker = program.getTypeChecker();
+  const kindName = buildKindNamer(ts.SyntaxKind);
+  const entries = new Map<string, Entry>();
+  const declarations = new Map<TsSymbol, Binding>();
+  const exports = new Set<Binding>();
+  const locals: (Site & { code: number })[] = [];
+  const coverage: CoverageGap[] = [];
+  const fresh = (): Binding => ({ edges: new Set() });
+  const canonical = (symbol: TsSymbol) => checker.getExportSymbolOfSymbol(
+    symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol,
+  );
+  const binding = (symbol: TsSymbol) => {
+    const key = canonical(symbol);
+    let node = declarations.get(key);
+    if (!node) {
+      node = fresh();
+      declarations.set(key, node);
+    }
+    return node;
+  };
+  const site = (source: TsSourceFile, index: LineIndex, declaration: TsNode, name: TsNode, text: string): Site => {
+    const start = name.getStart(source);
+    return {
+      source: source.fileName, name: text, kind: kindName(declaration.kind), start, length: name.end - start,
+      ...index.positionAt(start),
+    };
+  };
+  const isImport = (node: TsNode) => ts.isImportSpecifier(node) || ts.isNamespaceImport(node) ||
+    ts.isImportEqualsDeclaration(node) || node.kind === ts.SyntaxKind.ImportClause;
+  const isBinding = (node: TsNode) => ts.isVariableDeclaration(node) || ts.isBindingElement(node) ||
+    ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isTypeAliasDeclaration(node) ||
+    ts.isInterfaceDeclaration(node) || ts.isEnumDeclaration(node) || ts.isModuleDeclaration(node) ||
+    ts.isParameter(node) || ts.isTypeParameterDeclaration(node) || ts.isPropertyDeclaration(node) ||
+    ts.isMethodDeclaration(node) || ts.isExportAssignment(node);
+  const moduleBindings = new Map<TsSymbol, Entry>();
+  const exportedDeclarations = new Map<TsNode, Binding>();
+  const modulesByFile = new Map<string, Map<number, ModuleFact>>();
+  for (const fact of graph.facts) {
+    const uses = modulesByFile.get(fact.source) ?? new Map<number, ModuleFact>();
+    uses.set(fact.start, fact);
+    modulesByFile.set(fact.source, uses);
+  }
+  const slots = new Map<Entry, Map<string, Binding>>();
+  for (const [key, source] of members) {
+    const entry = { execution: fresh(), surface: fresh() };
+    entries.set(key, entry);
+    slots.set(entry, new Map());
+    const module = checker.getSymbolAtLocation(source);
+    if (module) moduleBindings.set(module, entry);
+  }
+  for (const source of members.values()) {
+    const entry = entries.get(pathKey(source.fileName))!;
+    const module = checker.getSymbolAtLocation(source);
+    if (!module) continue;
+    for (const exported of checker.getExportsOfModule(module)) {
+      const symbol = canonical(exported);
+      const namespace = moduleBindings.get(symbol);
+      if (namespace) {
+        entry.surface.edges.add(namespace.surface);
+        slots.get(entry)!.set(exported.name, namespace.surface);
+        continue;
+      }
+      if (!symbol.declarations?.length) {
+        coverage.push({ source: source.fileName, reason: 'unresolved-export' });
+        continue;
+      }
+      const target = binding(symbol);
+      for (const declaration of symbol.declarations) {
+        exportedDeclarations.set(declaration, target);
+      }
+      if (symbol.declarations.every((declaration) => declaration.getSourceFile().isDeclarationFile) &&
+          symbol.declarations.some((declaration) => members.has(pathKey(declaration.getSourceFile().fileName)))) {
+        coverage.push({ source: source.fileName, reason: 'declaration-only' });
+      }
+      const slot = fresh();
+      slot.edges.add(target);
+      entry.surface.edges.add(slot);
+      slots.get(entry)!.set(exported.name, slot);
+      exports.add(target);
+    }
+  }
+
+  for (const source of members.values()) {
+    const entry = entries.get(pathKey(source.fileName))!;
+    const index = new LineIndex(source.text);
+    const sites = new Map<number, { site: Site; binding: Binding }>();
+    const groups = new Map<string, number[]>();
+    const addGroup = (start: number, end: number, bindingStart: number) => {
+      const key = start + ':' + end;
+      const group = groups.get(key) ?? [];
+      group.push(bindingStart);
+      groups.set(key, group);
+    };
+    const typeParameters = new Map<TsNode, number[]>();
+    const annotate = (node: TsNode, start: number) => {
+      if (ts.isTypeParameterDeclaration(node)) {
+        const list = typeParameters.get(node.parent) ?? [];
+        list.push(start);
+        typeParameters.set(node.parent, list);
+        return;
+      }
+      let current = node;
+      while (ts.isBindingElement(current)) {
+        const pattern = current.parent;
+        addGroup(pattern.getStart(source), pattern.end, start);
+        current = pattern.parent;
+      }
+      if (ts.isVariableDeclaration(current) && ts.isVariableDeclarationList(current.parent)) {
+        const list = current.parent;
+        addGroup(list.getStart(source), list.end, start);
+        if (ts.isVariableStatement(list.parent)) addGroup(list.parent.getStart(source), list.parent.end, start);
+      }
+    };
+    const uses = modulesByFile.get(source.fileName);
+    const connectModule = (node: TsNode, context: Binding) => {
+      const use = moduleUse(ts, checker, node);
+      if (!use) return;
+      const fact = uses?.get(use.argument.getStart(source));
+      if (fact?.resolution !== 'file') return;
+      const key = pathKey(fact.target);
+      const candidates = graph.sources.has(key) ? [fact.target] : graph.aliases(fact.target);
+      if (candidates.length !== 1) {
+        if (candidates.length || !fact.externalLibrary) coverage.push({
+          source: source.fileName, target: fact.target, start: fact.start,
+          reason: candidates.length ? 'ambiguous-target' : 'missing-target',
+        });
+        return;
+      }
+      const target = entries.get(pathKey(candidates[0]!))!;
+      if (!fact.typeOnly) context.edges.add(target.execution);
+      if (fact.kind === 'require' || fact.kind === 'dynamicImport' || fact.kind === 'importType') {
+        const parent = node.parent;
+        if (ts.isImportTypeNode(node) && node.qualifier) return;
+        const key = ts.isPropertyAccessExpression(parent) && ts.isIdentifier(parent.name) ? parent.name.text
+          : ts.isElementAccessExpression(parent) ? fieldKey(ts, checker, parent.argumentExpression) : undefined;
+        if (typeof key === 'string') {
+          const slot = slots.get(target)!.get(key);
+          if (slot) context.edges.add(slot);
+          else coverage.push({ source: source.fileName, start: fact.start, reason: 'unresolved-member' });
+          return;
+        }
+        if (parent.kind !== ts.SyntaxKind.ExpressionStatement) {
+          context.edges.add(target.surface);
+          coverage.push({ source: source.fileName, start: fact.start, reason: 'namespace-escape' });
+        }
+      }
+    };
+    // An initializer's value can be dead while its calls still execute. Track the
+    // surrounding execution context separately, stopping at deferred callable bodies.
+    const pending: { node: TsNode; context: Binding; eager?: Binding }[] = [{ node: source, context: entry.execution }];
+    while (pending.length) {
+      const { node, context, eager } = pending.pop()!;
+      if (eager && (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isJsxElement(node) ||
+          ts.isJsxSelfClosingElement(node) || node.kind === ts.SyntaxKind.TaggedTemplateExpression)) {
+        eager.edges.add(context);
+      }
+      connectModule(node, context);
+      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isImportEqualsDeclaration(node)) continue;
+      const name = ts.getNameOfDeclaration(node);
+      let owner = context;
+      if (isBinding(node)) {
+        const symbol = name ? checker.getSymbolAtLocation(name) : undefined;
+        if (ts.isExportAssignment(node) && node.isExportEquals) {
+          const assigned = ts.isIdentifier(node.expression) && symbolAt(ts, checker, node.expression);
+          owner = assigned ? binding(assigned) : fresh();
+          entry.surface.edges.add(owner);
+          exports.add(owner);
+          if (!assigned && !source.isDeclarationFile) owner.site = site(source, index, node, node, 'export=');
+        } else if (exportedDeclarations.has(node)) {
+          owner = exportedDeclarations.get(node)!;
+          if (!name && !source.isDeclarationFile) owner.site = site(source, index, node, node, 'default');
+        } else if (symbol && !isImport(node)) {
+          owner = binding(symbol);
+        }
+        if (owner !== context) {
+          if (name && ts.isIdentifier(name) && !source.isDeclarationFile &&
+              !(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Ambient)) {
+            const row = site(source, index, node, name, name.text);
+            if (!owner.site || row.start < owner.site.start) {
+              owner.site = row;
+              owner.key = JSON.stringify([pathKey(row.source), row.start, row.length, row.kind]);
+            }
+            sites.set(row.start, { site: row, binding: owner });
+            annotate(node, row.start);
+          }
+          if (context !== entry.execution && !ts.isFunctionDeclaration(node) && !ts.isVariableDeclaration(node)) {
+            context.edges.add(owner);
+          }
+        }
+      }
+      if (ts.isIdentifier(node) && (ts.isShorthandPropertyAssignment(node.parent) || ts.getNameOfDeclaration(node.parent) !== node) &&
+          !ts.isExportSpecifier(node.parent) && !isImport(node.parent)) {
+        const symbol = ts.isShorthandPropertyAssignment(node.parent)
+          ? checker.getShorthandAssignmentValueSymbol(node.parent) : symbolAt(ts, checker, node);
+        const namespace = symbol && moduleBindings.get(symbol);
+        if (namespace) {
+          const parent = node.parent;
+          const qualified = ts.isQualifiedName(parent) && parent.right !== node;
+          const property = ts.isPropertyAccessExpression(parent) && parent.expression === node;
+          const element = ts.isElementAccessExpression(parent) && parent.expression === node;
+          if (!qualified && !property && !element) {
+            owner.edges.add(namespace.surface);
+            coverage.push({ source: source.fileName, start: node.getStart(source), reason: 'namespace-escape' });
+          }
+        } else if (symbol) {
+          const resolved = canonical(symbol);
+          if (!resolved.declarations?.length && (symbol.flags & ts.SymbolFlags.Alias)) {
+            coverage.push({ source: source.fileName, start: node.getStart(source), reason: 'unresolved-symbol' });
+          } else {
+            owner.edges.add(binding(resolved));
+          }
+        }
+      }
+      if (ts.isElementAccessExpression(node)) {
+        const key = fieldKey(ts, checker, node.argumentExpression);
+        const symbol = typeof key === 'string' ? checker.getPropertyOfType(checker.getTypeAtLocation(node.expression), key) : undefined;
+        if (symbol) owner.edges.add(binding(symbol));
+        else {
+          const namespace = moduleBindings.get(checker.getTypeAtLocation(node.expression).symbol);
+          if (namespace) {
+            owner.edges.add(namespace.surface);
+            coverage.push({ source: source.fileName, start: node.getStart(source), reason: 'dynamic-member' });
+          }
+        }
+      }
+      ts.forEachChild(node, (child) => {
+        const execution = ts.isVariableDeclaration(node) && child === node.initializer ? context
+          : ts.isFunctionLike(node) ? undefined : eager;
+        pending.push({ node: child, context: owner, ...(execution ? { eager: execution } : {}) });
+      });
+    }
+    if (source.isDeclarationFile) continue;
+    for (const [declaration, offsets] of typeParameters) {
+      const children = declaration.getChildren(source);
+      const left = children.find((node) => node.kind === ts.SyntaxKind.LessThanToken);
+      const right = children.find((node) => node.kind === ts.SyntaxKind.GreaterThanToken);
+      if (left && right) groups.set(left.getStart(source) + ':' + right.end, offsets);
+    }
+    const seen = new Set<number>();
+    for (const diagnostics of [service.getSemanticDiagnostics(source.fileName), service.getSuggestionDiagnostics(source.fileName)]) {
+      for (const { code, start, length } of diagnostics) {
+        if (start === undefined || ![6133, 6138, 6196, 6198, 6199, 6205].includes(code)) continue;
+        if (length === undefined) continue;
+        const single = sites.get(start);
+        const end = start + length;
+        const matches = single?.site.length === length ? [start] : groups.get(start + ':' + end);
+        for (const offset of matches ?? []) {
+          const row = sites.get(offset)!;
+          if (seen.has(offset) || exports.has(row.binding)) continue;
+          seen.add(offset);
+          locals.push({ ...row.site, code });
+        }
+      }
+    }
+  }
+  return { ...graph, entries, exports, declarations: [...declarations.values()], locals, coverage };
 }
 
 /** Read a tsconfig into its node only (see readConfigTracked for the parse contract). */

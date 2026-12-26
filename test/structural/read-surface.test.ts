@@ -36,7 +36,8 @@ const DESCRIPTION_LIMIT = 400;
 // S2 complexity approval. get_complexity_metrics adds 892 bytes (25834 -> 26726).
 // S2 coupling approval. get_coupling_metrics adds 942 bytes (26726 -> 27668).
 // S2 cohesion approval. get_cohesion_metrics adds 943 bytes (27668 -> 28611).
-const TOOLS_LIST_BYTES_CEILING = 28611;
+// S2 unused symbols approval. find_unused_symbols adds 1080 bytes (28611 -> 29691).
+const TOOLS_LIST_BYTES_CEILING = 29691;
 
 // Measured through the real server and SDK client, not a reconstruction: server.ts builds each
 // entry (schema conversion + annotations) and the SDK serializes it, so a mirror silently misses
@@ -120,6 +121,7 @@ describe('structural: tool descriptions are budgeted', () => {
       'find_circular_imports.cap': 500,
       'find_implementations.cap': 500,
       'find_references.cap': 500,
+      'find_unused_symbols.cap': 500,
       'get_cohesion_metrics.cap': 500,
       'get_complexity_metrics.cap': 500,
       'get_coupling_metrics.cap': 500,

@@ -1,6 +1,8 @@
-import { statSync } from 'node:fs';
-import { relative } from 'node:path';
+import { lstatSync, statSync } from 'node:fs';
+import { withReadHandle } from '../../core/read-handle.js';
+import { relative, resolve } from 'node:path';
 import { importCycles } from '../../analysis/import-cycles.js';
+import { packageEntries, reachable, type Root, type CoverageGap, type Binding } from '../../analysis/unused-symbols.js';
 import { coupling } from '../../analysis/coupling.js';
 import { compileLayerRules, violatesLayerOrder } from '../../analysis/layer-rules.js';
 import { physicalRootLookup, type ModuleFact, type ModuleGraph, type ProjectHost } from '../../compiler/project.js';
@@ -412,12 +414,10 @@ function getCouplingMetrics(state: WorkerState, req: WorkerRequest) {
   };
 }
 
-function propertyMetrics<T extends { source: string; start: number }>(
-  state: WorkerState, req: WorkerRequest,
-  extract: (host: ProjectHost) => { sources: Map<string, string>; aliases(file: string): string[]; facts: T[] },
-) {
-  const request = sourceRequest(state, req, extract);
-  const { graphs, project, files, owners, failed } = request;
+type Sources = { sources: Map<string, string>; aliases(file: string): string[] };
+
+function propertySelection(request: SourceRequest & { graphs: Map<string, Sources> }, globalExact = false) {
+  const { graphs, project, files, owners } = request;
   for (const file of files.values()) checkOwners(request, file);
   assertSourceCoverage(request);
 
@@ -429,7 +429,7 @@ function propertyMetrics<T extends { source: string; start: number }>(
       if (!eligible.has(key) && (!owner || owner.node.path === name)) eligible.set(key, name);
     }
   }
-  if (project) {
+  if (project && !globalExact) {
     for (const [key, name] of eligible) {
       if (name !== project) eligible.delete(key);
     }
@@ -443,7 +443,7 @@ function propertyMetrics<T extends { source: string; start: number }>(
     }
     const aliases: string[] = [];
     for (const [name, graph] of graphs) {
-      if (project && name !== project) continue;
+      if (project && !globalExact && name !== project) continue;
       for (const alias of graph.aliases(file)) {
         if (eligible.get(pathKey(alias)) === name) aliases.push(alias);
       }
@@ -453,6 +453,21 @@ function propertyMetrics<T extends { source: string; start: number }>(
     selected.add(pathKey(match));
   }
 
+  if (project && globalExact) {
+    for (const [key, name] of eligible) {
+      if (name !== project) eligible.delete(key);
+    }
+  }
+  return { eligible, selected };
+}
+
+function propertyMetrics<T extends { source: string; start: number }>(
+  state: WorkerState, req: WorkerRequest,
+  extract: (host: ProjectHost) => Sources & { facts: T[] },
+) {
+  const request = sourceRequest(state, req, extract);
+  const { graphs, files, failed } = request;
+  const { eligible, selected } = propertySelection(request);
   const rows = [];
   for (const [name, graph] of graphs) {
     const facts = graph.facts.filter(({ source }) => {
@@ -467,6 +482,169 @@ function propertyMetrics<T extends { source: string; start: number }>(
     projects: [...graphs.keys()], failed, incomplete: failed.length > 0,
   };
 }
+
+function packageManifest(file: string, root: string) {
+  let stat;
+  try {
+    stat = lstatSync(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw error;
+  }
+  if (!stat.isFile()) return null;
+  assertWithinRoot(file, root);
+  return withReadHandle(file, (opened, read) => {
+    if (!opened.isFile() || opened.dev !== stat.dev || opened.ino !== stat.ino) return null;
+    const value: unknown = JSON.parse(read().toString('utf8').replace(/^\uFEFF/, ''));
+    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  });
+}
+
+function packageRoots(
+  root: string, graphs: Map<string, ReturnType<ProjectHost['unusedSymbols']>>, coverage: CoverageGap[],
+) {
+  const directories = new Map([[pathKey(root), root]]);
+  for (const [project, graph] of graphs) {
+    for (const file of [project, ...graph.sources.values()]) {
+      let dir = parentDir(file);
+      while (!directories.has(pathKey(dir))) {
+        if (dir.split('/').some((part) => part.toLowerCase() === 'node_modules')) break;
+        try {
+          assertWithinRoot(dir, root);
+        } catch {
+          break;
+        }
+        directories.set(pathKey(dir), dir);
+        const parent = parentDir(dir);
+        if (parent === dir) break;
+        dir = parent;
+      }
+    }
+  }
+  const roots: Root[] = [];
+  for (const dir of directories.values()) {
+    const manifest = normalizePath(resolve(dir, 'package.json'));
+    let data;
+    try {
+      assertWithinRoot(dir, root);
+      data = packageManifest(manifest, root);
+    } catch {
+      data = null;
+    }
+    if (data === undefined) continue;
+    if (!data) {
+      coverage.push({ manifest, reason: 'invalid-manifest' });
+      continue;
+    }
+    const paths = new Map<string, Root[]>();
+    const add = (project: string, path: string, source: string) => {
+      const name = normalizePath(relative(dir, path));
+      if (name.startsWith('../') || name === '..' || name.includes(':')) return;
+      const members = paths.get(name) ?? [];
+      members.push({ project, source, role: 'public', origin: 'package' });
+      paths.set(name, members);
+    };
+    for (const [project, graph] of graphs) {
+      for (const source of graph.sources.values()) {
+        try {
+          assertWithinRoot(source, root);
+        } catch {
+          continue;
+        }
+        add(project, source, source);
+      }
+    }
+    const direct = new Set(paths.keys());
+    for (const [project, graph] of graphs) {
+      for (const [path, sources] of graph.outputs ?? []) {
+        if (direct.has(normalizePath(relative(dir, path)))) continue;
+        for (const source of sources) add(project, path, source);
+      }
+    }
+    for (const entry of packageEntries(manifest, data, paths, coverage)) roots.push(entry);
+  }
+  return roots;
+}
+
+function findUnusedSymbols(state: WorkerState, req: WorkerRequest) {
+  const request = sourceRequest(state, req, (host) => host.unusedSymbols());
+  const { graphs, files, failed } = request;
+  const roots: Root[] = [];
+  const seeds: Binding[] = [];
+  const declarations: Binding[] = [];
+  const coverage: CoverageGap[] = [];
+  const seen = new Set<string>();
+  if (req.entryPoints !== undefined && (!Array.isArray(req.entryPoints) || !req.entryPoints.length ||
+      req.entryPoints.some((file) => typeof file !== 'string' || !file))) {
+    throw new InvalidArgumentError('entryPoints must be a nonempty list of source paths');
+  }
+  for (const file of (req.entryPoints as string[] | undefined) ?? []) {
+    checkOwners(request, file);
+    const key = pathKey(file);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const exact = [...graphs.values()].find((graph) => graph.sources.has(key));
+    const source = exact?.sources.get(key) ?? uniqueAlias(file, distinctAliases(
+      [...graphs.values()].flatMap((graph) => graph.aliases(file)),
+    ));
+    if (!source) throw request.missingOwner(file);
+    for (const [project, graph] of graphs) {
+      const member = graph.sources.get(pathKey(source)) ?? uniqueAlias(source, distinctAliases(graph.aliases(source)));
+      if (!member) continue;
+      roots.push({ project, source: member, role: 'public', origin: 'explicit' });
+      const entry = graph.entries.get(pathKey(member))!;
+      seeds.push(entry.execution, entry.surface);
+    }
+  }
+  for (const entry of packageRoots(parentDir(state.tsconfigPath), graphs, coverage)) {
+    roots.push(entry);
+    const binding = graphs.get(entry.project)!.entries.get(pathKey(entry.source))!;
+    seeds.push(binding.execution);
+    if (entry.role === 'public') seeds.push(binding.surface);
+  }
+  const { eligible, selected } = propertySelection(request, true);
+  const resolutions = new Map<string, { project: string; target: string }>();
+  for (const [project, graph] of graphs) {
+    for (const gap of graph.coverage) coverage.push({ project, ...gap });
+    for (const declaration of graph.declarations) declarations.push(declaration);
+    for (const fact of graph.facts) {
+      if (fact.resolution !== 'file') {
+        coverage.push({ project, source: fact.source, start: fact.start, reason: fact.resolution });
+        continue;
+      }
+      const site = JSON.stringify([pathKey(fact.source), fact.start, fact.length]);
+      const previous = resolutions.get(site);
+      if (previous && pathKey(previous.target) !== pathKey(fact.target)) {
+        coverage.push({ project, source: fact.source, start: fact.start, reason: 'inconsistent-resolution' });
+        coverage.push({ project: previous.project, source: fact.source, start: fact.start, reason: 'inconsistent-resolution' });
+      } else if (!previous) {
+        resolutions.set(site, { project, target: fact.target });
+      }
+    }
+  }
+  if (!roots.length) coverage.push({ reason: 'no-roots' });
+  const incompleteSet = new Set(coverage.flatMap((gap) => gap.project ? [gap.project] : []));
+  const incompleteProjects = [...graphs.keys()].filter((project) => incompleteSet.has(project));
+  const incomplete = !!(coverage.length || failed.length);
+  const used = reachable(seeds, declarations);
+  const rows = [];
+  for (const [project, graph] of graphs) {
+    const candidates = graph.locals.map((row) => ({ ...row, evidence: 'local' as const }));
+    const facts = [...candidates, ...[...graph.exports].flatMap((binding) =>
+      binding.site && !used.has(binding) ? [{ ...binding.site, evidence: 'export' as const, incomplete }] : [])];
+    facts.sort(compareSites);
+    for (const row of facts) {
+      const key = pathKey(row.source);
+      if (eligible.get(key) === project && (!files.size || selected.has(key))) rows.push({ project, ...row });
+    }
+  }
+  return {
+    ...capList(inRootFirst(state, rows, (row) => row.source), request.cap),
+    projects: [...graphs.keys()], failed, incomplete, incompleteProjects, roots, coverage,
+  };
+}
+
+export type RawUnusedSymbols = ReturnType<typeof findUnusedSymbols>;
 
 function getComplexityMetrics(state: WorkerState, req: WorkerRequest) {
   return propertyMetrics(state, req, (host) => host.complexityMetrics());
@@ -492,6 +670,7 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
   ['getComplexityMetrics', getComplexityMetrics],
   ['getCouplingMetrics', getCouplingMetrics],
   ['findCircularImports', findCircularImports],
+  ['findUnusedSymbols', findUnusedSymbols],
   [
     'syntaxTree',
     (state, req) => {
