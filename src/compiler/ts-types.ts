@@ -25,7 +25,7 @@ export type TsNode = {
 export type TsSourceFile = TsNode & { fileName: string; text: string; languageVariant: number; isDeclarationFile: boolean };
 
 // Node shapes a type guard narrows to.
-export type TsIdentifier = TsNode & { text: string };
+export type TsIdentifier = TsNode & { text: string; escapedText: unknown };
 export type TsFileReference = { fileName: string; pos: number; end: number };
 export type TsStringLiteral = TsNode & { text: string };
 export type TsImportDeclaration = TsNode & {

@@ -307,8 +307,11 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
 
   it.each([
     ['0x1', '0x2'], ["'foo'", "'bar'"], ['1n', '2n'], ['`x`', '`y`'], ['\\', '§'],
+    ['#a', '#b'],
   ])('find_duplicated_code preserves recovered spellings %s and %s', async (left, right) => {
-    const code = (s: string) => 'function f(' + s + '){}a(1);b(2);c(3)';
+    const code = (s: string) => s.startsWith('#')
+      ? 'type T = Foo.' + s + '; a(1); b(2); c(3)'
+      : 'function f(' + s + '){}a(1);b(2);c(3)';
     const { query, write, files } = await duplicatePair(code(left), code(right));
     expect(await query({ minTokens: 20 })).toMatchObject({ total: 0, results: [], incomplete: false });
     write(files[1], code(left));

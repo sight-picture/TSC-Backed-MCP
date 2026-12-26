@@ -274,8 +274,13 @@ function tokenKey(ts: TsModule, node: TsNode, source: TsSourceFile, start: numbe
     if (typeof node.text !== 'string' || !/^(?:\d+|0x[\da-f]+|0o[0-7]+|0b[01]+)n$/i.test(node.text)) return recovered();
     return JSON.stringify([kind, BigInt(node.text.slice(0, -1)).toString()]);
   }
-  if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node) ||
-      ts.isNumericLiteral(node) || ts.isRegularExpressionLiteral(node) || ts.isJsxText(node)) {
+  if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) {
+    // The text getter dereferences escapedText, which synthesized identifiers can lack.
+    if (typeof node.escapedText !== 'string') return recovered();
+    return JSON.stringify([kind, node.text]);
+  }
+  if (ts.isStringLiteralLike(node) || ts.isNumericLiteral(node) ||
+      ts.isRegularExpressionLiteral(node) || ts.isJsxText(node)) {
     if (typeof node.text === 'string') return JSON.stringify([kind, node.text]);
   }
   return recovered();
