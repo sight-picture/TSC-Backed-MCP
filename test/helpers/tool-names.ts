@@ -6,6 +6,7 @@ export const EXPECTED_TOOLS = [
   'diagnostic_details',
   'document_symbols',
   'enclosing_symbol',
+  'find_circular_imports',
   'find_implementations',
   'find_references',
   'get_syntax_tree',

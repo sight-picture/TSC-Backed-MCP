@@ -6,6 +6,7 @@ import { callersCalleesTool } from '../src/tools/callers-callees.js';
 import { diagnosticDetailsTool } from '../src/tools/diagnostic-details.js';
 import { documentSymbolsTool } from '../src/tools/document-symbols.js';
 import { enclosingSymbolTool } from '../src/tools/enclosing-symbol.js';
+import { findCircularImportsTool } from '../src/tools/find-circular-imports.js';
 import { findImplementationsTool } from '../src/tools/find-implementations.js';
 import { findReferencesTool } from '../src/tools/find-references.js';
 import { getSyntaxTreeTool } from '../src/tools/get-syntax-tree.js';
@@ -68,6 +69,17 @@ export const CONTRACTS: Contract[] = [
           kind: 'import', typeOnly: false, line: 1, character: 43, resolution: 'file', incomplete: false,
         }] },
         total: 1, omitted: 0, truncated: false, incomplete: false, unresolved: {}, nonliteral: {},
+      });
+    },
+  },
+  {
+    name: 'find_circular_imports reports no cycles for the one-way oop import',
+    tool: findCircularImportsTool,
+    args: () => ({}),
+    check: (r) => {
+      expect(r).toEqual({
+        results: [], projects: ['tsconfig.json'], incompleteProjects: [], incomplete: false,
+        total: 0, omitted: 0, truncated: false,
       });
     },
   },

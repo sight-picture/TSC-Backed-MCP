@@ -1,6 +1,6 @@
 # Agent Guidelines
 
-TSC-Backed-MCP is a public Node.js / TypeScript semantic-analysis and refactoring MCP server that analyses every workspace with **its own** `typescript` (5.6–6.x, never a bundled copy) in one forked worker process per workspace. It exposes 26 tools, covering the 13-tool spine, the S1 read surface and the S2 `project_graph` and `module_dependencies` reads. See `ai_docs/design/2026-09-23-s1-read-surface-design.md` for slices S2–S5. Run **Session Start (Required)** before any task, then follow the rule sources below. Global rules live in `~/.claude/CLAUDE.md` and its Codex and Grok mirrors.
+TSC-Backed-MCP is a public Node.js / TypeScript semantic-analysis and refactoring MCP server that analyses every workspace with **its own** `typescript` (5.6–6.x, never a bundled copy) in one forked worker process per workspace. It exposes 27 tools, covering the 13-tool spine, the S1 read surface and the S2 `project_graph`, `module_dependencies` and `find_circular_imports` reads. See `ai_docs/design/2026-09-23-s1-read-surface-design.md` for slices S2–S5. Run **Session Start (Required)** before any task, then follow the rule sources below. Global rules live in `~/.claude/CLAUDE.md` and its Codex and Grok mirrors.
 
 ## Standing Engineering Directives
 
@@ -66,7 +66,7 @@ Measured cost and wiring of every validation gate. Read a gate's row before runn
 
 ## Architecture (one-screen map)
 
-Five layers: `src/host/` (MCP server, `Runtime`, `Supervisor`, apply lifecycle, file writer), `src/worker/` (one forked process per workspace, running that workspace's own `typescript`), `src/compiler/` (compiler adapter), `src/core/` (pure: no compiler import), `src/tools/` (one descriptor per tool). Per-layer rules and file roles: [`ai_docs/architecture.md`](ai_docs/architecture.md) § Layer rules. Read it before adding or moving a module.
+Six layers: `src/host/` (MCP server, `Runtime`, `Supervisor`, apply lifecycle, file writer), `src/worker/` (one forked process per workspace, running that workspace's own `typescript`), `src/compiler/` (compiler adapter), `src/analysis/` (pure graph algorithms), `src/core/` (pure: no compiler import), `src/tools/` (one descriptor per tool). Per-layer rules and file roles: [`ai_docs/architecture.md`](ai_docs/architecture.md) § Layer rules. Read it before adding or moving a module.
 
 ## Tool surface
 

@@ -3,6 +3,7 @@ import { callersCalleesTool } from './callers-callees.js';
 import { diagnosticDetailsTool } from './diagnostic-details.js';
 import { documentSymbolsTool } from './document-symbols.js';
 import { enclosingSymbolTool } from './enclosing-symbol.js';
+import { findCircularImportsTool } from './find-circular-imports.js';
 import { findReferencesTool } from './find-references.js';
 import { getSyntaxTreeTool } from './get-syntax-tree.js';
 import { gotoDefinitionTool } from './goto-definition.js';
@@ -42,6 +43,7 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   projectDiagnosticsTool,
   projectGraphTool,
   moduleDependenciesTool,
+  findCircularImportsTool,
   workspaceDiagnosticsTool,
   renamePreviewTool,
   renameApplyTool,

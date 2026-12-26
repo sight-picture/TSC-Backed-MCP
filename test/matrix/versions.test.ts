@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { existsSync, mkdirSync, realpathSync, symlinkSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { projectGraphTool } from '../../src/tools/project-graph.js';
+import { importCycles } from '../../src/analysis/import-cycles.js';
+import { findCircularImportsTool } from '../../src/tools/find-circular-imports.js';
 import { moduleDependenciesTool } from '../../src/tools/module-dependencies.js';
 import { projectDiagnosticsTool } from '../../src/tools/project-diagnostics.js';
 import { initState, handle } from '../../src/worker/handlers.js';
@@ -30,6 +32,13 @@ const work = (version: string, fixture: 'flat' | 'solution'): string => matrixCo
 
 it('uses the installer version list for matrix coverage', () => {
   expect(VERSIONS).toBe(installerVersions);
+});
+
+it('find_circular_imports traverses a deep chain without recursion and returns only its cyclic end', () => {
+  const graph = new Map<string, Set<string>>();
+  for (let i = 0; i < 20000; i++) graph.set(String(i), new Set([String(i + 1)]));
+  graph.set('20000', new Set(['19999']));
+  expect(importCycles(graph).map((group) => group.sort())).toEqual([['19999', '20000']]);
 });
 
 describe.each(VERSIONS)('TypeScript %s', (version) => {
@@ -111,7 +120,8 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     const load = () => rt.load(join(dir, root));
     const configs = (args = {}) => projectGraphTool.run(rt, args);
     const modules = (args = {}) => moduleDependenciesTool.run(rt, args);
-    return { rt, dir, write, link, load, configs, modules };
+    const cycles = (args: Parameters<typeof findCircularImportsTool.run>[1] = {}) => findCircularImportsTool.run(rt, args);
+    return { rt, dir, write, link, load, configs, modules, cycles };
   }
 
   async function solutionGraph(name: string) {
@@ -122,6 +132,46 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     expect(tool, `missing descriptor: ${name}`).toBeDefined();
     return tool!.run(rt, { workspaceId });
   }
+
+  it('find_circular_imports groups overlapping cycles once and excludes tails and leaves', async () => {
+    const { dir, write, load, cycles } = solution();
+    write(root, { files: ['a.ts', 'b.ts', 'c.ts', 'tail.ts', 'self.ts'] });
+    write('a.ts', "import './b'; import './b'; import './leaf';");
+    write('b.ts', "export * from './a'; import('./c');");
+    write('c.ts', "require('./b');");
+    write('tail.ts', "import './a';");
+    write('leaf.ts', 'export {};');
+    write('self.ts', "import './self';");
+    const { workspaceId } = await load();
+    const answer = await cycles({ workspaceId });
+    expect(answer).toEqual({
+      results: [
+        { project: root, files: ['a.ts', 'b.ts', 'c.ts'], incomplete: false },
+        { project: root, files: ['self.ts'], incomplete: false },
+      ],
+      projects: [root], incompleteProjects: [], incomplete: false, total: 2, omitted: 0, truncated: false,
+    });
+    const files = ['a.ts', 'b.ts', './b.ts', join(dir, 'b.ts')];
+    expect(await cycles({ files })).toMatchObject({ results: [answer.results[0]], total: 1 });
+    expect(await cycles({ files: ['leaf.ts'] })).toMatchObject({ results: [], total: 0 });
+    await expect(cycles({ files: ['src/app.ts'] })).rejects.toMatchObject({ code: 'NoOwner' });
+  });
+
+  it('find_circular_imports includes mixed bindings by default and type-only returns only on request', async () => {
+    const { write, load, cycles } = solution();
+    write(root, { files: ['a.ts', 'b.ts', 'c.ts'] });
+    write('a.ts', "import { type T, value } from './b'; import './c'; export type A = T;");
+    write('b.ts', "import './a'; export interface T {} export const value = 1;");
+    write('c.ts', "export type { A } from './a';");
+    await load();
+    const row = { project: root, files: ['a.ts', 'b.ts'], incomplete: false };
+    for (const includeTypeOnly of [undefined, false]) {
+      expect(await cycles({ includeTypeOnly })).toMatchObject({ results: [row], total: 1 });
+    }
+    expect(await cycles({ includeTypeOnly: true })).toMatchObject({
+      results: [{ ...row, files: ['a.ts', 'b.ts', 'c.ts'] }], total: 1,
+    });
+  });
 
   it('graph project_graph includes the solution root and counts only first owners', async () => {
     expect(await solutionGraph('project_graph')).toMatchObject({
@@ -144,7 +194,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   });
 
   it('graph keeps recovered descendants, unique direct links and unknown counts until repair', async () => {
-    const { write, load, configs, modules } = solution();
+    const { write, load, configs, modules, cycles } = solution();
     const missing = 'missing.json';
     write(root, { files: [], ...references(app, './tsconfig.app.json', extra, missing) });
     write(extra, '{"files":[],"references":[{"path":"./tsconfig.node.json"}],');
@@ -162,8 +212,14 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     for (const project of [extra, missing]) {
       expect(await configs({ project })).toMatchObject({ results: before.results.filter((row) => row.project === project), failed });
       await expect(modules({ project })).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(project) });
+      await expect(cycles({ project })).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(project) });
     }
     expect(await modules()).toMatchObject({ failed, incomplete: true, total: 1, results: { 'src/aliased.ts': [{ project: app }] } });
+    write('vite.config.ts', "import './vite.config';");
+    expect(await cycles()).toMatchObject({
+      results: [{ project: node, files: ['vite.config.ts'], incomplete: false }], failed, incomplete: true, total: 1,
+    });
+    expect(await cycles({ project: app })).toMatchObject({ results: [], failed, incomplete: true });
     write(extra, { files: [], ...references(node) });
     write(missing, { files: ['src/app.ts'] });
     expect(await configs()).toMatchObject({ incomplete: false, results: [
@@ -204,7 +260,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   });
 
   it.each(['missing', 'broken'] as const)('graph retains hosted ownership but drops module edges while config is %s', async (status) => {
-    const { dir, write, load, configs, modules } = solution();
+    const { dir, write, load, configs, modules, cycles } = solution();
     const good = readFileSync(join(dir, app), 'utf8');
     const goodNode = readFileSync(join(dir, node), 'utf8');
     await load();
@@ -215,6 +271,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     expect(await modules()).toMatchObject({ projects: [node], total: 0, failed, incomplete: true });
     for (const filter of [{ project: app }, { files: ['src/app.ts'] }]) {
       await expect(modules(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
+      await expect(cycles(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
     }
     write(node, '{ broken');
     const bothFailed = [...failed, expect.objectContaining({ project: node, code: 'InvalidTsconfig' })];
@@ -228,6 +285,8 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     });
     expect(await modules({ project: root })).toMatchObject({ total: 0, failed: bothFailed, incomplete: true });
     await expect(modules()).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
+    expect(await cycles({ project: root })).toMatchObject({ results: [], projects: [], total: 0, failed: bothFailed, incomplete: true });
+    await expect(cycles()).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
 
     write(app, good);
     write(node, goodNode);
@@ -253,13 +312,13 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   });
 
   it.each(['single', 'shared', 'distinct'] as const)('graph resolves %s configured spelling without materializing a Program', async (layout) => {
-    const { write, link, dir, load, modules } = solution();
+    const { write, link, dir, load, modules, cycles } = solution();
     link('src', 'alias');
     link('src', 'third');
     write('src/app.ts', "import '../imported';");
     write('imported.ts', "import './importOnly/leaf';");
     mkdirSync(join(dir, 'importOnly'));
-    write('importOnly/leaf.ts', 'export {};');
+    write('importOnly/leaf.ts', "import '../imported';");
     link('importOnly', 'outsideAlias');
     if (layout !== 'single') write(node, { files: ['vite.config.ts', layout === 'shared' ? 'src/app.ts' : 'alias/app.ts'] });
     const state = initState(join(dir, root), 'ws_graph');
@@ -278,7 +337,15 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     }
     await expect(owner('outsideAlias/leaf.ts')).rejects.toMatchObject({ name: 'NoOwnerError' });
     await load();
+    // pathKey folds case only on Windows, where "e" sorts before "o".
+    const members = ['importOnly/leaf.ts', 'imported.ts'];
+    if (process.platform === 'win32') members.reverse();
+    const group = { project: app, files: members, incomplete: false };
+    for (const files of [['imported.ts'], ['outsideAlias/leaf.ts', 'importOnly/leaf.ts', join(dir, 'imported.ts')]]) {
+      expect(await cycles({ files, project: app })).toMatchObject({ results: [group], total: 1 });
+    }
     if (layout === 'single') {
+      expect(await cycles({ files: ['alias/app.ts'] })).toMatchObject({ results: [], total: 0 });
       expect(await modules({ files: ['alias/app.ts'] })).toMatchObject({
         total: 1, results: { 'src/app.ts': [{ project: app, target: 'imported.ts' }] },
       });
@@ -287,11 +354,12 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       expect(answer).not.toHaveProperty('external');
     } else if (layout === 'distinct') {
       await expect(modules({ files: ['third/app.ts'], project: app })).rejects.toMatchObject({ code: 'InvalidArgument' });
+      await expect(cycles({ files: ['third/app.ts'], project: app })).rejects.toMatchObject({ code: 'InvalidArgument' });
     }
   });
 
   it('graph keeps separate targets for import-only aliases with different parents', async () => {
-    const { dir, write, link, load, modules } = solution();
+    const { dir, write, link, load, modules, cycles } = solution();
     mkdirSync(join(dir, 'shared'));
     mkdirSync(join(dir, 'nested'));
     link('shared', 'nested/alias');
@@ -317,10 +385,11 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     }
     expect(await modules({ files: Object.keys(expected) })).toMatchObject({ total: 2, results: expected });
     await expect(modules({ files: ['third/base.ts'] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    await expect(cycles({ files: ['third/base.ts'] })).rejects.toMatchObject({ code: 'InvalidArgument' });
   });
 
   it('graph checks broken physical owner before healthy sibling membership', async () => {
-    const { write, link, load, modules } = solution();
+    const { write, link, load, modules, cycles } = solution();
     link('src', 'alias');
     link('src', 'third');
     const good = { files: ['src/app.ts'] };
@@ -332,6 +401,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     write(app, '{ broken');
     const filter = { files: ['third/app.ts'], project: node };
     await expect(modules(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
+    await expect(cycles(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
     expect(await modules({ project: node })).toMatchObject({ total: 2, incomplete: true, failed: [{ project: app }], results: {
       'alias/app.ts': [{ project: node, target: 'dep.ts' }],
     } });
@@ -340,7 +410,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   });
 
   it('graph keeps same source and repeated spans distinct across project-specific resolution', async () => {
-    const { write, load, configs, modules } = solution();
+    const { write, load, configs, modules, cycles } = solution();
     for (const [project, path] of [[app, 'src/app'], [node, 'vite.config']] as const) {
       write(project, { compilerOptions: { paths: { '@/*': ['./' + path] } }, files: ['shared.ts'] });
     }
@@ -359,11 +429,21 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       'indirect.ts': [{ project: node, target: 'leaf.ts' }],
     } });
     expect(await configs({ project: node, files: ['shared.ts'] })).toMatchObject({ total: 0 });
+    write('src/app.ts', "import '../shared';");
+    write('vite.config.ts', "import './shared';");
+    const groups = [
+      { project: app, files: ['shared.ts', 'src/app.ts'], incomplete: false },
+      { project: node, files: ['shared.ts', 'vite.config.ts'], incomplete: false },
+    ];
+    expect(await cycles({ files: ['shared.ts'] })).toMatchObject({ results: groups, total: 2 });
+    write('vite.config.ts', 'export {};');
+    expect(await cycles()).toMatchObject({ results: [groups[0]], total: 1 });
   });
 
   it.each([false, true])('graph marks unavailable outgoing require adjacency when dep root listed = %s', async (listed) => {
-    const { dir, write, load, modules } = solution();
-    write(root, { files: listed ? ['root.ts', 'dep.ts'] : ['root.ts'] });
+    const { dir, write, load, modules, cycles } = solution();
+    write(root, { files: listed ? ['root.ts', 'dep.ts', 'unrelated.ts'] : ['root.ts', 'unrelated.ts'] });
+    write('unrelated.ts', 'export {};');
     write('root.ts', "const d = require('./dep');");
     write('dep.ts', "import './root';");
     const host = buildProjects(resolveTypeScript(dir).ts, join(dir, root))[0]!;
@@ -379,10 +459,57 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       results: { 'root.ts': [{ target: 'dep.ts', kind: 'require', incomplete: !listed }] },
     });
     if (listed) expect(answer.results['dep.ts']).toMatchObject([{ target: 'root.ts', incomplete: false }]);
+    expect(await cycles()).toMatchObject({
+      results: listed ? [{ project: root, files: ['dep.ts', 'root.ts'], incomplete: false }] : [],
+      total: listed ? 1 : 0, incomplete: !listed, incompleteProjects: listed ? [] : [root],
+    });
+    expect(await cycles({ files: ['unrelated.ts'] })).toMatchObject({
+      results: [], total: 0, incomplete: !listed, incompleteProjects: listed ? [] : [root],
+    });
+  });
+
+  const aliasOptions = { preserveSymlinks: true, module: 'ESNext', moduleResolution: 'Bundler' };
+
+  it.each([false, true])('find_circular_imports resolves require targets only through unique Program aliases, double = %s', async (double) => {
+    const { dir, write, link, load, modules, cycles } = solution();
+    mkdirSync(join(dir, 'real'));
+    link('real', 'third');
+    link('real', 'alias');
+    const targets = double ? ['real/a.ts', 'alias/a.ts'] : ['real/a.ts'];
+    write(root, { compilerOptions: { ...aliasOptions, noResolve: true }, files: ['root.ts', 'unrelated.ts', ...targets] });
+    write('root.ts', "require('./third/a');");
+    write('real/a.ts', "import '../root';");
+    write('unrelated.ts', 'export {};');
+    const host = buildProjects(resolveTypeScript(dir).ts, join(dir, root))[0]!;
+    try {
+      const names = host.getProgram().getSourceFiles().map((source) => source.fileName);
+      for (const file of ['real/a.ts', 'alias/a.ts', 'third/a.ts']) {
+        expect(names.includes(normalizePath(join(dir, file)))).toBe(targets.includes(file));
+      }
+    } finally {
+      host.evict();
+    }
+    await load();
+    const raw = await modules();
+    expect(raw).toMatchObject({
+      incomplete: false, incompleteProjects: [], results: { 'root.ts': [{ target: 'third/a.ts', kind: 'require' }] },
+    });
+    for (const target of targets) expect(raw.results[target]).toMatchObject([{ target: 'root.ts' }]);
+    if (double) {
+      for (const files of [undefined, ['unrelated.ts']]) {
+        expect(await cycles({ files })).toMatchObject({ results: [], total: 0, incomplete: true, incompleteProjects: [root] });
+      }
+      await expect(cycles({ files: ['third/a.ts'] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    } else {
+      expect(await cycles()).toMatchObject({
+        results: [{ project: root, files: ['real/a.ts', 'root.ts'], incomplete: false }],
+        total: 1, incomplete: false, incompleteProjects: [],
+      });
+    }
   });
 
   it('graph distinguishes checker-bound ambient declarations from unresolved literals', async () => {
-    const { write, load, modules } = solution();
+    const { write, load, modules, cycles } = solution();
     write(root, { files: ['root.ts', 'ambient.d.ts'] });
     write('ambient.d.ts', "declare module 'virtual' { export const a: number; }");
     write('root.ts', "import 'virtual';\nimport './missing';");
@@ -395,10 +522,13 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       unresolved: { 'root.ts': [{ specifier: './missing', line: 2 }] },
     });
     expect(answer.results['root.ts']![0]).not.toHaveProperty('target');
+    for (const files of [undefined, ['ambient.d.ts']]) {
+      expect(await cycles({ files })).toMatchObject({ results: [], total: 0, incomplete: true, incompleteProjects: [root] });
+    }
   });
 
   it('graph classifies syntax, ignores decoys and uses import and require export conditions', async () => {
-    const { dir, write, load, modules } = solution();
+    const { dir, write, load, modules, cycles } = solution();
     mkdirSync(join(dir, 'node_modules/pkg'), { recursive: true });
     write('node_modules/pkg/package.json', { name: 'pkg', exports: { import: './esm.d.ts', require: './cjs.d.ts' } });
     for (const mode of ['esm', 'cjs']) write('node_modules/pkg/' + mode + '.d.ts', 'export {};');
@@ -446,10 +576,11 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       { line: 23, kind: 'dynamicImport', typeOnly: false, target: 'dep.ts', specifier: './\\u0064ep',
         character: lines[22]!.lastIndexOf("'./") + 1, src: lines[22] },
     ]);
+    expect(await cycles()).toMatchObject({ results: [], total: 0, incomplete: false });
   });
 
   it('graph preserves external targets and partial failures when a sibling lists an absent source', async () => {
-    const { dir, write, link, rt, configs, modules } = solution();
+    const { dir, write, link, rt, configs, modules, cycles } = solution();
     mkdirSync(join(dir, 'shared'));
     link('shared', 'alias');
     write('src/tsconfig.json', { files: [], ...references('app.json', '../tsconfig.node.json') });
@@ -471,7 +602,18 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     await expect(modules({ files: [target] })).rejects.toMatchObject({ code: 'SourceUnreadable' });
     await expect(modules({ files: ['../alias/vite.config.ts'], project: 'app.json' })).rejects.toMatchObject({ code: 'SourceUnreadable' });
     expect(await modules()).toMatchObject({ total: 1, incomplete: true, failed: [{ project: path, code: 'SourceUnreadable' }] });
-    for (const query of [configs, modules]) {
+    write('shared/vite.config.ts', "import '../src/app';");
+    const answer = await cycles({ project: 'app.json' });
+    expect(answer).toMatchObject({
+      results: [{ project: 'app.json', files: [target, 'app.ts'], incomplete: false }],
+      total: 1, incomplete: true, failed: [{ project: path, code: 'SourceUnreadable' }],
+      external: expect.arrayContaining([path, target]),
+    });
+    const { project, files } = answer.results[0]!;
+    for (const filter of [{ project, files, cap: 1 }, { project: path }, { files: ['../alias/vite.config.ts'] }]) {
+      await expect(cycles(filter)).rejects.toMatchObject({ code: 'SourceUnreadable', message: expect.stringContaining(node) });
+    }
+    for (const query of [configs, modules, cycles]) {
       await expect(query({ project: 'unknown.json' })).rejects.toMatchObject({ code: 'InvalidArgument' });
       await expect(query({ files: ['missing.ts'] })).rejects.toMatchObject({ code: 'FileNotFound' });
       await expect(query({ files: ['.'] })).rejects.toMatchObject({ code: 'InvalidArgument' });
@@ -491,9 +633,154 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       expect(Object.keys(answer.nonliteral)).toHaveLength(Number(returned === 101));
     }
     expect(await configs({ cap: 1 })).toMatchObject({ total: 3, omitted: 2, truncated: true, results: [{ references: [app, node] }] });
-    for (const tool of [projectGraphTool, moduleDependenciesTool]) {
+    for (const tool of [projectGraphTool, moduleDependenciesTool, findCircularImportsTool]) {
       const schema = z.object(tool.inputSchema);
       for (const bad of [{ cap: 501 }, { files: [] }, { files: [''] }, { project: '' }]) expect(schema.safeParse(bad).success).toBe(false);
+    }
+    expect(z.object(findCircularImportsTool.inputSchema).safeParse({ includeTypeOnly: 'true' }).success).toBe(false);
+  });
+
+  it('find_circular_imports caps complete groups after deduplication, even past 100 repeated sites', async () => {
+    const { write, load, cycles } = solution();
+    const loops = Array.from({ length: 101 }, (_, index) => 'self' + index);
+    write(root, { files: ['a.ts', 'b.ts', ...loops.map((name) => name + '.ts')] });
+    write('a.ts', "import './b';\n".repeat(101));
+    write('b.ts', "import './a';");
+    for (const name of loops) write(name + '.ts', "import './" + name + "';");
+    await load();
+    const first = { project: root, files: ['a.ts', 'b.ts'], incomplete: false };
+    for (const cap of [undefined, 1, 500]) {
+      const answer = await cycles({ cap });
+      const count = Math.min(cap ?? 100, 102);
+      expect(answer).toMatchObject({ total: 102, omitted: 102 - count, truncated: count < 102 });
+      expect(answer.results).toHaveLength(count);
+      expect(answer.results[0]).toEqual(first);
+    }
+    expect(await cycles({ files: ['a.ts', 'b.ts', 'self0.ts'], cap: 1 })).toMatchObject({
+      results: [first], total: 2, omitted: 1, truncated: true,
+    });
+    await expect(cycles({ files: ['a.ts', 'missing.ts'], cap: 1 })).rejects.toMatchObject({ code: 'FileNotFound' });
+  });
+
+  function linkedRoot() {
+    const fixture = solution();
+    const { dir, link, write, rt } = fixture;
+    mkdirSync(join(dir, 'real'));
+    link('real', 'link');
+    write('real/a.ts', "import './a';");
+    const config = join(dir, 'link', root);
+    const load = () => rt.load(config);
+    const verifyMembers = (expected: string[][]) => {
+      const hosts = buildProjects(resolveTypeScript(dir).ts, config);
+      try {
+        expect(hosts.map((host) => host.getProgram().getSourceFiles()
+          .map((source) => source.fileName).filter((file) => file.endsWith('/a.ts')).sort()))
+          .toEqual(expected.map((files) => files.map((file) => normalizePath(join(dir, 'link', file))).sort()));
+      } finally {
+        for (const host of hosts) host.evict();
+      }
+    };
+    return { ...fixture, load, verifyMembers };
+  }
+
+  const configured = ['a.ts', '../real/a.ts'];
+  const third = '../third/a.ts';
+  const fourth = '../fourth/a.ts';
+  const allMembers = [...configured, third];
+
+  function linkedMembers() {
+    const fixture = linkedRoot();
+    fixture.link('real', 'third');
+    fixture.link('real', 'fourth');
+    fixture.write('real/a.ts', "import './a'; import '../third/a';");
+    return fixture;
+  }
+
+  it.each([false, true])('find_circular_imports replays distinct linked self-edges, import-only third = %s', async (withThird) => {
+    const { write, load, cycles, modules, verifyMembers } = withThird ? linkedMembers() : linkedRoot();
+    write('real/tsconfig.json', { files: configured, ...(withThird ? { compilerOptions: aliasOptions } : {}) });
+    const members = withThird ? allMembers : configured;
+    verifyMembers([members]);
+    await load();
+    const results = members.map((file) => ({ project: root, files: [file], incomplete: false }));
+    const answer = await cycles();
+    expect(answer).toEqual({
+      results, projects: [root], incompleteProjects: [], incomplete: false, total: members.length, omitted: 0, truncated: false,
+    });
+    for (const row of answer.results) {
+      const { project, files } = row;
+      expect(await cycles({ project, files, cap: 1 })).toMatchObject({ results: [row], total: 1, omitted: 0, truncated: false });
+      expect(await cycles({ files })).toMatchObject({ results: [row], total: 1 });
+    }
+    expect(await cycles({ files: [...configured, ...configured], cap: 1 })).toMatchObject({
+      results: [results[0]], total: 2, omitted: 1, truncated: true,
+    });
+    if (withThird) {
+      for (const project of [undefined, root]) {
+        await expect(cycles({ project, files: [fourth] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+        await expect(modules({ project, files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+      }
+    }
+  });
+
+  const owner = 'owner.json';
+  const healthy = 'healthy.json';
+
+  function linkedSiblings(ownerFiles: string[]) {
+    const fixture = linkedMembers();
+    const { write } = fixture;
+    write('real/tsconfig.json', { files: [], ...references(owner, healthy) });
+    write('real/owner.json', { files: ownerFiles, compilerOptions: { ...aliasOptions, noResolve: true } });
+    write('real/healthy.json', { files: configured, compilerOptions: aliasOptions });
+    return fixture;
+  }
+
+  it('find_circular_imports accepts an exact import-only spelling only in the selected Program', async () => {
+    const { load, cycles, verifyMembers } = linkedSiblings(configured);
+    verifyMembers([configured, allMembers]);
+    await load();
+    expect(await cycles({ project: healthy, files: [third] })).toMatchObject({
+      results: [{ project: healthy, files: [third], incomplete: false }], total: 1,
+    });
+    for (const project of [undefined, owner]) {
+      await expect(cycles({ project, files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    }
+    for (const project of [undefined, owner, healthy]) {
+      await expect(cycles({ project, files: [fourth] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    }
+  });
+
+  it.each(['SourceUnreadable', 'InvalidTsconfig'])('find_circular_imports preserves %s before ambiguous owner fallback', async (code) => {
+    const { load, write, cycles } = linkedSiblings(code === 'SourceUnreadable' ? ['a.ts', 'missing.ts'] : ['a.ts']);
+    await load();
+    if (code === 'InvalidTsconfig') write('real/owner.json', '{ broken');
+    const answer = await cycles({ project: healthy });
+    expect(answer).toMatchObject({
+      projects: [healthy], failed: [{ project: owner, code }], incomplete: true,
+      results: allMembers.map((file) => ({ project: healthy, files: [file], incomplete: false })),
+    });
+    const { project, files } = answer.results.find((row) => row.files[0] === third)!;
+    for (const selected of [files, [fourth], ['a.ts']]) {
+      await expect(cycles({ project, files: selected, cap: 1 })).rejects.toMatchObject({
+        code, message: expect.stringContaining(owner),
+      });
+    }
+  });
+
+  it('find_circular_imports preserves distinct linked config addresses on replay', async () => {
+    const { write, load, cycles } = linkedRoot();
+    const projects = ['child.json', '../real/child.json'];
+    write('real/tsconfig.json', { files: [], ...references('./child.json', '../real/child.json') });
+    write('real/child.json', { files: ['a.ts'] });
+    await load();
+    const answer = await cycles();
+    expect(answer).toEqual({
+      projects, results: projects.map((project, i) => ({ project, files: [configured[i]], incomplete: false })),
+      total: 2, omitted: 0, truncated: false, incomplete: false, incompleteProjects: [],
+    });
+    for (const row of answer.results) {
+      const { project, files } = row;
+      expect(await cycles({ project, files, cap: 1 })).toMatchObject({ results: [row], total: 1 });
     }
   });
 

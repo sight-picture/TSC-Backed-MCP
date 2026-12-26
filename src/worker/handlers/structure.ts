@@ -1,4 +1,5 @@
 import { statSync } from 'node:fs';
+import { importCycles } from '../../analysis/import-cycles.js';
 import { physicalRootLookup, type ModuleFact, type ModuleGraph } from '../../compiler/project.js';
 import { errorCodeOf } from '../../core/error-codes.js';
 import { ownerMap, NoOwnerError } from '../../core/ownership.js';
@@ -40,12 +41,15 @@ function intArg(name: string, raw: unknown, fallback: number, min: number, max: 
   return v;
 }
 
+function distinctAliases(candidates: string[]): string[] {
+  return [...new Map(candidates.map((name) => [pathKey(name), name])).values()];
+}
+
 function uniqueAlias(file: string, candidates: string[]): string | undefined {
-  const distinct = new Map(candidates.map((name) => [pathKey(name), name]));
-  if (distinct.size > 1) {
-    throw new InvalidArgumentError(`Ambiguous path ${echo(file)}. Use an exact spelling: ${[...distinct.values()].join(', ')}`);
+  if (candidates.length > 1) {
+    throw new InvalidArgumentError(`Ambiguous path ${echo(file)}. Use an exact spelling: ${candidates.join(', ')}`);
   }
-  return distinct.values().next().value;
+  return candidates[0];
 }
 
 function graphRequest(state: WorkerState, req: WorkerRequest) {
@@ -53,9 +57,8 @@ function graphRequest(state: WorkerState, req: WorkerRequest) {
   const configs = new Map(topology.map(({ path }) => [pathKey(path), path]));
   const owners = ownerMap(projects, (host) => host.node.fileNames);
   let aliases: ReturnType<typeof physicalRootLookup> | undefined;
-  const owner = (file: string) => {
-    const exact = owners.get(pathKey(file));
-    if (exact) return exact;
+  const configuredRoots = (file: string) => {
+    if (owners.has(pathKey(file))) return [file];
     assertIsFile(file);
     if (!aliases) {
       const roots = new Map<string, string>();
@@ -66,7 +69,10 @@ function graphRequest(state: WorkerState, req: WorkerRequest) {
       }
       aliases = physicalRootLookup(roots.values());
     }
-    const match = uniqueAlias(file, aliases(file));
+    return distinctAliases(aliases(file));
+  };
+  const owner = (file: string) => {
+    const match = uniqueAlias(file, configuredRoots(file));
     return match === undefined ? undefined : owners.get(pathKey(match));
   };
   const missingOwner = (file: string) => new NoOwnerError(file, projects.map((p) => p.node.path));
@@ -74,10 +80,11 @@ function graphRequest(state: WorkerState, req: WorkerRequest) {
   const cap = intArg('cap', req.cap, USAGE_DEFAULT_CAP, 1, MAX_CAP);
   let project: string | undefined;
   if (typeof req.project === 'string') {
-    project = configs.get(pathKey(req.project)) ?? uniqueAlias(req.project, physicalRootLookup(configs.values())(req.project));
+    project = configs.get(pathKey(req.project)) ??
+      uniqueAlias(req.project, distinctAliases(physicalRootLookup(configs.values())(req.project)));
     if (!project) throw new InvalidArgumentError(`Unknown project ${echo(req.project)}`);
   }
-  return { projects, topology, failed, owners, owner, files, project, cap, missingOwner };
+  return { projects, topology, failed, owners, configuredRoots, owner, files, project, cap, missingOwner };
 }
 
 function failedStatus(path: string): 'missing' | 'broken' {
@@ -90,13 +97,12 @@ function failedStatus(path: string): 'missing' | 'broken' {
   }
 }
 
-function inRootFirst<T>(state: WorkerState, rows: T[], path: (row: T) => string): T[] {
+function inRootFirst<T>(state: WorkerState, rows: T[], path: (row: T, isExternal: (file: string) => boolean) => string): T[] {
   const root = parentDir(state.tsconfigPath);
   const inside: T[] = [];
   const outside: T[] = [];
   const external = new Map<string, boolean>();
-  for (const row of rows) {
-    const file = path(row);
+  const isExternal = (file: string) => {
     if (!external.has(file)) {
       try {
         assertWithinRoot(file, root);
@@ -106,7 +112,10 @@ function inRootFirst<T>(state: WorkerState, rows: T[], path: (row: T) => string)
         external.set(file, true);
       }
     }
-    (external.get(file) ? outside : inside).push(row);
+    return external.get(file)!;
+  };
+  for (const row of rows) {
+    (isExternal(path(row, isExternal)) ? outside : inside).push(row);
   }
   return [...inside, ...outside];
 }
@@ -140,7 +149,7 @@ function projectGraph(state: WorkerState, req: WorkerRequest) {
   };
 }
 
-function moduleDependencies(state: WorkerState, req: WorkerRequest) {
+function moduleRequest(state: WorkerState, req: WorkerRequest) {
   const request = graphRequest(state, req);
   const graphs = new Map<string, ModuleGraph>();
   const failures = new Map<string, unknown>();
@@ -158,32 +167,60 @@ function moduleDependencies(state: WorkerState, req: WorkerRequest) {
     if (detail !== undefined) throw new InvalidTsconfigError(request.project, detail);
     if (failures.has(request.project)) throw failures.get(request.project);
   }
-  for (const file of request.files.values()) {
-    const host = request.owner(file);
-    if (!host) continue;
+  const checkOwner = (host: (typeof request.projects)[number]) => {
     assertOwnerHealthy(state, host);
     if (failures.has(host.node.path)) throw failures.get(host.node.path);
-  }
+  };
+  return { ...request, graphs, checkOwner };
+}
+
+type ModuleRequest = ReturnType<typeof moduleRequest>;
+
+function selectSources(request: ModuleRequest) {
+  const { graphs, project, files } = request;
   // Only an explicitly selected healthy empty config can answer without a host.
   // Otherwise, if every host failed, surface the first failure in graph order.
-  if (!graphs.size && !request.project) {
-    const first = request.projects[0]!;
-    assertOwnerHealthy(state, first);
-    throw failures.get(first.node.path);
-  }
+  if (!graphs.size && !project) request.checkOwner(request.projects[0]!);
 
   const matched = new Set<string>();
-  const facts: ModuleFact[] = [];
-  for (const [project, graph] of graphs) {
-    if (request.project && project !== request.project) continue;
+  const selection = new Map<string, Set<string>>();
+  for (const [name, graph] of graphs) {
+    if (project && name !== project) continue;
     const selected = new Set<string>();
-    for (const [key, file] of request.files) {
-      const source = graph.sources.get(key) ?? uniqueAlias(file, graph.aliases(file));
+    for (const [key, file] of files) {
+      const source = graph.sources.get(key) ?? uniqueAlias(file, distinctAliases(graph.aliases(file)));
       if (source) {
         matched.add(key);
         selected.add(pathKey(source));
       }
     }
+    selection.set(name, selected);
+  }
+  for (const [key, file] of files) {
+    if (!matched.has(key)) throw request.missingOwner(file);
+  }
+  return selection;
+}
+
+function moduleCoverage(request: ModuleRequest) {
+  const incompleteProjects = [...request.graphs].filter(([, graph]) => graph.incomplete).map(([project]) => project);
+  return {
+    projects: [...request.graphs.keys()],
+    failed: request.failed,
+    incompleteProjects,
+    incomplete: request.failed.length > 0 || incompleteProjects.length > 0,
+  };
+}
+
+function moduleDependencies(state: WorkerState, req: WorkerRequest) {
+  const request = moduleRequest(state, req);
+  for (const file of request.files.values()) {
+    const host = request.owner(file);
+    if (host) request.checkOwner(host);
+  }
+  const facts: ModuleFact[] = [];
+  for (const [project, selected] of selectSources(request)) {
+    const graph = request.graphs.get(project)!;
     const rows = graph.facts.filter((fact) => !request.files.size || selected.has(pathKey(fact.source)));
     rows.sort((a, b) => {
       const left = pathKey(a.source);
@@ -192,26 +229,77 @@ function moduleDependencies(state: WorkerState, req: WorkerRequest) {
     });
     facts.push(...rows);
   }
-  for (const [key, file] of request.files) {
-    if (matched.has(key)) continue;
-    throw request.missingOwner(file);
-  }
-  const incompleteProjects = [...graphs].filter(([, graph]) => graph.incomplete).map(([project]) => project);
   return {
     ...capList(inRootFirst(state, facts, (fact) => fact.source), request.cap),
-    projects: [...graphs.keys()],
-    failed: request.failed,
-    incompleteProjects,
-    incomplete: request.failed.length > 0 || incompleteProjects.length > 0,
+    ...moduleCoverage(request),
   };
+}
+
+function checkCycleOwners(request: ModuleRequest) {
+  for (const [key, file] of request.files) {
+    const roots = request.configuredRoots(file);
+    const owners = new Set(roots.map((root) => request.owners.get(pathKey(root))!));
+    for (const host of request.projects) {
+      if (owners.has(host)) request.checkOwner(host);
+    }
+    // An exact import-only source can distinguish otherwise ambiguous configured roots.
+    // Each selected Program still has to resolve its own spelling independently.
+    if (roots.length > 1) {
+      const exact = [...request.graphs].some(([project, graph]) =>
+        (!request.project || project === request.project) && graph.sources.has(key));
+      if (!exact) uniqueAlias(file, roots);
+    }
+  }
+}
+
+function projectCycles(graph: ModuleGraph, includeTypeOnly: boolean) {
+  const adjacency = new Map<string, Set<string>>();
+  for (const key of graph.sources.keys()) adjacency.set(key, new Set());
+  for (const fact of graph.facts) {
+    if (fact.resolution !== 'file' || (fact.typeOnly && !includeTypeOnly)) continue;
+    let target = pathKey(fact.target);
+    if (!adjacency.has(target)) {
+      const candidates = distinctAliases(graph.aliases(fact.target));
+      if (candidates.length > 1) graph.incomplete = true;
+      if (candidates.length !== 1) continue;
+      target = pathKey(candidates[0]!);
+    }
+    adjacency.get(pathKey(fact.source))!.add(target);
+  }
+  const groups = importCycles(adjacency);
+  for (const group of groups) group.sort();
+  groups.sort(([a], [b]) => a! < b! ? -1 : a! > b! ? 1 : 0);
+  return groups;
+}
+
+function findCircularImports(state: WorkerState, req: WorkerRequest) {
+  const request = moduleRequest(state, req);
+  checkCycleOwners(request);
+  const selection = selectSources(request);
+  const rows = [];
+  for (const [project, graph] of request.graphs) {
+    const groups = projectCycles(graph, req.includeTypeOnly === true);
+    const selected = selection.get(project);
+    if (!selected) continue;
+    for (const group of groups) {
+      if (request.files.size && !group.some((key) => selected.has(key))) continue;
+      const files = group.map((key) => graph.sources.get(key)!);
+      rows.push({ project, files, incomplete: graph.incomplete });
+    }
+  }
+  const ordered = inRootFirst(state, rows, ({ files }, isExternal) =>
+    files.find((file) => !isExternal(file)) ?? files[0]!);
+  return { ...capList(ordered, request.cap), ...moduleCoverage(request) };
 }
 
 export type RawProjectGraph = ReturnType<typeof projectGraph>;
 export type RawModuleDependencies = ReturnType<typeof moduleDependencies>;
+export type RawCircularImports = ReturnType<typeof findCircularImports>;
 
 export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   ['projectGraph', projectGraph],
   ['moduleDependencies', moduleDependencies],
+  ['findCircularImports', findCircularImports],
   [
     'syntaxTree',
     (state, req) => {

@@ -8,6 +8,7 @@ describe('worker handler registry', () => {
       'diagnosticDetails',
       'documentSymbols',
       'enclosingSymbol',
+      'findCircularImports',
       'findImplementations',
       'findReferences',
       'gotoDefinition',
