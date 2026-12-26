@@ -1,6 +1,6 @@
 # catalog-s2-layer-rules
 
-**row:** `catalog-s2-layer-rules` · **pri:** `Medium` · **size:** `L` · **deps:** `catalog-s2-module-graph`
+**row:** `catalog-s2-layer-rules` · **pri:** `Medium` · **size:** `L`
 
 ## Anchors
 
