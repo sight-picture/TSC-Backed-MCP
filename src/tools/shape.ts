@@ -1,7 +1,7 @@
 import { isAbsolute, relative, resolve } from 'node:path';
 import type {
   RawCircularImports, RawCohesionMetrics, RawComplexityMetrics, RawCouplingMetrics, RawLayerViolations,
-  RawModuleDependencies, RawProjectGraph,
+  RawModuleDependencies, RawProjectGraph, RawUnusedSymbols,
 } from '../worker/handlers/structure.js';
 import type { DiagnosticReport, Summary } from '../core/diagnostics-summary.js';
 import type { ChainLink } from '../core/enclosing.js';
@@ -70,6 +70,22 @@ function graphPaths(rootDir: string) {
     ...(external.size ? { external: [...external] } : {}),
   });
   return { path, envelope };
+}
+
+export function unusedSymbolsResult(raw: RawUnusedSymbols, rootDir: string) {
+  const { path, envelope } = graphPaths(rootDir);
+  const results = raw.items.map((row) => ({ ...row, project: path(row.project), source: path(row.source) }));
+  const roots = raw.roots.map((root) => ({
+    ...root, project: path(root.project), source: path(root.source),
+    ...(root.manifest ? { manifest: path(root.manifest) } : {}),
+  }));
+  const coverage = raw.coverage.map((gap) => ({
+    ...gap, ...(gap.project ? { project: path(gap.project) } : {}),
+    ...(gap.source ? { source: path(gap.source) } : {}),
+    ...(gap.manifest ? { manifest: path(gap.manifest) } : {}),
+    ...(gap.target ? { target: path(gap.target) } : {}),
+  }));
+  return { results, roots, coverage, incompleteProjects: raw.incompleteProjects.map(path), ...envelope(raw) };
 }
 
 export function projectGraphResult(raw: RawProjectGraph, rootDir: string) {

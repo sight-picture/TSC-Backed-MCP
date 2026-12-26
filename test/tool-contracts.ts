@@ -9,6 +9,7 @@ import { documentSymbolsTool } from '../src/tools/document-symbols.js';
 import { enclosingSymbolTool } from '../src/tools/enclosing-symbol.js';
 import { findCircularImportsTool } from '../src/tools/find-circular-imports.js';
 import { findImplementationsTool } from '../src/tools/find-implementations.js';
+import { findUnusedSymbolsTool } from '../src/tools/find-unused-symbols.js';
 import { findReferencesTool } from '../src/tools/find-references.js';
 import { getCohesionMetricsTool } from '../src/tools/get-cohesion-metrics.js';
 import { getComplexityMetricsTool } from '../src/tools/get-complexity-metrics.js';
@@ -98,6 +99,20 @@ export const CONTRACTS: Contract[] = [
           sourceLayer: 1, targetLayer: 0, kind: 'import', typeOnly: false, line: 1, character: 43,
         }],
         unmatchedLayerPatterns: [], total: 1, incomplete: false,
+      });
+    },
+  },
+  {
+    name: 'find_unused_symbols excludes shapes used by the public use module',
+    tool: findUnusedSymbolsTool,
+    args: () => ({ entryPoints: ['src/use.ts'], files: ['src/shapes.ts'] }),
+    check: (r) => {
+      expect(r).toMatchObject({
+        results: ['Leaf', 'Abs', 'Impl'].map((name) => ({
+          name, evidence: 'export', project: 'tsconfig.json', source: 'src/shapes.ts', incomplete: false,
+        })),
+        roots: [{ project: 'tsconfig.json', source: 'src/use.ts', origin: 'explicit', role: 'public' }],
+        total: 3, omitted: 0, truncated: false, incomplete: false, coverage: [],
       });
     },
   },

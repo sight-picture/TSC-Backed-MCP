@@ -10,6 +10,7 @@ export const TS_API_MEMBERS = [
   'getReferencesAtPosition',
   'getNavigationTree',
   'getSemanticDiagnostics',
+  'getSuggestionDiagnostics',
   'getSyntacticDiagnostics',
   'organizeImports',
   'getCodeFixesAtPosition',

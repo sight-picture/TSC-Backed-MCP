@@ -1,11 +1,14 @@
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { existsSync, mkdirSync, realpathSync, symlinkSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { checkLayerViolationsTool } from '../../src/tools/check-layer-violations.js';
 import { getCouplingMetricsTool } from '../../src/tools/get-coupling-metrics.js';
 import { projectGraphTool } from '../../src/tools/project-graph.js';
+import { reachable, type Binding } from '../../src/analysis/unused-symbols.js';
 import { importCycles } from '../../src/analysis/import-cycles.js';
+import { findUnusedSymbolsTool } from '../../src/tools/find-unused-symbols.js';
 import { findCircularImportsTool } from '../../src/tools/find-circular-imports.js';
 import { moduleDependenciesTool } from '../../src/tools/module-dependencies.js';
 import { projectDiagnosticsTool } from '../../src/tools/project-diagnostics.js';
@@ -31,6 +34,10 @@ afterEach(() => {
 });
 
 const work = (version: string, fixture: 'flat' | 'solution'): string => matrixCopy(version, fixture, scratch);
+
+it('find_unused_symbols registers a read-only tool', () => {
+  expect(SPINE_TOOLS.map((tool) => tool.name)).toContain('find_unused_symbols');
+});
 
 it('uses the installer version list for matrix coverage', () => {
   expect(VERSIONS).toBe(installerVersions);
@@ -127,6 +134,535 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     const coupling = (args: Parameters<typeof getCouplingMetricsTool.run>[1] = {}) => getCouplingMetricsTool.run(rt, args);
     return { rt, dir, write, link, load, configs, modules, cycles, violations, coupling };
   }
+
+  function unusedFixture() {
+    const fixture = solution();
+    const { rt, write, load } = fixture;
+    const scan = (args: Parameters<typeof findUnusedSymbolsTool.run>[1] = {}) => findUnusedSymbolsTool.run(rt, args);
+    const configure = (files: string[], compilerOptions: object = {}) =>
+      write(root, { files, compilerOptions: { types: [], module: 'esnext', moduleResolution: 'bundler', ...compilerOptions } });
+    const names = async (args: Parameters<typeof scan>[0]) => (await scan(args)).results.map((row) => row.name);
+    return { ...fixture, configure, scan, names };
+  }
+
+  it.each([false, true])('find_unused_symbols maps compiler spans to unused leaves with unused checks %s', async (enabled) => {
+    const { write, load, scan, configure } = unusedFixture();
+    configure(['main.ts'], { noUnusedLocals: enabled, noUnusedParameters: enabled });
+    write('lib.ts', 'export default 1; export const used=1, unused=1, whole=1; export type Keep=string; export type Drop=string');
+    const source = "import base, { used, unused } from './lib';\nimport type { Keep, Drop } from './lib';\nimport * as ns from './lib';\nimport { whole } from './lib';\nconst hidden = 1;\ntype U = string;\nfunction one<A>(param: number) {}\nfunction both<B,C>() {}\nfunction pair<D,E>(arg:D) { return arg }\nclass Holder { private field = 1; #hidden = 2; private get status() { return 1 } }\nconst a=1, b=2;\nconst c=1, d=2;\nconst {key: alias, sub: [first, , ...rest]} = {key: 1, sub: [1,2,3]};\nconst {x, y: z = 0} = {x:1, y:2};\nconst publicName = base + used + c + x;\nexport { publicName, one, both, pair, Holder };\nexport type Good = Keep;\nconst bad: number = \"bad\";\nexport { bad };\nexport class Other { constructor(private prop: string) {} }\nconst {u, v: w} = {u:1,v:2};";
+    write('main.ts', source);
+    await load();
+    const expected = [
+      ['hidden', 6133], ['U', 6196], ['A', 6133], ['param', 6133], ['B', 6205], ['C', 6205], ['E', 6133],
+      ['field', 6133], ['#hidden', 6133], ['status', 6133], ['a', 6199], ['b', 6199], ['d', 6133], ['alias', 6133], ['first', 6133], ['rest', 6133],
+      ['z', 6133], ['prop', 6138], ['u', 6198], ['w', 6198],
+    ] as const;
+    const rows = (await scan({ entryPoints: ['main.ts'], files: ['main.ts'] })).results;
+    expect(rows.map((row) => [row.name, 'code' in row ? row.code : null])).toEqual(expected);
+    for (const row of rows) {
+      expect(row.evidence).toBe('local');
+      expect(source.slice(row.start, row.start + row.length)).toBe(row.name);
+      const prefix = source.slice(0, row.start).split('\n');
+      expect([row.line, row.character]).toEqual([prefix.length, prefix.at(-1)!.length + 1]);
+    }
+  });
+
+  it('find_unused_symbols follows aliases through helpers and rejects disconnected cycles', async () => {
+    const { write, load, configure, names } = unusedFixture();
+    configure(['main.ts', 'alternate.ts']);
+    write('main.ts', "import { live as go, idle } from './lib'; import './effects'; go()");
+    write('alternate.ts', "import { idle } from './lib'; idle()");
+    write('effects.ts', "import { side } from './lib'; side()");
+    write('lib.ts', [
+      'export function live() { return helper() }',
+      'function helper() { return leaf() }',
+      'export function leaf() { return 1 }',
+      'export function idle() { return dead() }',
+      'export function dead() { return 2 }',
+      'export function left() { return right() }',
+      'export function right() { return left() }',
+      'export function self() { return self() }',
+      'export function side() {}',
+    ].join('\n'));
+    await load();
+    expect(await names({ entryPoints: ['main.ts'] })).toEqual(['idle', 'dead', 'left', 'right', 'self']);
+    expect(await names({ entryPoints: ['alternate.ts'] })).toEqual(['live', 'leaf', 'left', 'right', 'self', 'side']);
+  });
+
+  it('find_unused_symbols exposes the selected public slots, including declaration barrels', async () => {
+    const { write, load, configure, names } = unusedFixture();
+    configure(['main.ts', 'api.d.ts']);
+    write('main.ts', "export { original as publicName, original as also, default } from './lib'; export * from './star'; export * as nested from './nested'");
+    write('lib.ts', 'export const original=1, dead=2; export default function () { return original }');
+    write('star.ts', 'export default function hidden() {} export const exposed=1');
+    write('nested.ts', 'export const all=1; export type T=string');
+    write('api.d.ts', "export * from './middle'");
+    write('middle.d.ts', "export type { X } from './impl'");
+    write('impl.ts', 'export interface X {} export interface Y {}');
+    write('package.json', { types: './api.d.ts' });
+    await load();
+    expect(await names({ entryPoints: ['main.ts'] })).toEqual(['Y', 'dead', 'hidden']);
+  });
+
+  it('find_unused_symbols matches compiler output paths using imported inputs outside config roots', async () => {
+    const { write, load, configure, scan } = unusedFixture();
+    configure(['src/index.ts'], { outDir: 'dist', declaration: true, declarationDir: 'types' });
+    write('src/index.ts', "import { helper } from '../helper'; export const exposed = helper()");
+    write('helper.ts', 'export function helper() { return 1 } export const unused=2');
+    write('package.json', { main: './dist/src/index.js', types: 'types/src/index.d.ts' });
+    await load();
+    const result = await scan();
+    expect(result.roots).toEqual(['main', 'types'].map((field) => ({
+      project: root, source: 'src/index.ts', manifest: 'package.json', role: 'public', origin: 'package', field,
+    })));
+    expect(result.results.map((row) => row.name)).toEqual(['unused']);
+    expect(result.incomplete).toBe(false);
+    write('package.json', { main: './dist/index.js' });
+    expect(await scan()).toMatchObject({ roots: [], incomplete: true });
+  });
+
+  it('find_unused_symbols keeps actual root pairs and both resolutions across sibling aliases', async () => {
+    const { write, link, load, scan, names } = unusedFixture();
+    write(root, { files: [], ...references(app, node) });
+    write('src/main.ts', "import { used } from 'dep'; used()");
+    write('src/other.ts', 'export const separate=1');
+    link('src', 'alias');
+    for (const [project, prefix, dep] of [[app, 'src', 'left'], [node, 'alias', 'right']] as const) {
+      write(project, { files: [prefix + '/main.ts', dep + '.ts', ...(project === app ? ['src/other.ts'] : [])],
+        compilerOptions: { types: [], module: 'esnext', moduleResolution: 'bundler', paths: { dep: ['./' + dep + '.ts'] } } });
+      write(dep + '.ts', 'export function used() {} export const ' + dep + '=1');
+    }
+    await load();
+    const args = { entryPoints: ['src/main.ts', 'src/other.ts', 'src/main.ts'] };
+    const expected = [[app, 'src/main.ts'], [node, 'alias/main.ts'], [app, 'src/other.ts']];
+    for (const filter of [{}, { project: node, files: ['right.ts'] }]) {
+      const result = await scan({ ...args, ...filter });
+      expect(result.roots.map(({ project, source }) => [project, source])).toEqual(expected);
+      expect(result.results.map(({ name }) => name)).toEqual(filter.project ? ['right'] : ['left', 'right']);
+    }
+    const aliases = await scan({ entryPoints: ['src/main.ts', 'alias/main.ts'] });
+    expect.soft(aliases.roots.map(({ project, source }) => [project, source])).toEqual(expected.slice(0, 2));
+    expect.soft(aliases.incompleteProjects).toEqual([app, node]);
+    expect.soft(aliases.coverage).toEqual(expect.arrayContaining([
+      expect.objectContaining({ project: app, source: 'src/main.ts', reason: 'inconsistent-resolution' }),
+      expect.objectContaining({ project: node, source: 'alias/main.ts', reason: 'inconsistent-resolution' }),
+    ]));
+    write('package.json', { main: 'src/main.ts' });
+    const packaged = await scan({ project: node, files: ['right.ts'] });
+    expect.soft(packaged.roots.map(({ project, source }) => [project, source])).toEqual(expected.slice(0, 2));
+    expect.soft(packaged.results.map(({ name }) => name)).toEqual(['right']);
+    link('src', 'third');
+    await expect(names({ project: app, entryPoints: ['third/main.ts'] })).rejects.toThrow(/Ambiguous/);
+  });
+
+  it('find_unused_symbols refreshes conditional, wildcard, nested and executable package entries', async () => {
+    const { write, load, configure, scan, names } = unusedFixture();
+    configure(['src/cli.ts', 'src/a.ts', 'src/b.ts', 'src/blocked.ts', 'src/override.ts', 'src/x.ts', 'src/extra.ts']);
+    write('src/cli.ts', "import { run } from './run'; run(); export const util=1");
+    write('src/run.ts', 'export function run() {} export const uncalled=1');
+    for (const name of ['a', 'b', 'blocked', 'override', 'x', 'extra']) write('src/' + name + '.ts', 'export const ' + name + '=1');
+    write('src/package.json', { bin: { command: 'cli.ts' }, typings: 'x.ts' });
+    write('package.json', { exports: {
+      '.': { import: ['./src/a.ts', './src/b.ts'], types: './src/x.ts' },
+      './*': './src/*.ts', './blocked': null, './override': './src/a.ts',
+      './cli': null, './run': null, './extra': null,
+    } });
+    await load();
+    const result = await scan();
+    expect(result.incomplete).toBe(false);
+    expect(result.results.map((row) => row.name)).toEqual(['blocked', 'util', 'extra', 'override', 'uncalled']);
+    expect(result.roots).toContainEqual({ project: root, source: 'src/cli.ts', manifest: 'src/package.json',
+      origin: 'package', role: 'execution', field: 'bin' });
+    expect(await names({ entryPoints: ['src/extra.ts'] })).toEqual(['blocked', 'util', 'override', 'uncalled']);
+    write('src/package.json', { bin: 'cli.ts', module: './cli.ts' });
+    expect(await names()).toEqual(['blocked', 'extra', 'override', 'uncalled']);
+  });
+
+  it.each([{ noEmit: true }, { outFile: 'dist/index.js', module: 'amd' }, { rootDir: 'src' }])(
+    'find_unused_symbols declines uncertain output origins under %j but accepts direct sources', async (options) => {
+      const { write, load, configure, scan } = unusedFixture();
+      configure(['src/index.ts'], { outDir: 'dist', ...options });
+      write('src/index.ts', "import '../helper'; export const actual=1");
+      write('helper.ts', 'export const helper=1');
+      write('package.json', { main: 'dist/index.js', module: 'src/index.ts' });
+      await load();
+      const result = await scan();
+      expect(result.roots.map((r) => r.field)).toEqual(['module']);
+      expect(result).toMatchObject({ incomplete: true, coverage: [{ manifest: 'package.json', field: 'main', reason: 'unresolved-entry' }] });
+    },
+  );
+
+  it('find_unused_symbols preserves provisional coverage and local evidence outside the output filters', async () => {
+    const { write, load, configure, scan } = unusedFixture();
+    configure(['main.ts', 'other.ts']);
+    write('main.ts', 'export const dead=1; const local=0');
+    write('other.ts', "import './missing'; export function lazy(path: string) { return import(path) }");
+    await load();
+    const result = await scan({ files: ['main.ts'], cap: 1 });
+    expect(result).toMatchObject({ roots: [], incomplete: true, incompleteProjects: [root], total: 2,
+      omitted: 1, truncated: true, results: [{ name: 'dead', evidence: 'export', incomplete: true }] });
+    expect(result.coverage.map((gap) => gap.reason).sort()).toEqual(['no-roots', 'nonliteral', 'unresolved']);
+    expect((await scan({ files: ['main.ts'] })).results[1]).toMatchObject({ name: 'local', code: 6133 });
+    await expect(scan({ entryPoints: ['missing.ts'] })).rejects.toThrow(/missing.ts/);
+    await expect(scan({ entryPoints: ['src'] })).rejects.toThrow(/directory/);
+    await expect(scan({ entryPoints: ['main.ts'], files: ['other.ts'], project: root })).resolves.toMatchObject({
+      results: [{ name: 'lazy' }], roots: [{ source: 'main.ts' }],
+    });
+  });
+
+  it('find_unused_symbols deduplicates aliases before capping and preserves public entry provenance', async () => {
+    const { write, load, configure, scan, dir } = unusedFixture();
+    configure(['entry.ts', 'barrel.ts', 'members.ts']);
+    write('entry.ts', 'export const publicName=1');
+    write('barrel.ts', "export * from './members'; export { v0 as alias } from './members'");
+    const names = Array.from({ length: 101 }, (_, i) => 'v' + i);
+    write('members.ts', names.map((name) => 'export const ' + name + '=1;').join('\n'));
+    await load();
+    for (const cap of [undefined, 1, 500]) {
+      const result = await scan({ entryPoints: ['entry.ts', join(dir, 'entry.ts')], ...(cap ? { cap } : {}) });
+      const count = Math.min(cap ?? 100, names.length);
+      expect(result).toMatchObject({ total: 101, omitted: 101 - count, truncated: count < 101, incomplete: false });
+      expect(result.roots).toHaveLength(1);
+      expect(result.results.map((row) => row.name)).toEqual(names.slice(0, count));
+      expect(result.coverage).toEqual([]);
+    }
+    const row = (await scan({ entryPoints: ['entry.ts'], cap: 1 })).results[0]!;
+    expect((await scan({ entryPoints: [join(dir, 'entry.ts')], project: row.project, files: [row.source], cap: 1 })).results).toEqual([row]);
+    const schema = z.object(findUnusedSymbolsTool.inputSchema);
+    for (const args of [{ cap: 0 }, { cap: 501 }, { entryPoints: [] }, { entryPoints: [''] }]) {
+      expect(schema.safeParse(args).success).toBe(false);
+    }
+  });
+
+  it('find_unused_symbols distinguishes shorthand, shadowed names, overloads, types and literal namespace members', async () => {
+    const { write, load, configure, names } = unusedFixture();
+    configure(['main.ts', 'other.ts']);
+    write('main.ts', [
+      "import * as ns from './lib'; import { same, over } from './lib';",
+      "export const value = { same }; export const typed: ns.T = ns['live'];",
+      'export function consumer() { const same = 1; return over(same) }',
+      "export type Another = import('./lib').Other;",
+    ].join('\n'));
+    write('lib.ts', [
+      'export const same=1, live=1, dead=2;',
+      'export type T=number; export type Other=string; export type Unused=string;',
+      'export function over(a: number): number; export function over(a: number) { return a }',
+      'export function unused(a: number): number; export function unused(a: number) { return a }',
+    ].join('\n'));
+    write('other.ts', 'export const same=2');
+    await load();
+    expect(await names({ entryPoints: ['main.ts'] })).toEqual(['dead', 'Unused', 'unused', 'same']);
+  });
+
+  it('find_unused_symbols keeps only healthy project facts and refuses a failed owner even outside the filter', async () => {
+    const { dir, write } = unusedFixture();
+    write('src/app.ts', 'export const lost=1');
+    write('vite.config.ts', 'export const alive=1');
+    const state = initState(join(dir, root), 'ws_unused');
+    const [first, second] = projectsOf(state);
+    const error = new Error('compiler failure');
+    vi.spyOn(first!, 'unusedSymbols').mockImplementation(() => { throw error; });
+    const scan = (args = {}) => handle(state, { kind: 'findUnusedSymbols', ...args });
+    expect(await scan()).toMatchObject({
+      items: [{ name: 'alive', incomplete: true }], incomplete: true,
+      failed: [{ project: first!.node.path, message: error.message }], projects: [second!.node.path],
+    });
+    const project = second!.node.path;
+    const file = join(dir, 'src/app.ts');
+    await expect(scan({ project, entryPoints: [file] })).rejects.toThrow(error);
+    await expect(scan({ project, files: [file] })).rejects.toThrow(error);
+    vi.spyOn(second!, 'unusedSymbols').mockImplementation(() => { throw new Error('second compiler failure'); });
+    await expect(scan()).rejects.toThrow(error);
+  });
+
+  it('find_unused_symbols refuses manifest links and never probes target-controlled paths', async () => {
+    const { dir, write, configure } = unusedFixture();
+    const external = work(version, 'flat');
+    const target = join(external, 'package.json');
+    writeFileSync(target, JSON.stringify({ main: 'main.ts' }));
+    symlinkSync(external, join(dir, 'outside'), 'junction');
+    configure(['main.ts', 'outside/src/index.ts']);
+    write('main.ts', 'export const main=1');
+    const state = initState(join(dir, root), 'ws_manifest');
+    const scan = () => handle(state, { kind: 'findUnusedSymbols' });
+    const host = projectsOf(state)[0]!;
+    const facts = host.unusedSymbols();
+    vi.spyOn(host, 'unusedSymbols').mockReturnValue(facts);
+    const manifest = join(dir, 'package.json');
+    const sentinel = 'sentinel-never-probe';
+    const original = fs.lstatSync;
+    const originalRead = fs.readFileSync;
+    const originalOpen = fs.openSync;
+    const originalStat = fs.statSync;
+    const probes: string[] = [];
+    const record = (path: unknown) => {
+      if (typeof path === 'string') probes.push(normalizePath(path));
+    };
+    const spies = [vi.spyOn(fs, 'lstatSync'), vi.spyOn(fs, 'statSync'), vi.spyOn(fs, 'readFileSync'), vi.spyOn(fs, 'openSync')];
+    try {
+      const stat = vi.mocked(fs.lstatSync);
+      stat.mockImplementation((path, options) => {
+        record(path);
+        return original(path, options);
+      });
+      vi.mocked(fs.readFileSync).mockImplementation((path, options) => {
+        record(path);
+        return originalRead(path, options);
+      });
+      vi.mocked(fs.openSync).mockImplementation((path, flags, mode) => {
+        record(path);
+        return originalOpen(path, flags, mode);
+      });
+      vi.mocked(fs.statSync).mockImplementation((path, options) => {
+        record(path);
+        return originalStat(path, options);
+      });
+      expect(await scan()).toMatchObject({ roots: [], coverage: [{ reason: 'no-roots' }] });
+      write('package.json', { main: '../' + sentinel, module: join(dir, sentinel), types: sentinel,
+        exports: { './*': './[' + sentinel + ']*.ts' } });
+      const invalid = await scan();
+      expect(invalid).toMatchObject({ roots: [], incomplete: true });
+      expect(JSON.stringify(invalid)).not.toContain(sentinel);
+      write('package.json', '{' + sentinel);
+      expect(await scan()).toMatchObject({ roots: [], coverage: [{ reason: 'invalid-manifest' }, { reason: 'no-roots' }] });
+      rmSync(manifest);
+      mkdirSync(manifest);
+      expect(await scan()).toMatchObject({ roots: [], coverage: [{ reason: 'invalid-manifest' }, { reason: 'no-roots' }] });
+      rmSync(manifest, { recursive: true });
+      symlinkSync(target, manifest, 'file');
+      expect(await scan()).toMatchObject({ roots: [], coverage: [{ reason: 'invalid-manifest' }, { reason: 'no-roots' }] });
+      expect(probes.filter((p) => p.includes(sentinel) || p === normalizePath(target) ||
+        p === normalizePath(join(dir, 'outside/package.json')))).toEqual([]);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
+  it('find_unused_symbols protects only reached dynamic and literal require sites', async () => {
+    const { write, configure, load, names } = unusedFixture();
+    configure(['main.ts', 'lib.ts']);
+    write('main.ts', [
+      "export function start() { require('./lib').run(); import('./init') }",
+      "function hidden() { require('./lib').dead(); import('./late') }",
+      'export { hidden as unused } from "./alt"',
+    ].join('\n'));
+    write('alt.ts', 'export const hidden=1');
+    write('lib.ts', 'export function run() {} export function dead() {}');
+    write('init.ts', "import { side } from './lib2'; side()");
+    write('lib2.ts', 'export function side() {} export function late() {}');
+    write('late.ts', "import { late } from './lib2'; late()");
+    await load();
+    expect(await names({ entryPoints: ['main.ts'] })).toEqual(['dead', 'late', 'hidden']);
+  });
+
+  it('find_unused_symbols distinguishes anonymous default exports and export assignments from forwarded names', async () => {
+    const { write, load, configure, scan } = unusedFixture();
+    configure(['main.ts', 'default.ts', 'assigned.ts', 'named.ts']);
+    write('main.ts', "export * from './default'");
+    write('default.ts', 'export default function () { return 1 }');
+    write('assigned.ts', 'export = { x: 1 }');
+    write('named.ts', 'const value=1; export default value');
+    await load();
+    const result = await scan({ entryPoints: ['main.ts'] });
+    expect(result.results.map(({ source, name }) => [source, name])).toEqual([
+      ['assigned.ts', 'export='], ['default.ts', 'default'], ['named.ts', 'value'],
+    ]);
+    expect((await scan({ entryPoints: ['assigned.ts', 'default.ts', 'named.ts'] })).results).toEqual([]);
+  });
+
+  it('find_unused_symbols reports unresolved declaration-only links and conservatively retains namespace escapes', async () => {
+    const { write, configure, load, scan } = unusedFixture();
+    configure(['main.ts', 'api.d.ts']);
+    write('api.d.ts', 'export declare const stated: number');
+    write('main.ts', "import * as ns from './lib'; export function pick(key: string) { return ns[key] }");
+    write('lib.ts', 'export const first=1, second=2');
+    write('package.json', { types: 'api.d.ts' });
+    await load();
+    const result = await scan({ entryPoints: ['main.ts'] });
+    expect(result.results).toEqual([]);
+    expect(result.incomplete).toBe(true);
+    expect(result.coverage.map((gap) => gap.reason).sort()).toEqual(['declaration-only', 'dynamic-member']);
+  });
+
+  it('find_unused_symbols rejects colliding emitted origins and respects an explicit rootDir', async () => {
+    const { write, configure, load, scan } = unusedFixture();
+    configure(['src/index.ts', 'src/index.tsx'], { outDir: 'dist', rootDir: 'src', jsx: 'react-jsx', declaration: true });
+    write('src/index.ts', 'export const first=1');
+    write('src/index.tsx', 'export const second=2');
+    write('package.json', { main: 'dist/index.js' });
+    await load();
+    expect(await scan()).toMatchObject({ roots: [], incomplete: true, coverage: [{ reason: 'ambiguous-entry' }, { reason: 'no-roots' }] });
+    configure(['src/index.ts'], { outDir: 'dist', rootDir: 'src' });
+    await load();
+    expect(await scan()).toMatchObject({ roots: [{ source: 'src/index.ts' }], incomplete: false });
+  });
+
+  it('find_unused_symbols crosses shared declarations and never narrows roots by output project', async () => {
+    const { write, load, scan, dir } = unusedFixture();
+    write(root, { files: [], ...references(app, node) });
+    write(app, { files: ['lib.ts'], compilerOptions: { types: [] } });
+    write(node, { files: ['main.ts', 'lib.ts'], compilerOptions: { types: [], module: 'esnext', moduleResolution: 'bundler' } });
+    write('main.ts', "import { used } from './lib'; used()");
+    write('lib.ts', 'export function used() {} export function peer() {}');
+    await load();
+    const result = await scan({ project: app, files: ['lib.ts'], entryPoints: ['main.ts'] });
+    expect(result).toMatchObject({ results: [{ name: 'peer', project: app }], roots: [{ project: node, source: 'main.ts' }] });
+    await expect(scan({ files: ['main.ts'], project: node, entryPoints: ['main.ts'] })).resolves.toMatchObject({ total: 0 });
+    const second = work(version, 'flat');
+    const { rt } = unusedFixture();
+    await rt.load(join(dir, root));
+    await rt.load(join(second, root));
+    await expect(findUnusedSymbolsTool.run(rt, {})).rejects.toThrow(/workspaceId/);
+  });
+
+  it('find_unused_symbols keeps initializer effects separate from dead closures and merged declarations', async () => {
+    const { write, configure, load, scan } = unusedFixture();
+    configure(['main.ts']);
+    write('main.ts', [
+      "import { eager, dead, merged, hidden } from './lib';",
+      'const start = eager() + 1; export const publicValue = 1;',
+      'export function live() { const never = () => dead(); return merged() }',
+      'const unused = () => hidden();',
+    ].join('\n'));
+    write('lib.ts', [
+      'export function eager() { return 1 }',
+      'export function dead() {}',
+      'export function merged() { return 1 }',
+      'export namespace merged { export const data=1 }',
+      'export function hidden() {}',
+    ].join('\n'));
+    await load();
+    const result = await scan({ entryPoints: ['main.ts'], files: ['lib.ts'] });
+    expect(result.results.map((row) => row.name)).toEqual(['dead', 'hidden']);
+  });
+
+  it('find_unused_symbols reports unresolved symbol evidence without spreading declarations across files', async () => {
+    const { write, configure, load, scan } = unusedFixture();
+    configure(['main.ts']);
+    write('main.ts', "import { absent } from './lib'; export function start() { return absent() }");
+    write('lib.ts', 'export function other() {}');
+    await load();
+    const result = await scan({ entryPoints: ['main.ts'] });
+    expect(result).toMatchObject({ incomplete: true, results: [{ name: 'other', incomplete: true }],
+      coverage: [{ source: 'main.ts', reason: 'unresolved-symbol' }] });
+  });
+
+  it('find_unused_symbols traverses long binding chains without recursive graph walks', () => {
+    const nodes = Array.from({ length: 20001 }, () => ({ edges: new Set<Binding>() }));
+    for (let i = 1; i < nodes.length; i++) nodes[i - 1]!.edges.add(nodes[i]!);
+    nodes.at(-1)!.edges.add(nodes[0]!);
+    expect(reachable([nodes[0]!], nodes).size).toBe(nodes.length);
+  });
+
+  it('find_unused_symbols prioritizes in-root candidates, including when an external owner sorts first', async () => {
+    const { write, configure, load, scan, dir } = unusedFixture();
+    const sibling = work(version, 'flat');
+    const external = normalizePath(join(sibling, 'src/index.ts'));
+    writeFileSync(external, 'export const before=1');
+    write('main.ts', 'export const inside=1');
+    write('public.ts', 'export const exposed=1');
+    configure([external, 'main.ts', 'public.ts']);
+    await load();
+    const args = { entryPoints: [join(dir, 'public.ts')] };
+    const result = await scan(args);
+    expect(result.results.map((row) => row.source)).toEqual(['main.ts', external]);
+    expect(result.external).toEqual([external]);
+    expect((await scan({ ...args, cap: 1 })).results).toEqual([result.results[0]]);
+  });
+
+  it('find_unused_symbols preserves broken sibling coverage while rejecting its owned entry', async () => {
+    const { write, load, scan } = unusedFixture();
+    write('vite.config.ts', 'export const healthy=1');
+    await load();
+    write(app, '{broken');
+    expect(await scan({ project: node })).toMatchObject({
+      failed: [{ project: app, code: 'InvalidTsconfig' }], results: [{ name: 'healthy', incomplete: true }],
+    });
+    await expect(scan({ project: node, files: ['vite.config.ts'], entryPoints: ['src/app.ts'] }))
+      .rejects.toMatchObject({ code: 'InvalidTsconfig' });
+  });
+
+  it('find_unused_symbols resolves dot members through namespace exports and import-equals assignments', async () => {
+    const { write, load, configure, names } = unusedFixture();
+    configure(['main.ts'], { module: 'commonjs', moduleResolution: 'node' });
+    write('main.ts', [
+      "import * as ns from './lib'; import { nested } from './barrel'; import api = require('./api');",
+      'ns.run(); nested.keep(); api.run()',
+    ].join('\n'));
+    write('lib.ts', 'export function run() {} export function keep() {} export function idle() {}');
+    write('barrel.ts', "export * as nested from './lib'");
+    write('api.ts', "import { dispatch as run } from './actions'; export = { run }");
+    write('actions.ts', 'export function dispatch() {} export function dormant() {}');
+    await load();
+    expect(await names({ entryPoints: ['main.ts'] })).toEqual(['dormant', 'idle']);
+  });
+
+  it('find_unused_symbols separates eager effects from dead values, class bodies and binding leaves', async () => {
+    const { write, load, configure, names } = unusedFixture();
+    configure(['main.ts']);
+    write('main.ts', "import './effects'; import { used } from './effects'; used()");
+    write('effects.ts', [
+      "import { live, unused, stat, method, enumerated, defaults, usedDep, peerDep, nested, callback } from './lib';",
+      "import { fromExpression, fromDeclaration, methodKey, fieldKey, Contract, TypeArgument } from './heritage';",
+      'class Side { static value = stat(); method() { method() } }',
+      'const Dead = class extends fromExpression() { [methodKey()]() { method() } };',
+      'class Derived extends fromDeclaration()<TypeArgument> implements Contract { [fieldKey()] = 1 }',
+      'enum E { A = enumerated() }',
+      'export const dead = [live(), () => unused()];',
+      'export default defaults();',
+      'export const { used, peer } = { used: () => usedDep(), peer: () => peerDep() };',
+      'function helper() { const ignored = [nested(), () => callback()]; }',
+      'helper();',
+    ].join('\n'));
+    write('lib.ts', ['live', 'unused', 'stat', 'method', 'enumerated', 'defaults', 'usedDep', 'peerDep', 'nested', 'callback']
+      .map((name) => 'export function ' + name + '() { return 1 }').join('\n'));
+    write('heritage.ts', [
+      'export function fromExpression() { return class {} }',
+      'export function fromDeclaration() { return class<T> { value?: T } }',
+      'export function methodKey() { return "run" }',
+      'export function fieldKey() { return "value" }',
+      'export interface Contract {}',
+      'export interface TypeArgument {}',
+    ].join('\n'));
+    await load();
+    expect(await names({ entryPoints: ['main.ts'], files: ['heritage.ts'] })).toEqual(['Contract', 'TypeArgument']);
+    expect(await names({ entryPoints: ['main.ts'], files: ['lib.ts'] })).toEqual(['unused', 'method', 'peerDep', 'callback']);
+    expect(await names({ entryPoints: ['main.ts'], files: ['effects.ts'] })).toEqual(['Side', 'Dead', 'Derived', 'E', 'dead', 'default', 'peer', 'ignored']);
+  });
+
+  it('find_unused_symbols keeps declaration and type-only barrels separate from runtime execution', async () => {
+    const { write, load, configure, names } = unusedFixture();
+    configure(['api.d.ts', 'types.ts', 'runtime.ts']);
+    write('api.d.ts', "export { X } from './impl'");
+    write('types.ts', "export type { X } from './impl'");
+    write('runtime.ts', "export { X } from './impl'");
+    write('impl.ts', 'export interface X {} export interface Y {} export function side() {} side()');
+    write('package.json', { types: './api.d.ts' });
+    await load();
+    expect.soft(await names({ files: ['impl.ts'] })).toEqual(['Y', 'side']);
+    expect.soft(await names({ files: ['impl.ts'], entryPoints: ['types.ts'] })).toEqual(['Y', 'side']);
+    expect.soft(await names({ files: ['impl.ts'], entryPoints: ['runtime.ts'] })).toEqual(['Y']);
+  });
+
+  it('find_unused_symbols retains emitted path spelling when the compiler uses mixed case', async () => {
+    const { write, load, configure, scan } = unusedFixture();
+    configure(['src/Index.ts'], { outDir: 'dist', rootDir: 'src' });
+    write('src/Index.ts', 'export const loaded=1');
+    write('package.json', { main: 'dist/Index.js' });
+    await load();
+    expect(await scan()).toMatchObject({ roots: [{ source: 'src/Index.ts' }], results: [], incomplete: false });
+  });
+
+  it('find_unused_symbols refuses output mapping for a host with project references', async () => {
+    const { write, load, scan } = unusedFixture();
+    write(root, { files: ['main.ts'], compilerOptions: { outDir: 'dist', types: [] }, ...references(node) });
+    write(node, { files: ['dep.ts'], compilerOptions: { types: [], noEmit: true } });
+    write('main.ts', 'export const main=1');
+    write('dep.ts', 'export const dep=1');
+    write('package.json', { main: './dist/main.js' });
+    await load();
+    expect(await scan()).toMatchObject({ roots: [], incomplete: true, coverage: [{ reason: 'unresolved-entry' }, { reason: 'no-roots' }] });
+  });
 
   function couplingRow(source: string, ca: number, ce: number, instability: number | null, project = root) {
     return { project, source, ca, ce, instability, externalDependencies: [], incomplete: false };

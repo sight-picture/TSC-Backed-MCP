@@ -22,6 +22,7 @@ import {
   relativizer,
   symbolSearchResult,
   symbolsResult,
+  unusedSymbolsResult,
   usageResult,
   writerResult,
   type RawDiagnosticDetails,
@@ -47,6 +48,23 @@ describe('relativizer', () => {
 
   it('accepts a backslash spelling of the same file', () => {
     expect(relativizer(root)(inside.replace(/\//g, '\\')).path).toBe('src/index.ts');
+  });
+});
+
+it('unusedSymbolsResult projects every graph address before collecting external paths', () => {
+  const project = normalizePath(join(root, 'tsconfig.json'));
+  const outsideConfig = normalizePath(resolve('test/fixtures/solution/tsconfig.json'));
+  const manifest = normalizePath(join(root, 'package.json'));
+  const result = unusedSymbolsResult({
+    items: [], cap: 100, total: 0, omitted: 0, truncated: false, incomplete: true, projects: [project],
+    roots: [{ project, source: outside, manifest, origin: 'package', role: 'public', field: 'main' }],
+    coverage: [{ project, source: inside, target: outside, manifest, reason: 'missing-target' }],
+    failed: [{ project: outsideConfig, code: 'InvalidTsconfig', message: 'broken' }], incompleteProjects: [project],
+  }, root);
+  expect(result).toMatchObject({
+    roots: [{ project: 'tsconfig.json', source: outside, manifest: 'package.json' }],
+    coverage: [{ project: 'tsconfig.json', source: 'src/index.ts', target: outside, manifest: 'package.json' }],
+    failed: [{ project: outsideConfig }], incompleteProjects: ['tsconfig.json'], external: [outside, outsideConfig],
   });
 });
 
