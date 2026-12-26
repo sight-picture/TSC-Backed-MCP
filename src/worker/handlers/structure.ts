@@ -1,4 +1,4 @@
-import { lstatSync, statSync } from 'node:fs';
+import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { withReadHandle } from '../../core/read-handle.js';
 import { relative, resolve } from 'node:path';
 import { importCycles } from '../../analysis/import-cycles.js';
@@ -556,7 +556,7 @@ function packageRoots(
     }
     const direct = new Set(paths.keys());
     for (const [project, graph] of graphs) {
-      for (const [path, sources] of graph.outputs ?? []) {
+      for (const { path, sources } of graph.outputs?.values() ?? []) {
         if (direct.has(normalizePath(relative(dir, path)))) continue;
         for (const source of sources) add(project, path, source);
       }
@@ -574,6 +574,27 @@ function findUnusedSymbols(state: WorkerState, req: WorkerRequest) {
   const declarations: Binding[] = [];
   const coverage: CoverageGap[] = [];
   const seen = new Set<string>();
+  const seed = (root: Root) => {
+    const id = JSON.stringify([root.project, pathKey(root.source), root.origin, root.manifest, root.field]);
+    if (seen.has(id)) return;
+    seen.add(id);
+    roots.push(root);
+    const entry = graphs.get(root.project)!.entries.get(pathKey(root.source))!;
+    if (entry.executable) seeds.push(entry.execution);
+    if (root.role === 'public') seeds.push(entry.surface);
+  };
+  const seedMatchingPrograms = (root: Omit<Root, 'project'>) => {
+    for (const [project, graph] of graphs) {
+      const member = graph.sources.get(pathKey(root.source));
+      const aliases = member ? [member] : distinctAliases(graph.aliases(root.source));
+      if (aliases.length > 1 && root.origin === 'package') {
+        coverage.push({ project, manifest: root.manifest!, field: root.field!, reason: 'ambiguous-entry' });
+        continue;
+      }
+      const source = uniqueAlias(root.source, aliases);
+      if (source) seed({ ...root, project, source });
+    }
+  };
   if (req.entryPoints !== undefined && (!Array.isArray(req.entryPoints) || !req.entryPoints.length ||
       req.entryPoints.some((file) => typeof file !== 'string' || !file))) {
     throw new InvalidArgumentError('entryPoints must be a nonempty list of source paths');
@@ -581,29 +602,28 @@ function findUnusedSymbols(state: WorkerState, req: WorkerRequest) {
   for (const file of (req.entryPoints as string[] | undefined) ?? []) {
     checkOwners(request, file);
     const key = pathKey(file);
-    if (seen.has(key)) continue;
-    seen.add(key);
     const exact = [...graphs.values()].find((graph) => graph.sources.has(key));
     const source = exact?.sources.get(key) ?? uniqueAlias(file, distinctAliases(
       [...graphs.values()].flatMap((graph) => graph.aliases(file)),
     ));
     if (!source) throw request.missingOwner(file);
-    for (const [project, graph] of graphs) {
-      const member = graph.sources.get(pathKey(source)) ?? uniqueAlias(source, distinctAliases(graph.aliases(source)));
-      if (!member) continue;
-      roots.push({ project, source: member, role: 'public', origin: 'explicit' });
-      const entry = graph.entries.get(pathKey(member))!;
-      seeds.push(entry.execution, entry.surface);
-    }
+    seedMatchingPrograms({ source, role: 'public', origin: 'explicit' });
   }
-  for (const entry of packageRoots(parentDir(state.tsconfigPath), graphs, coverage)) {
-    roots.push(entry);
-    const binding = graphs.get(entry.project)!.entries.get(pathKey(entry.source))!;
-    seeds.push(binding.execution);
-    if (entry.role === 'public') seeds.push(binding.surface);
-  }
+  for (const root of packageRoots(parentDir(state.tsconfigPath), graphs, coverage)) seedMatchingPrograms(root);
   const { eligible, selected } = propertySelection(request, true);
-  const resolutions = new Map<string, { project: string; target: string }>();
+  const resolutions = new Map<string, { project: string; source: string; target: string }>();
+  const physical = new Map<string, string>();
+  const identity = (file: string) => {
+    const key = pathKey(file);
+    if (!physical.has(key)) {
+      try {
+        physical.set(key, pathKey(realpathSync.native(file)));
+      } catch {
+        physical.set(key, key);
+      }
+    }
+    return physical.get(key)!;
+  };
   for (const [project, graph] of graphs) {
     for (const gap of graph.coverage) coverage.push({ project, ...gap });
     for (const declaration of graph.declarations) declarations.push(declaration);
@@ -612,13 +632,13 @@ function findUnusedSymbols(state: WorkerState, req: WorkerRequest) {
         coverage.push({ project, source: fact.source, start: fact.start, reason: fact.resolution });
         continue;
       }
-      const site = JSON.stringify([pathKey(fact.source), fact.start, fact.length]);
+      const site = JSON.stringify([identity(fact.source), fact.start, fact.length]);
       const previous = resolutions.get(site);
-      if (previous && pathKey(previous.target) !== pathKey(fact.target)) {
+      if (previous && identity(previous.target) !== identity(fact.target)) {
         coverage.push({ project, source: fact.source, start: fact.start, reason: 'inconsistent-resolution' });
-        coverage.push({ project: previous.project, source: fact.source, start: fact.start, reason: 'inconsistent-resolution' });
+        coverage.push({ project: previous.project, source: previous.source, start: fact.start, reason: 'inconsistent-resolution' });
       } else if (!previous) {
-        resolutions.set(site, { project, target: fact.target });
+        resolutions.set(site, { project, source: fact.source, target: fact.target });
       }
     }
   }

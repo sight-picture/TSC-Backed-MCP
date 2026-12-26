@@ -194,7 +194,8 @@ export class ProjectHost {
   unusedSymbols() {
     const snapshot = this.programMembers();
     const facts = scanUnused(this.ts, this.getLanguageService(), snapshot.program, snapshot.members, this.modules(snapshot));
-    const outputs = outputSources(this.ts, this.node.path, snapshot.program, snapshot.members);
+    const outputs = this.node.references.length ? undefined :
+      outputSources(this.ts, this.node.path, snapshot.program, snapshot.members);
     return { ...facts, outputs };
   }
 
@@ -721,7 +722,7 @@ function outputSources(ts: TsModule, configFilePath: string, program: TsProgram,
     configFilePath: string; noEmit?: boolean; outFile?: string; noEmitForJsFiles?: boolean;
     rootDir?: string; composite?: boolean; allowJs?: boolean; resolveJsonModule?: boolean;
   };
-  if (options.noEmit || options.outFile || program.getProjectReferences()?.length) return;
+  if (options.noEmit || options.outFile) return;
   const fileNames: string[] = [];
   for (const source of members.values()) {
     if (source.isDeclarationFile || program.isSourceFileFromExternalLibrary(source) || program.isSourceFileDefaultLibrary(source)) continue;
@@ -737,13 +738,13 @@ function outputSources(ts: TsModule, configFilePath: string, program: TsProgram,
     fileNames.push(file);
   }
   const commandLine = { options, fileNames, errors: [] };
-  const outputs = new Map<string, string[]>();
+  const outputs = new Map<string, { path: string; sources: string[] }>();
   for (const file of fileNames) {
     for (const output of ts.getOutputFileNames(commandLine, file, !ts.sys.useCaseSensitiveFileNames)) {
       if (output.endsWith('.map')) continue;
       const key = pathKey(output);
-      const origins = outputs.get(key) ?? [];
-      origins.push(file);
+      const origins = outputs.get(key) ?? { path: normalizePath(output), sources: [] };
+      origins.sources.push(file);
       outputs.set(key, origins);
     }
   }
@@ -764,11 +765,22 @@ function scanUnused(
   const canonical = (symbol: TsSymbol) => checker.getExportSymbolOfSymbol(
     symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol,
   );
+  const assignmentOwners = new Map<TsNode, Binding>();
+  const assignment = (node: TsNode) => {
+    let target = assignmentOwners.get(node);
+    if (!target) {
+      target = fresh();
+      assignmentOwners.set(node, target);
+    }
+    return target;
+  };
   const binding = (symbol: TsSymbol) => {
     const key = canonical(symbol);
     let node = declarations.get(key);
     if (!node) {
-      node = fresh();
+      const declaration = key.declarations?.[0];
+      node = declaration && ts.isExportAssignment(declaration) && declaration.isExportEquals
+        ? assignment(declaration) : fresh();
       declarations.set(key, node);
     }
     return node;
@@ -786,7 +798,8 @@ function scanUnused(
     ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isTypeAliasDeclaration(node) ||
     ts.isInterfaceDeclaration(node) || ts.isEnumDeclaration(node) || ts.isModuleDeclaration(node) ||
     ts.isParameter(node) || ts.isTypeParameterDeclaration(node) || ts.isPropertyDeclaration(node) ||
-    ts.isMethodDeclaration(node) || ts.isExportAssignment(node);
+    ts.isMethodDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node) ||
+    ts.isExportAssignment(node);
   const moduleBindings = new Map<TsSymbol, Entry>();
   const exportedDeclarations = new Map<TsNode, Binding>();
   const modulesByFile = new Map<string, Map<number, ModuleFact>>();
@@ -797,7 +810,7 @@ function scanUnused(
   }
   const slots = new Map<Entry, Map<string, Binding>>();
   for (const [key, source] of members) {
-    const entry = { execution: fresh(), surface: fresh() };
+    const entry = { execution: fresh(), surface: fresh(), executable: !source.isDeclarationFile };
     entries.set(key, entry);
     slots.set(entry, new Map());
     const module = checker.getSymbolAtLocation(source);
@@ -882,7 +895,7 @@ function scanUnused(
         return;
       }
       const target = entries.get(pathKey(candidates[0]!))!;
-      if (!fact.typeOnly) context.edges.add(target.execution);
+      if (!fact.typeOnly && entry.executable && target.executable) context.edges.add(target.execution);
       if (fact.kind === 'require' || fact.kind === 'dynamicImport' || fact.kind === 'importType') {
         const parent = node.parent;
         if (ts.isImportTypeNode(node) && node.qualifier) return;
@@ -900,27 +913,67 @@ function scanUnused(
         }
       }
     };
+    // A destructured declaration shares evaluation of its source, but each leaf
+    // owns its own default and its corresponding literal value.
+    const literalValues = new Map<TsNode, Binding>();
+    const mapValues = (pattern: TsNode, value: TsNode) => {
+      const pairs = [{ pattern, value }];
+      while (pairs.length) {
+        const { pattern, value } = pairs.pop()!;
+        if (ts.isIdentifier(pattern)) {
+          const symbol = checker.getSymbolAtLocation(pattern);
+          if (symbol) literalValues.set(value, binding(symbol));
+        } else if (ts.isObjectBindingPattern(pattern) && ts.isObjectLiteralExpression(value)) {
+          const properties = new Map<string, TsNode>();
+          ts.forEachChild(value, (property) => {
+            if (!ts.isPropertyAssignment(property) && !ts.isShorthandPropertyAssignment(property)) return;
+            const key = namedKey(ts, checker, property.name);
+            if (typeof key === 'string') properties.set(key, property);
+          });
+          for (const element of pattern.elements) {
+            if (!ts.isBindingElement(element) || element.dotDotDotToken) continue;
+            const key = namedKey(ts, checker, element.propertyName ?? element.name);
+            const property = typeof key === 'string' ? properties.get(key) : undefined;
+            if (!property) continue;
+            pairs.push({ pattern: element.name, value: ts.isPropertyAssignment(property) ? property.initializer : property });
+          }
+        } else if (ts.isArrayBindingPattern(pattern) && ts.isArrayLiteralExpression(value)) {
+          for (const [i, element] of pattern.elements.entries()) {
+            const item = value.elements[i];
+            if (item && ts.isBindingElement(element) && !element.dotDotDotToken) pairs.push({ pattern: element.name, value: item });
+          }
+        }
+      }
+    };
     // An initializer's value can be dead while its calls still execute. Track the
     // surrounding execution context separately, stopping at deferred callable bodies.
     const pending: { node: TsNode; context: Binding; eager?: Binding }[] = [{ node: source, context: entry.execution }];
     while (pending.length) {
       const { node, context, eager } = pending.pop()!;
+      let owner = literalValues.get(node) ?? context;
       if (eager && (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isJsxElement(node) ||
           ts.isJsxSelfClosingElement(node) || node.kind === ts.SyntaxKind.TaggedTemplateExpression)) {
-        eager.edges.add(context);
+        const effect = fresh();
+        eager.edges.add(effect);
+        owner.edges.add(effect);
+        owner = effect;
       }
-      connectModule(node, context);
+      connectModule(node, owner);
       if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isImportEqualsDeclaration(node)) continue;
       const name = ts.getNameOfDeclaration(node);
-      let owner = context;
-      if (isBinding(node)) {
+      if (ts.isVariableDeclaration(node) && (ts.isObjectBindingPattern(node.name) || ts.isArrayBindingPattern(node.name))) {
+        owner = fresh();
+        if (node.initializer) mapValues(node.name, node.initializer);
+      } else if (isBinding(node)) {
         const symbol = name ? checker.getSymbolAtLocation(name) : undefined;
         if (ts.isExportAssignment(node) && node.isExportEquals) {
           const assigned = ts.isIdentifier(node.expression) && symbolAt(ts, checker, node.expression);
-          owner = assigned ? binding(assigned) : fresh();
+          owner = assignment(node);
+          if (assigned) owner.edges.add(binding(assigned));
           entry.surface.edges.add(owner);
           exports.add(owner);
           if (!assigned && !source.isDeclarationFile) owner.site = site(source, index, node, node, 'export=');
+          if (assigned) exports.add(binding(assigned));
         } else if (exportedDeclarations.has(node)) {
           owner = exportedDeclarations.get(node)!;
           if (!name && !source.isDeclarationFile) owner.site = site(source, index, node, node, 'default');
@@ -928,7 +981,7 @@ function scanUnused(
           owner = binding(symbol);
         }
         if (owner !== context) {
-          if (name && ts.isIdentifier(name) && !source.isDeclarationFile &&
+          if (name && (ts.isIdentifier(name) || ts.isPrivateIdentifier(name)) && !source.isDeclarationFile &&
               !(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Ambient)) {
             const row = site(source, index, node, name, name.text);
             if (!owner.site || row.start < owner.site.start) {
@@ -938,12 +991,15 @@ function scanUnused(
             sites.set(row.start, { site: row, binding: owner });
             annotate(node, row.start);
           }
-          if (context !== entry.execution && !ts.isFunctionDeclaration(node) && !ts.isVariableDeclaration(node)) {
+          if (ts.isBindingElement(node)) {
+            owner.edges.add(context);
+          } else if (context !== entry.execution && !ts.isFunctionDeclaration(node) && !ts.isVariableDeclaration(node)) {
             context.edges.add(owner);
           }
         }
       }
-      if (ts.isIdentifier(node) && (ts.isShorthandPropertyAssignment(node.parent) || ts.getNameOfDeclaration(node.parent) !== node) &&
+      if (ts.isIdentifier(node) && (ts.isShorthandPropertyAssignment(node.parent) || ts.isPropertyAccessExpression(node.parent) ||
+          ts.getNameOfDeclaration(node.parent) !== node) &&
           !ts.isExportSpecifier(node.parent) && !isImport(node.parent)) {
         const symbol = ts.isShorthandPropertyAssignment(node.parent)
           ? checker.getShorthandAssignmentValueSymbol(node.parent) : symbolAt(ts, checker, node);
@@ -979,8 +1035,13 @@ function scanUnused(
         }
       }
       ts.forEachChild(node, (child) => {
-        const execution = ts.isVariableDeclaration(node) && child === node.initializer ? context
-          : ts.isFunctionLike(node) ? undefined : eager;
+        let execution = eager;
+        if (ts.isVariableDeclaration(node) || ts.isExportAssignment(node) || ts.isEnumDeclaration(node) || ts.isClassLike(node)) {
+          execution = eager ?? context;
+        } else if (ts.isFunctionLike(node) || ts.isTypeNode(node) ||
+                   (ts.isPropertyDeclaration(node) && !(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Static))) {
+          execution = undefined;
+        }
         pending.push({ node: child, context: owner, ...(execution ? { eager: execution } : {}) });
       });
     }

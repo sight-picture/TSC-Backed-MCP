@@ -149,12 +149,12 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     const { write, load, scan, configure } = unusedFixture();
     configure(['main.ts'], { noUnusedLocals: enabled, noUnusedParameters: enabled });
     write('lib.ts', 'export default 1; export const used=1, unused=1, whole=1; export type Keep=string; export type Drop=string');
-    const source = "import base, { used, unused } from './lib';\nimport type { Keep, Drop } from './lib';\nimport * as ns from './lib';\nimport { whole } from './lib';\nconst hidden = 1;\ntype U = string;\nfunction one<A>(param: number) {}\nfunction both<B,C>() {}\nfunction pair<D,E>(arg:D) { return arg }\nclass Holder { private field = 1 }\nconst a=1, b=2;\nconst c=1, d=2;\nconst {key: alias, sub: [first, , ...rest]} = {key: 1, sub: [1,2,3]};\nconst {x, y: z = 0} = {x:1, y:2};\nconst publicName = base + used + c + x;\nexport { publicName, one, both, pair, Holder };\nexport type Good = Keep;\nconst bad: number = \"bad\";\nexport { bad };\nexport class Other { constructor(private prop: string) {} }\nconst {u, v: w} = {u:1,v:2};";
+    const source = "import base, { used, unused } from './lib';\nimport type { Keep, Drop } from './lib';\nimport * as ns from './lib';\nimport { whole } from './lib';\nconst hidden = 1;\ntype U = string;\nfunction one<A>(param: number) {}\nfunction both<B,C>() {}\nfunction pair<D,E>(arg:D) { return arg }\nclass Holder { private field = 1; #hidden = 2; private get status() { return 1 } }\nconst a=1, b=2;\nconst c=1, d=2;\nconst {key: alias, sub: [first, , ...rest]} = {key: 1, sub: [1,2,3]};\nconst {x, y: z = 0} = {x:1, y:2};\nconst publicName = base + used + c + x;\nexport { publicName, one, both, pair, Holder };\nexport type Good = Keep;\nconst bad: number = \"bad\";\nexport { bad };\nexport class Other { constructor(private prop: string) {} }\nconst {u, v: w} = {u:1,v:2};";
     write('main.ts', source);
     await load();
     const expected = [
       ['hidden', 6133], ['U', 6196], ['A', 6133], ['param', 6133], ['B', 6205], ['C', 6205], ['E', 6133],
-      ['field', 6133], ['a', 6199], ['b', 6199], ['d', 6133], ['alias', 6133], ['first', 6133], ['rest', 6133],
+      ['field', 6133], ['#hidden', 6133], ['status', 6133], ['a', 6199], ['b', 6199], ['d', 6133], ['alias', 6133], ['first', 6133], ['rest', 6133],
       ['z', 6133], ['prop', 6138], ['u', 6198], ['w', 6198],
     ] as const;
     const rows = (await scan({ entryPoints: ['main.ts'], files: ['main.ts'] })).results;
@@ -240,6 +240,17 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       expect(result.roots.map(({ project, source }) => [project, source])).toEqual(expected);
       expect(result.results.map(({ name }) => name)).toEqual(filter.project ? ['right'] : ['left', 'right']);
     }
+    const aliases = await scan({ entryPoints: ['src/main.ts', 'alias/main.ts'] });
+    expect.soft(aliases.roots.map(({ project, source }) => [project, source])).toEqual(expected.slice(0, 2));
+    expect.soft(aliases.incompleteProjects).toEqual([app, node]);
+    expect.soft(aliases.coverage).toEqual(expect.arrayContaining([
+      expect.objectContaining({ project: app, source: 'src/main.ts', reason: 'inconsistent-resolution' }),
+      expect.objectContaining({ project: node, source: 'alias/main.ts', reason: 'inconsistent-resolution' }),
+    ]));
+    write('package.json', { main: 'src/main.ts' });
+    const packaged = await scan({ project: node, files: ['right.ts'] });
+    expect.soft(packaged.roots.map(({ project, source }) => [project, source])).toEqual(expected.slice(0, 2));
+    expect.soft(packaged.results.map(({ name }) => name)).toEqual(['right']);
     link('src', 'third');
     await expect(names({ project: app, entryPoints: ['third/main.ts'] })).rejects.toThrow(/Ambiguous/);
   });
@@ -569,6 +580,76 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     });
     await expect(scan({ project: node, files: ['vite.config.ts'], entryPoints: ['src/app.ts'] }))
       .rejects.toMatchObject({ code: 'InvalidTsconfig' });
+  });
+
+  it('find_unused_symbols resolves dot members through namespace exports and import-equals assignments', async () => {
+    const { write, load, configure, names } = unusedFixture();
+    configure(['main.ts'], { module: 'commonjs', moduleResolution: 'node' });
+    write('main.ts', [
+      "import * as ns from './lib'; import { nested } from './barrel'; import api = require('./api');",
+      'ns.run(); nested.keep(); api.run()',
+    ].join('\n'));
+    write('lib.ts', 'export function run() {} export function keep() {} export function idle() {}');
+    write('barrel.ts', "export * as nested from './lib'");
+    write('api.ts', "import { dispatch as run } from './actions'; export = { run }");
+    write('actions.ts', 'export function dispatch() {} export function dormant() {}');
+    await load();
+    expect(await names({ entryPoints: ['main.ts'] })).toEqual(['dormant', 'idle']);
+  });
+
+  it('find_unused_symbols separates eager effects from dead values, class bodies and binding leaves', async () => {
+    const { write, load, configure, names } = unusedFixture();
+    configure(['main.ts']);
+    write('main.ts', "import './effects'; import { used } from './effects'; used()");
+    write('effects.ts', [
+      "import { live, unused, stat, method, enumerated, defaults, usedDep, peerDep, nested, callback } from './lib';",
+      'class Side { static value = stat(); method() { method() } }',
+      'enum E { A = enumerated() }',
+      'export const dead = [live(), () => unused()];',
+      'export default defaults();',
+      'export const { used, peer } = { used: () => usedDep(), peer: () => peerDep() };',
+      'function helper() { const ignored = [nested(), () => callback()]; }',
+      'helper();',
+    ].join('\n'));
+    write('lib.ts', ['live', 'unused', 'stat', 'method', 'enumerated', 'defaults', 'usedDep', 'peerDep', 'nested', 'callback']
+      .map((name) => 'export function ' + name + '() { return 1 }').join('\n'));
+    await load();
+    expect(await names({ entryPoints: ['main.ts'], files: ['lib.ts'] })).toEqual(['unused', 'method', 'peerDep', 'callback']);
+    expect(await names({ entryPoints: ['main.ts'], files: ['effects.ts'] })).toEqual(['Side', 'E', 'dead', 'default', 'peer', 'ignored']);
+  });
+
+  it('find_unused_symbols keeps declaration and type-only barrels separate from runtime execution', async () => {
+    const { write, load, configure, names } = unusedFixture();
+    configure(['api.d.ts', 'types.ts', 'runtime.ts']);
+    write('api.d.ts', "export { X } from './impl'");
+    write('types.ts', "export type { X } from './impl'");
+    write('runtime.ts', "export { X } from './impl'");
+    write('impl.ts', 'export interface X {} export interface Y {} export function side() {} side()');
+    write('package.json', { types: './api.d.ts' });
+    await load();
+    expect.soft(await names({ files: ['impl.ts'] })).toEqual(['Y', 'side']);
+    expect.soft(await names({ files: ['impl.ts'], entryPoints: ['types.ts'] })).toEqual(['Y', 'side']);
+    expect.soft(await names({ files: ['impl.ts'], entryPoints: ['runtime.ts'] })).toEqual(['Y']);
+  });
+
+  it('find_unused_symbols retains emitted path spelling when the compiler uses mixed case', async () => {
+    const { write, load, configure, scan } = unusedFixture();
+    configure(['src/Index.ts'], { outDir: 'dist', rootDir: 'src' });
+    write('src/Index.ts', 'export const loaded=1');
+    write('package.json', { main: 'dist/Index.js' });
+    await load();
+    expect(await scan()).toMatchObject({ roots: [{ source: 'src/Index.ts' }], results: [], incomplete: false });
+  });
+
+  it('find_unused_symbols refuses output mapping for a host with project references', async () => {
+    const { write, load, scan } = unusedFixture();
+    write(root, { files: ['main.ts'], compilerOptions: { outDir: 'dist', types: [] }, ...references(node) });
+    write(node, { files: ['dep.ts'], compilerOptions: { types: [], noEmit: true } });
+    write('main.ts', 'export const main=1');
+    write('dep.ts', 'export const dep=1');
+    write('package.json', { main: './dist/main.js' });
+    await load();
+    expect(await scan()).toMatchObject({ roots: [], incomplete: true, coverage: [{ reason: 'unresolved-entry' }, { reason: 'no-roots' }] });
   });
 
   function couplingRow(source: string, ca: number, ce: number, instability: number | null, project = root) {

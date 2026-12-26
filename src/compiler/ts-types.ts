@@ -126,7 +126,6 @@ export type TsProgram = {
   getSourceFiles(): readonly TsSourceFile[];
   getTypeChecker(): TsChecker;
   getCompilerOptions(): object;
-  getProjectReferences(): readonly object[] | undefined;
   isSourceFileDefaultLibrary(file: TsSourceFile): boolean;
   isSourceFileFromExternalLibrary(file: TsSourceFile): boolean;
   getModeForUsageLocation(file: TsSourceFile, usage: TsStringLiteral): number | undefined;
@@ -273,6 +272,8 @@ export type TsModule = {
   isNamespaceImport(node: TsNode): boolean;
   isFunctionLike(node: TsNode | undefined): node is TsSignatureDeclaration;
   isMethodDeclaration(node: TsNode): node is TsSignatureDeclaration;
+  isGetAccessorDeclaration(node: TsNode): boolean;
+  isSetAccessorDeclaration(node: TsNode): boolean;
   isPropertyDeclaration(node: TsNode): boolean;
   isParameterPropertyDeclaration(node: TsNode, parent: TsNode): boolean;
   isTypeNode(node: TsNode): boolean;

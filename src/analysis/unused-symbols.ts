@@ -3,7 +3,7 @@ export type Site = {
 };
 
 export type Binding = { edges: Set<Binding>; site?: Site; key?: string };
-export type Entry = { execution: Binding; surface: Binding };
+export type Entry = { execution: Binding; surface: Binding; executable: boolean };
 export type CoverageGap = {
   reason: string; project?: string; source?: string; start?: number; target?: string; manifest?: string; field?: string;
 };
