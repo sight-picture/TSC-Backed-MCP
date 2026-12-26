@@ -13,6 +13,7 @@ describe('worker handler registry', () => {
       'findImplementations',
       'findReferences',
       'getComplexityMetrics',
+      'getCouplingMetrics',
       'gotoDefinition',
       'gotoTypeDefinition',
       'moduleDependencies',

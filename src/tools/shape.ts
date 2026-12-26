@@ -1,5 +1,7 @@
 import { isAbsolute, relative, resolve } from 'node:path';
-import type { RawCircularImports, RawComplexityMetrics, RawLayerViolations, RawModuleDependencies, RawProjectGraph } from '../worker/handlers/structure.js';
+import type {
+  RawCircularImports, RawComplexityMetrics, RawCouplingMetrics, RawLayerViolations, RawModuleDependencies, RawProjectGraph,
+} from '../worker/handlers/structure.js';
 import type { DiagnosticReport, Summary } from '../core/diagnostics-summary.js';
 import type { ChainLink } from '../core/enclosing.js';
 import type { ApplyWarning } from '../core/types.js';
@@ -57,7 +59,8 @@ function graphPaths(rootDir: string) {
     if (result.external) external.add(result.path);
     return result.path;
   };
-  const envelope = (raw: RawProjectGraph | RawModuleDependencies | RawCircularImports | RawComplexityMetrics | RawLayerViolations) => ({
+  const envelope = (raw: RawProjectGraph | RawModuleDependencies | RawCircularImports | RawComplexityMetrics |
+    RawCouplingMetrics | RawLayerViolations) => ({
     projects: raw.projects.map(path),
     total: raw.total,
     omitted: raw.omitted,
@@ -102,6 +105,15 @@ export function circularImportsResult(raw: RawCircularImports, rootDir: string) 
   const { path, envelope } = graphPaths(rootDir);
   const results = raw.items.map(({ project, files, incomplete }) => ({
     project: path(project), files: files.map(path), incomplete,
+  }));
+  const incompleteProjects = raw.incompleteProjects.map(path);
+  return { results, incompleteProjects, ...envelope(raw) };
+}
+
+export function couplingMetricsResult(raw: RawCouplingMetrics, rootDir: string) {
+  const { path, envelope } = graphPaths(rootDir);
+  const results = raw.items.map((row) => ({
+    ...row, project: path(row.project), source: path(row.source), externalDependencies: row.externalDependencies.map(path),
   }));
   const incompleteProjects = raw.incompleteProjects.map(path);
   return { results, incompleteProjects, ...envelope(raw) };

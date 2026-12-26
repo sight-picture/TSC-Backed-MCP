@@ -13,6 +13,7 @@ import { enclosingSymbolTool } from '../src/tools/enclosing-symbol.js';
 import {
   callsResult,
   complexityMetricsResult,
+  couplingMetricsResult,
   diagnosticDetailsResult,
   enclosingSymbolResult,
   layerViolationsResult,
@@ -381,6 +382,19 @@ describe('relativizer under a junction/symlink root', () => {
       });
       const keys = ['a.ts', '../real/a.ts', '../alias/a.ts'];
       const configs = ['child.json', '../real/child.json'];
+      const coupling = couplingMetricsResult({
+        items: [{
+          project: projects[1]!, source: files[1]!, ca: 0, ce: 0, instability: null, incomplete: true,
+          externalDependencies: [join(alias, 'pkg.d.ts'), outside],
+        }],
+        projects, incompleteProjects: [projects[1]!],
+        failed: [{ project: join(alias, 'child.json'), code: 'InvalidTsconfig', message: 'broken' }],
+        incomplete: true, cap: 100, total: 1, omitted: 0, truncated: false,
+      }, link);
+      expect(coupling).toMatchObject({
+        projects: configs, incompleteProjects: [configs[1]], failed: [{ project: '../alias/child.json' }], external: [outside],
+        results: [{ project: configs[1], source: keys[1], externalDependencies: ['../alias/pkg.d.ts', outside] }],
+      });
       const metrics = complexityMetricsResult({
         items: [...files, outside].map((source) => ({
           source, project: projects[1]!, name: null, kind: 'ArrowFunction', start: 0, length: 5,

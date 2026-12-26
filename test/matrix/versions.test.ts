@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { existsSync, mkdirSync, realpathSync, symlinkSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { checkLayerViolationsTool } from '../../src/tools/check-layer-violations.js';
+import { getCouplingMetricsTool } from '../../src/tools/get-coupling-metrics.js';
 import { projectGraphTool } from '../../src/tools/project-graph.js';
 import { importCycles } from '../../src/analysis/import-cycles.js';
 import { findCircularImportsTool } from '../../src/tools/find-circular-imports.js';
@@ -123,7 +124,12 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     const modules = (args = {}) => moduleDependenciesTool.run(rt, args);
     const cycles = (args: Parameters<typeof findCircularImportsTool.run>[1] = {}) => findCircularImportsTool.run(rt, args);
     const violations = (args: Parameters<typeof checkLayerViolationsTool.run>[1]) => checkLayerViolationsTool.run(rt, args);
-    return { rt, dir, write, link, load, configs, modules, cycles, violations };
+    const coupling = (args: Parameters<typeof getCouplingMetricsTool.run>[1] = {}) => getCouplingMetricsTool.run(rt, args);
+    return { rt, dir, write, link, load, configs, modules, cycles, violations, coupling };
+  }
+
+  function couplingRow(source: string, ca: number, ce: number, instability: number | null, project = root) {
+    return { project, source, ca, ce, instability, externalDependencies: [], incomplete: false };
   }
 
   function metrics(rt: Runtime) {
@@ -319,8 +325,8 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     await expect(violations({ layers: [['app'], ['app']] })).rejects.toMatchObject({ code: 'InvalidArgument' });
   });
 
-  it('check_layer_violations counts distinct sites per project before capping and scopes matches to selected projects', async () => {
-    const { write, load, violations } = solution();
+  it('check_layer_violations counts sites and get_coupling_metrics counts distinct neighbors per project before capping', async () => {
+    const { write, load, violations, coupling } = solution();
     write(root, { files: [], ...references(app, node) });
     const source = 'shared.ts';
     write(source, "import './allowed';\n".repeat(101) + "import 'mapped';\n".repeat(101));
@@ -331,6 +337,18 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     write(node, { compilerOptions: { paths: { mapped: ['./second'] } }, files: [source] });
     await load();
     const files = [source, './shared.ts'];
+    const rows = [
+      couplingRow('allowed.ts', 1, 0, 0, app),
+      couplingRow('first.ts', 1, 0, 0, app),
+      couplingRow(source, 0, 2, 1, app),
+      couplingRow('allowed.ts', 1, 0, 0, node),
+      couplingRow('second.ts', 1, 0, 0, node),
+      couplingRow(source, 0, 2, 1, node),
+    ];
+    expect(await coupling()).toMatchObject({ results: rows, total: 6, incomplete: false });
+    expect(await coupling({ files })).toMatchObject({ results: [rows[2], rows[5]], total: 2 });
+    expect(await coupling({ project: node, files })).toMatchObject({ results: [rows[5]], total: 1 });
+    expect(await coupling({ files, cap: 1 })).toMatchObject({ results: [rows[2]], total: 2, omitted: 1, truncated: true });
     const layers = [['first', 'second'], ['shared', 'allowed']];
     const both = await violations({ layers, cap: 500, files });
     expect(both).toMatchObject({ total: 202, unmatchedLayerPatterns: [], results: [
@@ -368,16 +386,35 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     });
   });
 
-  it('find_circular_imports groups overlapping cycles once and excludes tails and leaves', async () => {
-    const { dir, write, load, cycles } = solution();
-    write(root, { files: ['a.ts', 'b.ts', 'c.ts', 'tail.ts', 'self.ts'] });
+  it('get_coupling_metrics counts distinct neighbors and isolated modules and find_circular_imports groups overlapping cycles', async () => {
+    const { dir, write, load, cycles, rt } = solution();
+    write(root, { files: ['a.ts', 'b.ts', 'c.ts', 'tail.ts', 'self.ts', 'isolated.ts'] });
     write('a.ts', "import './b'; import './b'; import './leaf';");
     write('b.ts', "export * from './a'; import('./c');");
     write('c.ts', "require('./b');");
     write('tail.ts', "import './a';");
     write('leaf.ts', 'export {};');
     write('self.ts', "import './self';");
+    write('isolated.ts', 'export {};');
     const { workspaceId } = await load();
+    const tool = SPINE_TOOLS.find((entry) => entry.name === 'get_coupling_metrics');
+    expect(tool, 'missing descriptor: get_coupling_metrics').toBeDefined();
+    expect(tool).toBe(getCouplingMetricsTool);
+    const rows = [
+      couplingRow('a.ts', 2, 2, 0.5),
+      couplingRow('b.ts', 2, 2, 0.5),
+      couplingRow('c.ts', 1, 1, 0.5),
+      couplingRow('isolated.ts', 0, 0, null),
+      couplingRow('leaf.ts', 1, 0, 0),
+      couplingRow('self.ts', 1, 1, 0.5),
+      couplingRow('tail.ts', 0, 1, 1),
+    ];
+    expect(await tool!.run(rt, { workspaceId })).toEqual({
+      results: rows, projects: [root], incompleteProjects: [], incomplete: false, total: 7, omitted: 0, truncated: false,
+    });
+    expect(await tool!.run(rt, { files: ['a.ts', './a.ts', join(dir, 'a.ts')], cap: 1 })).toMatchObject({
+      results: [rows[0]], total: 1, omitted: 0, truncated: false,
+    });
     const answer = await cycles({ workspaceId });
     expect(answer).toEqual({
       results: [
@@ -392,13 +429,20 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     await expect(cycles({ files: ['src/app.ts'] })).rejects.toMatchObject({ code: 'NoOwner' });
   });
 
-  it('find_circular_imports includes mixed bindings by default and type-only returns only on request', async () => {
-    const { write, load, cycles } = solution();
-    write(root, { files: ['a.ts', 'b.ts', 'c.ts'] });
+  it('find_circular_imports opts into type-only edges and get_coupling_metrics always counts them without rounding', async () => {
+    const { write, load, cycles, coupling } = solution();
+    write(root, { files: ['a.ts', 'b.ts', 'c.ts', 'd.ts'] });
     write('a.ts', "import { type T, value } from './b'; import './c'; export type A = T;");
     write('b.ts', "import './a'; export interface T {} export const value = 1;");
     write('c.ts', "export type { A } from './a';");
+    write('d.ts', "import type { T } from './b';");
     await load();
+    expect(await coupling()).toMatchObject({ results: [
+      couplingRow('a.ts', 2, 2, 0.5),
+      couplingRow('b.ts', 2, 1, 1 / 3),
+      couplingRow('c.ts', 1, 1, 0.5),
+      couplingRow('d.ts', 0, 1, 1),
+    ] });
     const row = { project: root, files: ['a.ts', 'b.ts'], incomplete: false };
     for (const includeTypeOnly of [undefined, false]) {
       expect(await cycles({ includeTypeOnly })).toMatchObject({ results: [row], total: 1 });
@@ -429,7 +473,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   });
 
   it('graph and check_layer_violations preserve partial coverage and recover empty configs after repair', async () => {
-    const { write, load, configs, modules, cycles, violations } = solution();
+    const { write, load, configs, modules, cycles, violations, coupling } = solution();
     const missing = 'missing.json';
     write(root, { files: [], ...references(app, './tsconfig.app.json', extra, missing) });
     write(extra, '{"files":[],"references":[{"path":"./tsconfig.node.json"}],');
@@ -448,6 +492,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       expect(await configs({ project })).toMatchObject({ results: before.results.filter((row) => row.project === project), failed });
       await expect(modules({ project })).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(project) });
       await expect(violations({ project, layers: [] })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
+      await expect(coupling({ project })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
       await expect(cycles({ project })).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(project) });
     }
     expect(await modules()).toMatchObject({ failed, incomplete: true, total: 1, results: { 'src/aliased.ts': [{ project: app }] } });
@@ -456,6 +501,10 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       results: [{ project: node, files: ['vite.config.ts'], incomplete: false }], failed, incomplete: true, total: 1,
     });
     expect(await cycles({ project: app })).toMatchObject({ results: [], failed, incomplete: true });
+    expect(await coupling({ project: app })).toMatchObject({
+      results: [couplingRow('src/aliased.ts', 0, 1, 1, app), couplingRow('src/app.ts', 1, 0, 0, app)],
+      failed, incomplete: true, incompleteProjects: [],
+    });
     expect(await violations({ layers: [['app'], ['aliased']] })).toMatchObject({
       results: [{ project: app, target: 'src/app.ts' }], total: 1, failed, incomplete: true,
     });
@@ -469,6 +518,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       total: 0, incomplete: false, unmatchedLayerPatterns: ['app'],
     });
     expect(await modules({ project: extra })).toMatchObject({ total: 0, incomplete: false });
+    expect(await coupling({ project: extra })).toMatchObject({ total: 0, results: [], incomplete: false });
   });
 
   it.each(['add', 'remove', 'reverse', 'hosted'] as const)('graph preserves installed topology until reload after %s', async (change) => {
@@ -502,7 +552,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   });
 
   it.each(['missing', 'broken'] as const)('graph retains hosted ownership but drops module edges while config is %s', async (status) => {
-    const { rt, dir, write, load, configs, modules, cycles } = solution();
+    const { rt, dir, write, load, configs, modules, cycles, coupling } = solution();
     const good = readFileSync(join(dir, app), 'utf8');
     write('vite.config.ts', 'function healthy() {}');
     const query = metrics(rt);
@@ -513,9 +563,13 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     const failed = [expect.objectContaining({ project: app, code: 'InvalidTsconfig' })];
     expect(await configs({ project: app })).toMatchObject({ results: [{ status, ownedFiles: 2, incomplete: true }], failed });
     expect(await modules()).toMatchObject({ projects: [node], total: 0, failed, incomplete: true });
+    expect(await coupling()).toMatchObject({
+      projects: [node], results: [couplingRow('vite.config.ts', 0, 0, null, node)], failed, incomplete: true,
+    });
     expect(await query()).toMatchObject({ projects: [node], total: 1, results: [{ name: 'healthy' }], failed, incomplete: true });
     for (const filter of [{ project: app }, { files: ['src/app.ts'] }]) {
       await expect(modules(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
+      await expect(coupling(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
       await expect(cycles(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
       await expect(query(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
     }
@@ -530,6 +584,8 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       failed: bothFailed, incomplete: true,
     });
     expect(await modules({ project: root })).toMatchObject({ total: 0, failed: bothFailed, incomplete: true });
+    expect(await coupling({ project: root })).toMatchObject({ total: 0, failed: bothFailed, incomplete: true });
+    await expect(coupling()).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
     await expect(modules()).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
     expect(await cycles({ project: root })).toMatchObject({ results: [], projects: [], total: 0, failed: bothFailed, incomplete: true });
     await expect(cycles()).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
@@ -540,6 +596,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     write(node, goodNode);
     expect(await configs({ project: app })).toMatchObject({ results: [{ status: 'healthy', ownedFiles: 2 }], incomplete: false });
     expect(await modules()).toMatchObject({ projects: [app, node], total: 1, incomplete: false });
+    expect(await coupling()).toMatchObject({ projects: [app, node], total: 3, incomplete: false });
     expect(await query()).toMatchObject({ projects: [app, node], total: 1, incomplete: false });
   });
 
@@ -726,8 +783,59 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
 
   const aliasOptions = { preserveSymlinks: true, module: 'ESNext', moduleResolution: 'Bundler' };
 
+  it.each([0, 1, 2])('get_coupling_metrics distinguishes library targets with %i eligible aliases', async (count) => {
+    const { dir, write, link, load, coupling } = solution();
+    mkdirSync(join(dir, 'real'));
+    mkdirSync(join(dir, 'node_modules'));
+    write('real/package.json', { name: 'pkg', types: './index.d.ts' });
+    write('real/index.d.ts', 'export {};');
+    link('real', 'node_modules/pkg');
+    link('real', 'alias');
+    const target = 'node_modules/pkg/index.d.ts';
+    const spellings = ['real/index.d.ts', 'alias/index.d.ts'];
+    const aliases = spellings.slice(0, count);
+    const files = ['root.ts', 'unrelated.ts', ...aliases];
+    write(root, { compilerOptions: { ...aliasOptions, noResolve: true }, files });
+    write('unrelated.ts', 'export {};');
+    write('root.ts', count === 2 ? "import 'pkg'; import 'other';" : "import 'pkg';");
+    if (count === 2) {
+      mkdirSync(join(dir, 'node_modules/other'));
+      write('node_modules/other/package.json', { name: 'other', types: './index.d.ts' });
+      write('node_modules/other/index.d.ts', 'export {};');
+    }
+    const absolute = (file: string) => normalizePath(join(dir, file));
+    for (const file of spellings) expect(realpathSync(absolute(file))).toBe(realpathSync(absolute(target)));
+    const host = buildProjects(resolveTypeScript(dir).ts, join(dir, root))[0]!;
+    try {
+      const graph = host.moduleGraph();
+      expect([...graph.sources.values()].sort()).toEqual(files.map(absolute).sort());
+      expect(graph.aliases(absolute(target)).sort()).toEqual(aliases.map(absolute).sort());
+      expect(graph.facts[0]).toMatchObject({ resolution: 'file', externalLibrary: true, target: absolute(target) });
+    } finally {
+      host.evict();
+    }
+    await load();
+    const incomplete = count === 2;
+    const incompleteProjects = incomplete ? [root] : [];
+    const externalDependencies = count === 0 ? [target] : count === 2 ? ['node_modules/other/index.d.ts'] : [];
+    const isolated = (source: string) => ({ ...couplingRow(source, 0, 0, null), incomplete });
+    const source = count === 1 ? couplingRow('root.ts', 0, 1, 1) : { ...isolated('root.ts'), externalDependencies };
+    const results = [
+      ...(count === 2 ? [isolated('alias/index.d.ts')] : []),
+      ...(count === 0 ? [] : [count === 1 ? couplingRow('real/index.d.ts', 1, 0, 0) : isolated('real/index.d.ts')]),
+      source, isolated('unrelated.ts'),
+    ];
+    expect(await coupling()).toEqual({
+      results, projects: [root], incomplete, incompleteProjects, total: files.length, truncated: false, omitted: 0,
+    });
+    expect(await coupling({ project: root, files: ['root.ts'] })).toMatchObject({ results: [source], total: 1 });
+    expect(await coupling({ files: ['unrelated.ts'] })).toMatchObject({
+      results: [isolated('unrelated.ts')], incomplete, incompleteProjects,
+    });
+  });
+
   it.each([false, true])('find_circular_imports and check_layer_violations resolve require targets only through unique Program aliases, double = %s', async (double) => {
-    const { dir, write, link, load, modules, cycles, violations } = solution();
+    const { dir, write, link, load, modules, cycles, violations, coupling } = solution();
     mkdirSync(join(dir, 'real'));
     link('real', 'third');
     link('real', 'alias');
@@ -751,6 +859,16 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       incomplete: false, incompleteProjects: [], results: { 'root.ts': [{ target: 'third/a.ts', kind: 'require' }] },
     });
     for (const target of targets) expect(raw.results[target]).toMatchObject([{ target: 'root.ts' }]);
+    const unrelated = { ...couplingRow('unrelated.ts', 0, 0, null), incomplete: double };
+    expect(await coupling()).toMatchObject({
+      results: double ? [
+        { ...couplingRow('alias/a.ts', 0, 1, 1), incomplete: true },
+        { ...couplingRow('real/a.ts', 0, 1, 1), incomplete: true },
+        { ...couplingRow('root.ts', 2, 0, 0), incomplete: true }, unrelated,
+      ] : [couplingRow('real/a.ts', 1, 1, 0.5), couplingRow('root.ts', 1, 1, 0.5), unrelated],
+      incomplete: double, incompleteProjects: double ? [root] : [],
+    });
+    expect(await coupling({ files: ['unrelated.ts'] })).toMatchObject({ results: [unrelated], incomplete: double });
     const layers = [['real'], ['root']];
     expect(await violations({ layers })).toMatchObject({
       results: double ? [] : [{ project: root, source: 'root.ts', target: 'real/a.ts', kind: 'require' }],
@@ -764,6 +882,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
         expect(await cycles({ files })).toMatchObject({ results: [], total: 0, incomplete: true, incompleteProjects: [root] });
       }
       await expect(cycles({ files: ['third/a.ts'] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+      await expect(coupling({ files: ['third/a.ts'] })).rejects.toMatchObject({ code: 'InvalidArgument' });
     } else {
       expect(await cycles()).toMatchObject({
         results: [{ project: root, files: ['real/a.ts', 'root.ts'], incomplete: false }],
@@ -773,7 +892,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   });
 
   it('graph and check_layer_violations distinguish ambient declarations from unresolved literals', async () => {
-    const { write, load, modules, cycles, violations } = solution();
+    const { write, load, modules, cycles, violations, coupling } = solution();
     write(root, { files: ['root.ts', 'ambient.d.ts'] });
     write('ambient.d.ts', "declare module 'virtual' { export const a: number; }");
     write('root.ts', "import 'virtual';\nimport './missing';");
@@ -789,13 +908,17 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       results: [], total: 0, incomplete: true, unmatchedLayerPatterns: ['virtual'],
     });
     expect(answer.results['root.ts']![0]).not.toHaveProperty('target');
+    expect(await coupling()).toMatchObject({
+      results: ['ambient.d.ts', 'root.ts'].map((file) => ({ ...couplingRow(file, 0, 0, null), incomplete: true })),
+      incomplete: true, incompleteProjects: [root],
+    });
     for (const files of [undefined, ['ambient.d.ts']]) {
       expect(await cycles({ files })).toMatchObject({ results: [], total: 0, incomplete: true, incompleteProjects: [root] });
     }
   });
 
   it('graph and check_layer_violations classify syntax, ignore decoys and use import and require export conditions', async () => {
-    const { dir, write, load, modules, cycles, violations } = solution();
+    const { dir, write, load, modules, cycles, violations, coupling } = solution();
     mkdirSync(join(dir, 'node_modules/pkg'), { recursive: true });
     write('node_modules/pkg/package.json', { name: 'pkg', exports: { import: './esm.d.ts', require: './cjs.d.ts' } });
     for (const mode of ['esm', 'cjs']) write('node_modules/pkg/' + mode + '.d.ts', 'export {};');
@@ -825,11 +948,12 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       'const lookalike = "require(\'./dep\')";',
       'export { v };',
       "const emoji = '😀'; import('./\\u0064ep');",
+      "import 'pkg';",
     ];
     write('root.ts', lines.join('\r\n'));
     await load();
     const result = await modules();
-    expect(result).toMatchObject({ total: 18, incomplete: false, unresolved: { 'root.ts': [{ line: 15, specifier: './missing' }] },
+    expect(result).toMatchObject({ total: 19, incomplete: false, unresolved: { 'root.ts': [{ line: 15, specifier: './missing' }] },
       nonliteral: { 'root.ts': [{ line: 16, expression: 'path' }, { line: 17, expression: "path + '.ts'" }] } });
     const answer = await violations({ layers: [['dep', 'pkg'], ['root']] });
     expect(answer).toMatchObject({
@@ -850,12 +974,21 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       edge(13, 'import', false, 'node_modules/pkg/esm.d.ts'), edge(14, 'require', false, 'node_modules/pkg/cjs.d.ts'),
       { line: 23, kind: 'dynamicImport', typeOnly: false, target: 'dep.ts', specifier: './\\u0064ep',
         character: lines[22]!.lastIndexOf("'./") + 1, src: lines[22] },
+      edge(24, 'import', false, 'node_modules/pkg/esm.d.ts'),
     ]);
+    expect(await coupling()).toEqual({
+      results: [
+        { ...couplingRow('dep.ts', 1, 0, 0), incomplete: true },
+        { ...couplingRow('root.ts', 0, 1, 1), incomplete: true,
+          externalDependencies: ['node_modules/pkg/cjs.d.ts', 'node_modules/pkg/esm.d.ts'] },
+      ],
+      projects: [root], incompleteProjects: [root], incomplete: true, total: 2, omitted: 0, truncated: false,
+    });
     expect(await cycles()).toMatchObject({ results: [], total: 0, incomplete: false });
   });
 
   it('graph and check_layer_violations preserve external targets and partial failures when a sibling lists an absent source', async () => {
-    const { dir, write, link, rt, configs, modules, cycles, violations } = solution();
+    const { dir, write, link, rt, configs, modules, cycles, violations, coupling } = solution();
     mkdirSync(join(dir, 'shared'));
     link('shared', 'alias');
     write('src/tsconfig.json', { files: [], ...references('app.json', '../tsconfig.node.json') });
@@ -877,8 +1010,15 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       results: [{ project: 'app.json', name: 'local', score: 1 }], total: 1,
       failed: [{ project: path, code: 'SourceUnreadable' }], incomplete: true, external: [path],
     });
+    const rows = [couplingRow('app.ts', 0, 1, 1, 'app.json'), couplingRow(target, 1, 0, 0, 'app.json')];
+    expect(await coupling()).toMatchObject({
+      results: rows, total: 2, failed: [{ project: path, code: 'SourceUnreadable' }], incomplete: true,
+      external: [target, path],
+    });
+    expect(await coupling({ project: 'app.json', files: ['app.ts'] })).toMatchObject({ results: [rows[0]], external: [path] });
     for (const filter of [{ project: path }, { files: [target] }, { project: 'app.json', files: ['../alias/vite.config.ts'] }]) {
       await expect(query(filter)).rejects.toMatchObject({ code: 'SourceUnreadable' });
+      await expect(coupling(filter)).rejects.toMatchObject({ code: 'SourceUnreadable' });
     }
     const layers = [['shared'], ['app']];
     expect(await violations({ layers, files: ['./app.ts'], project: 'app.json' })).toMatchObject({
@@ -903,12 +1043,15 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     for (const filter of [{ project, files, cap: 1 }, { project: path }, { files: ['../alias/vite.config.ts'] }]) {
       await expect(cycles(filter)).rejects.toMatchObject({ code: 'SourceUnreadable', message: expect.stringContaining(node) });
     }
-    for (const query of [configs, modules, cycles]) {
+    for (const query of [configs, modules, cycles, coupling]) {
       await expect(query({ project: 'unknown.json' })).rejects.toMatchObject({ code: 'InvalidArgument' });
       await expect(query({ files: ['missing.ts'] })).rejects.toMatchObject({ code: 'FileNotFound' });
       await expect(query({ files: ['.'] })).rejects.toMatchObject({ code: 'InvalidArgument' });
     }
     write('missing.ts', 'export {};');
+    expect(await coupling({ project: 'app.json', files: [target] })).toMatchObject({
+      results: [couplingRow(target, 1, 1, 0.5, 'app.json')], incomplete: false, external: [target, path],
+    });
     expect(await query()).toMatchObject({ total: 2, incomplete: false, results: [{ name: 'local' }, { name: 'isolated' }] });
   });
 
@@ -926,15 +1069,28 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     }
     expect(await configs({ cap: 1 })).toMatchObject({ total: 3, omitted: 2, truncated: true, results: [{ references: [app, node] }] });
     const complexity = SPINE_TOOLS.find((tool) => tool.name === 'get_complexity_metrics')!;
-    for (const tool of [projectGraphTool, moduleDependenciesTool, findCircularImportsTool, complexity]) {
+    for (const tool of [projectGraphTool, moduleDependenciesTool, findCircularImportsTool, complexity, getCouplingMetricsTool]) {
       const schema = z.object(tool.inputSchema);
       for (const bad of [{ cap: 501 }, { files: [] }, { files: [''] }, { project: '' }]) expect(schema.safeParse(bad).success).toBe(false);
     }
     expect(z.object(findCircularImportsTool.inputSchema).safeParse({ includeTypeOnly: 'true' }).success).toBe(false);
   });
 
-  it('find_circular_imports caps complete groups after deduplication, even past 100 repeated sites', async () => {
-    const { write, load, cycles } = solution();
+  it.each(["import './missing';", "import(name);"])('get_coupling_metrics preserves coverage outside project and file filters for %s', async (site) => {
+    const { write, load, coupling } = solution();
+    write('src/aliased.ts', site);
+    await load();
+    const coverage = { incomplete: true, incompleteProjects: [app], total: 1 };
+    expect(await coupling({ project: node })).toMatchObject({
+      ...coverage, results: [couplingRow('vite.config.ts', 0, 0, null, node)],
+    });
+    expect(await coupling({ files: ['src/app.ts'] })).toMatchObject({
+      ...coverage, results: [{ ...couplingRow('src/app.ts', 0, 0, null, app), incomplete: true }],
+    });
+  });
+
+  it('find_circular_imports and get_coupling_metrics cap complete rows after deduplication, even past 100 repeated sites', async () => {
+    const { write, load, cycles, coupling } = solution();
     const loops = Array.from({ length: 101 }, (_, index) => 'self' + index);
     write(root, { files: ['a.ts', 'b.ts', ...loops.map((name) => name + '.ts')] });
     write('a.ts', "import './b';\n".repeat(101));
@@ -948,6 +1104,11 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       expect(answer).toMatchObject({ total: 102, omitted: 102 - count, truncated: count < 102 });
       expect(answer.results).toHaveLength(count);
       expect(answer.results[0]).toEqual(first);
+      const scores = await coupling({ cap });
+      const returned = Math.min(cap ?? 100, 103);
+      expect(scores).toMatchObject({ total: 103, omitted: 103 - returned, truncated: returned < 103 });
+      expect(scores.results).toHaveLength(returned);
+      expect(scores.results[0]).toEqual(couplingRow('a.ts', 1, 1, 0.5));
     }
     expect(await cycles({ files: ['a.ts', 'b.ts', 'self0.ts'], cap: 1 })).toMatchObject({
       results: [first], total: 2, omitted: 1, truncated: true,
@@ -990,12 +1151,21 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   }
 
   it.each([false, true])('graphs replay distinct linked self-edges, import-only third = %s', async (withThird) => {
-    const { write, load, cycles, modules, verifyMembers } = withThird ? linkedMembers() : linkedRoot();
+    const { write, load, cycles, modules, verifyMembers, coupling } = withThird ? linkedMembers() : linkedRoot();
     write('real/tsconfig.json', { files: configured, ...(withThird ? { compilerOptions: aliasOptions } : {}) });
     const members = withThird ? allMembers : configured;
     verifyMembers([members]);
     await load();
     const results = members.map((file) => ({ project: root, files: [file], incomplete: false }));
+    const scores = members.map((file) => withThird
+      ? couplingRow(file, file === third ? 3 : 1, file === third ? 1 : 2, file === third ? 1 / 4 : 2 / 3)
+      : couplingRow(file, 1, 1, 0.5));
+    expect(await coupling()).toEqual({
+      results: scores, projects: [root], incompleteProjects: [], incomplete: false, total: members.length, omitted: 0, truncated: false,
+    });
+    for (const row of scores) {
+      expect(await coupling({ project: row.project, files: [row.source], cap: 1 })).toMatchObject({ results: [row], total: 1 });
+    }
     const answer = await cycles();
     expect(answer).toEqual({
       results, projects: [root], incompleteProjects: [], incomplete: false, total: members.length, omitted: 0, truncated: false,
@@ -1050,7 +1220,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   }
 
   it('graphs accept an exact import-only spelling only in the selected Program', async () => {
-    const { load, cycles, modules, verifyMembers } = linkedSiblings(configured);
+    const { load, cycles, modules, verifyMembers, coupling } = linkedSiblings(configured);
     verifyMembers([configured, allMembers]);
     await load();
     expect(await cycles({ project: healthy, files: [third] })).toMatchObject({
@@ -1058,6 +1228,9 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     });
     expect(await modules({ project: healthy, files: [third] })).toMatchObject({
       results: { [third]: [{ project: healthy, target: third }, { project: healthy, target: third }] }, total: 2,
+    });
+    expect(await coupling({ project: healthy, files: [third] })).toMatchObject({
+      results: [couplingRow(third, 3, 1, 1 / 4, healthy)], total: 1, incomplete: true, incompleteProjects: [owner],
     });
     const edges = await modules();
     expect(edges.projects).toEqual([owner, healthy]);
@@ -1074,15 +1247,17 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     for (const project of [undefined, owner]) {
       await expect(cycles({ project, files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
       await expect(modules({ project, files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+      await expect(coupling({ project, files: [third] })).rejects.toMatchObject({ code: 'InvalidArgument' });
     }
     for (const project of [undefined, owner, healthy]) {
       await expect(cycles({ project, files: [fourth] })).rejects.toMatchObject({ code: 'InvalidArgument' });
       await expect(modules({ project, files: [fourth] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+      await expect(coupling({ project, files: [fourth] })).rejects.toMatchObject({ code: 'InvalidArgument' });
     }
   });
 
   it.each(['SourceUnreadable', 'InvalidTsconfig'])('graphs preserve %s before ambiguous owner fallback', async (code) => {
-    const { load, write, cycles, modules } = linkedSiblings(code === 'SourceUnreadable' ? ['a.ts', 'missing.ts'] : ['a.ts']);
+    const { load, write, cycles, modules, coupling } = linkedSiblings(code === 'SourceUnreadable' ? ['a.ts', 'missing.ts'] : ['a.ts']);
     await load();
     if (code === 'InvalidTsconfig') write('real/owner.json', '{ broken');
     const answer = await cycles({ project: healthy });
@@ -1092,7 +1267,18 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     });
     const { project, files } = answer.results.find((row) => row.files[0] === third)!;
     const partial = await modules({ project });
+    expect(await coupling({ project })).toMatchObject({
+      projects: [healthy], failed: [{ project: owner, code }], incomplete: true, incompleteProjects: [],
+      results: [
+        couplingRow('a.ts', 1, 2, 2 / 3, healthy),
+        couplingRow('../real/a.ts', 1, 2, 2 / 3, healthy),
+        couplingRow(third, 3, 1, 1 / 4, healthy),
+      ],
+    });
     for (const selected of [files, [fourth], ['a.ts']]) {
+      await expect(coupling({ project, files: selected, cap: 1 })).rejects.toMatchObject({
+        code, message: expect.stringContaining(owner),
+      });
       await expect(cycles({ project, files: selected, cap: 1 })).rejects.toMatchObject({
         code, message: expect.stringContaining(owner),
       });
@@ -1107,7 +1293,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   });
 
   it('graphs preserve distinct linked config addresses on replay and failure', async () => {
-    const { write, load, cycles, modules, configs, verifyMembers, link, rt } = linkedRoot();
+    const { write, load, cycles, modules, configs, verifyMembers, link, rt, coupling } = linkedRoot();
     link('real', 'third');
     const pick = 'export function pick(x: boolean) { return x ? 1 : 0; }';
     write('real/a.ts', "import './a';\n" + pick);
@@ -1156,6 +1342,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
       expect(await configs({ project })).toMatchObject({ results: [config], total: 1 });
       expect(await configs({ project, files })).toMatchObject({ results: [config], total: 1 });
       const file = files[0]!;
+      expect(await coupling({ project, files })).toMatchObject({ results: [couplingRow(file, 1, 1, 0.5, project)], total: 1 });
       expect(edges.results[file]).toMatchObject([{ project, target: file }]);
       const replay = await modules({ project, files, cap: 1 });
       expect(replay.results).toEqual({ [file]: edges.results[file] });
@@ -1174,6 +1361,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
         results: [{ project, status: 'broken', ownedFiles: 1 }], total: 1, failed,
       });
       await expect(modules({ project, files })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
+      await expect(coupling({ project, files })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
       await expect(query({ project, files })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
     }
   });
