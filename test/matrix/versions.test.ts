@@ -206,6 +206,7 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
   it.each(['missing', 'broken'] as const)('graph retains hosted ownership but drops module edges while config is %s', async (status) => {
     const { dir, write, load, configs, modules } = solution();
     const good = readFileSync(join(dir, app), 'utf8');
+    const goodNode = readFileSync(join(dir, node), 'utf8');
     await load();
     if (status === 'missing') rmSync(join(dir, app));
     else write(app, '{ broken');
@@ -215,9 +216,23 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     for (const filter of [{ project: app }, { files: ['src/app.ts'] }]) {
       await expect(modules(filter)).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
     }
+    write(node, '{ broken');
+    const bothFailed = [...failed, expect.objectContaining({ project: node, code: 'InvalidTsconfig' })];
+    expect(await configs()).toMatchObject({
+      results: [
+        { project: root, ownedFiles: 0, status: 'healthy', references: [app, node] },
+        { project: app, ownedFiles: 2, status, incomplete: true },
+        { project: node, ownedFiles: 1, status: 'broken', incomplete: true },
+      ],
+      failed: bothFailed, incomplete: true,
+    });
+    expect(await modules({ project: root })).toMatchObject({ total: 0, failed: bothFailed, incomplete: true });
+    await expect(modules()).rejects.toMatchObject({ code: 'InvalidTsconfig', message: expect.stringContaining(app) });
+
     write(app, good);
+    write(node, goodNode);
     expect(await configs({ project: app })).toMatchObject({ results: [{ status: 'healthy', ownedFiles: 2 }], incomplete: false });
-    expect(await modules()).toMatchObject({ total: 1, incomplete: false });
+    expect(await modules()).toMatchObject({ projects: [app, node], total: 1, incomplete: false });
   });
 
   it('graph rejects cyclic repair without installing partial topology', async () => {

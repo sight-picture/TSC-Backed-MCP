@@ -164,7 +164,13 @@ function moduleDependencies(state: WorkerState, req: WorkerRequest) {
     assertOwnerHealthy(state, host);
     if (failures.has(host.node.path)) throw failures.get(host.node.path);
   }
-  if (!graphs.size && failures.size) throw failures.values().next().value;
+  // Only an explicitly selected healthy empty config can answer without a host.
+  // Otherwise, if every host failed, surface the first failure in graph order.
+  if (!graphs.size && !request.project) {
+    const first = request.projects[0]!;
+    assertOwnerHealthy(state, first);
+    throw failures.get(first.node.path);
+  }
 
   const matched = new Set<string>();
   const facts: ModuleFact[] = [];
