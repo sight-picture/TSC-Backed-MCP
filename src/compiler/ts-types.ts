@@ -50,7 +50,7 @@ export type TsShorthandPropertyAssignment = TsNode & { name: TsIdentifier };
 export type TsForOfStatement = TsNode & { initializer: TsNode };
 export type TsModuleDeclaration = TsNode & { name: TsNode };
 export type TsQualifiedName = TsNode & { right: TsNode };
-export type TsPropertyAccessExpression = TsNode & { name: TsNode };
+export type TsPropertyAccessExpression = TsNode & { name: TsNode; expression: TsNode };
 export type TsNewExpression = TsNode & { expression: TsNode };
 export type TsComputedPropertyName = TsNode & { expression: TsNode };
 export type TsHeritageClause = TsNode & { token: number; types: readonly TsNode[] };
@@ -99,7 +99,6 @@ export type TsChecker = {
   getIndexInfosOfType(type: TsType): readonly TsIndexInfo[];
   getPropertiesOfType(type: TsType): TsSymbol[];
   getPropertyOfType(type: TsType, propertyName: string): TsSymbol | undefined;
-  getPropertySymbolOfDestructuringAssignment(location: TsIdentifier): TsSymbol | undefined;
   getTypeOfAssignmentPattern(pattern: TsNode): TsType;
   getRootSymbols(symbol: TsSymbol): readonly TsSymbol[];
 };

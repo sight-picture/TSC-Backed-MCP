@@ -468,10 +468,15 @@ function arrayProjection(ts: TsModule, checker: TsChecker, sources: Sources) {
   });
 }
 
-function sharedField(ts: TsModule, checker: TsChecker, sources: Sources, key: FieldKey) {
+function sharedField(ts: TsModule, checker: TsChecker, sources: Sources, key: FieldKey | TsSymbol) {
+  // getRootSymbols omits union arms with no declared property, including
+  // dictionaries. Resolve each arm first, preserving the private name's identity.
   let field: TsSymbol | undefined;
   for (const source of sources) {
-    const root = instanceField(ts, checker, checker.getPropertyOfType(source, String(key)));
+    const property = typeof key === 'object'
+      ? checker.getPropertiesOfType(source).find((candidate) => candidate.escapedName === key.escapedName)
+      : checker.getPropertyOfType(source, String(key));
+    const root = instanceField(ts, checker, property);
     if (!root || (field && root !== field)) return;
     field = root;
   }
@@ -488,7 +493,8 @@ function patternFields(
   while (stack.length) {
     const { pattern, sources, offset } = stack.pop()!;
     const binding = ts.isObjectBindingPattern(pattern) || ts.isArrayBindingPattern(pattern);
-    const source = () => sources ?? alternatives(ts, checker, [
+    let resolved = sources;
+    const source = () => resolved ??= alternatives(ts, checker, [
       binding ? checker.getTypeAtLocation(pattern) : checker.getTypeOfAssignmentPattern(pattern),
     ]);
     const descend = (child: TsNode, hasDefault: boolean, resolve: () => Sources) => {
@@ -528,14 +534,7 @@ function patternFields(
           : ts.isShorthandPropertyAssignment(child) || ts.isPropertyAssignment(child) ? child.name : undefined;
         if (!name) return;
         const key = namedKey(ts, checker, name);
-        if (sources) {
-          if (key !== undefined) add(sharedField(ts, checker, sources, key));
-        } else if (!binding && ts.isIdentifier(name)) {
-          add(checker.getPropertySymbolOfDestructuringAssignment(name));
-        } else if (key !== undefined) {
-          const type = binding ? checker.getTypeAtLocation(pattern) : checker.getTypeOfAssignmentPattern(pattern);
-          add(checker.getPropertyOfType(checker.getNonNullableType(type), String(key)));
-        }
+        if (key !== undefined) add(sharedField(ts, checker, source(), key));
         const nested = element?.name ?? (ts.isPropertyAssignment(child) ? child.initializer : undefined);
         if (nested) {
           descend(nested, !!element?.initializer, () => key === undefined ? new Set()
@@ -548,8 +547,7 @@ function patternFields(
 
 function methodFields(ts: TsModule, checker: TsChecker, method: TsSignatureDeclaration, ids: Map<TsSymbol, number>) {
   const fields = new Set<number>();
-  const add = (symbol: TsSymbol | undefined) => {
-    const field = instanceField(ts, checker, symbol);
+  const add = (field: TsSymbol | undefined) => {
     if (!field) return;
     if (!ids.has(field)) ids.set(field, ids.size);
     fields.add(ids.get(field)!);
@@ -560,13 +558,13 @@ function methodFields(ts: TsModule, checker: TsChecker, method: TsSignatureDecla
     const node = stack.pop()!;
     if (ts.isTypeNode(node) || node.kind === ts.SyntaxKind.Decorator || ts.isClassLike(node)) continue;
     if (ts.isFunctionLike(node) && node.kind !== ts.SyntaxKind.ArrowFunction) continue;
-    if (ts.isPropertyAccessExpression(node)) {
-      add(checker.getSymbolAtLocation(node.name));
-    } else if (ts.isElementAccessExpression(node)) {
-      const key = fieldKey(ts, checker, node.argumentExpression);
+    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+      const key = ts.isElementAccessExpression(node) ? fieldKey(ts, checker, node.argumentExpression)
+        : ts.isPrivateIdentifier(node.name) ? checker.getSymbolAtLocation(node.name)
+        : namedKey(ts, checker, node.name);
       if (key !== undefined) {
-        const type = checker.getNonNullableType(checker.getTypeAtLocation(node.expression));
-        add(checker.getPropertyOfType(type, String(key)));
+        const sources = alternatives(ts, checker, [checker.getTypeAtLocation(node.expression)]);
+        add(sharedField(ts, checker, sources, key));
       }
     } else if ((ts.isObjectBindingPattern(node) || ts.isArrayBindingPattern(node)) && !ts.isBindingElement(node.parent)) {
       patternFields(ts, checker, node, defaults, add);
