@@ -63,7 +63,7 @@
 |----|-----|------|----|------|--------|
 | `mcp-cancel-ignored` | Medium | — | **BLOCKED: V3/D6 cancellation contract and scope approval pending.** Propagate explicit cancellation with safe worker cleanup; reviewed plan needs cooperative granularity and 12 files. [type: defect] [source: remediation-plan-review-20261210] | M | items/mcp-cancel-ignored.md |
 | `mcp-cancel-falsy-request-id` | Medium | — | **BLOCKED: awaiting upstream SDK backport (typescript-sdk PR 3044), else operator choice.** Cancel falsy request IDs. [type: defect] [source: remediation-20261214] | M | items/mcp-cancel-falsy-request-id.md |
-| `catalog-s2-semantic-grep` | Medium | — | **s2 semantic grep** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-semantic-grep.md |
+| `catalog-s2-semantic-grep` | Medium | — | **BLOCKED: D5/V3 cancellation prerequisites and D8 scan contracts await operator decisions.** Semantic grep with bounded scans. [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-semantic-grep.md |
 | `catalog-s3-import-cleanup` | Medium | — | **s3 import cleanup** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-import-cleanup.md |
 | `catalog-s3-diagnostic-fixes` | Medium | — | **s3 diagnostic fixes** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-diagnostic-fixes.md |
 | `catalog-s3-add-import` | Medium | catalog-s3-diagnostic-fixes | **s3 add import** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-add-import.md |
@@ -75,6 +75,7 @@
 | `read-fanout-project-failures` | Medium | — | **Isolate project read failures** — Keep healthy sibling results and report failing projects when compiler calls throw. [type: defect] [source: catalog-s2-module-graph-review-20261226] | L | items/read-fanout-project-failures.md |
 | `large-result-argument-spread` | Medium | — | **Avoid argument limits when collecting results** — Append unbounded arrays without spreading them into a call. [type: defect] [source: catalog-s2-import-cycles-20261226] | L | items/large-result-argument-spread.md |
 | `preview-reply-after-close` | Medium | — | **Reject completed preview replies after workspace teardown** [type: defect] [source: remediation-20261227] | M | items/preview-reply-after-close.md |
+| `preview-summary-workspace` | Medium | preview-reply-after-close | **Bind staged preview summaries to the producing workspace** [type: defect] [source: remediation-20261227] | M | items/preview-summary-workspace.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
