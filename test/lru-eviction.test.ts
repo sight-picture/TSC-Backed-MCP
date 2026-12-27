@@ -10,7 +10,36 @@ import {
 } from '../src/worker/context.js';
 import { normalizePath, pathKey } from '../src/core/paths.js';
 import type { ProjectHost } from '../src/compiler/project.js';
+import { Runtime } from '../src/host/runtime.js';
+import { createApplyIo } from '../src/tools/apply-io.js';
+import { InvalidArgumentError } from '../src/core/request-errors.js';
 import { at } from './helpers/at.js';
+
+function gate() {
+  let open!: () => void;
+  const wait = new Promise<void>(resolve => { open = resolve; });
+  return {
+    wait,
+    open,
+    // Surface an early request failure instead of waiting forever for a signal it cannot send.
+    reached: (request: Promise<unknown>) => Promise.race([
+      wait,
+      request.then(() => { throw new Error('Request finished before reaching the gate'); }),
+    ]),
+  };
+}
+
+function inProcessRuntime() {
+  const runtime = new Runtime(createApplyIo);
+  const supervisor = runtime.supervisor;
+  const has = vi.spyOn(supervisor, 'has').mockReturnValue(false);
+  vi.spyOn(supervisor, 'spawn').mockImplementation(async id => {
+    state = makeState('1', id);
+    has.mockReturnValue(true);
+    return { version: state.version };
+  });
+  return runtime;
+}
 
 // Three leaf projects (a, b, c) under one solution root, each with one file carrying one TS2322, so
 // a diagnostics request touches exactly the owning project's LanguageService.
@@ -27,10 +56,10 @@ const materialized = () => NAMES.filter((n) => project(n).materialized);
 type Diags = { diagnostics: { file: string; code: number }[] };
 const touch = async (n: Name) => (await handle(state, { kind: 'diagnostics', fileNames: [file(n)] })) as Diags;
 
-function makeState(cap: string | undefined): WorkerState {
+function makeState(cap: string | undefined, workspaceId = 'ws-lru'): WorkerState {
   if (cap === undefined) delete process.env[MAX_MATERIALIZED_ENV];
   else process.env[MAX_MATERIALIZED_ENV] = cap;
-  return initState(join(root, 'tsconfig.json'), 'ws-lru');
+  return initState(join(root, 'tsconfig.json'), workspaceId);
 }
 
 beforeEach(() => {
@@ -77,10 +106,10 @@ describe('LRU eviction of materialized LanguageServices', () => {
 
   it('a project pinned by an outstanding rename_preview editId is kept; the next-oldest is evicted instead', async () => {
     state = makeState('2');
-    const preview = (await handle(state, { kind: 'renamePreview', ...at(file('a'), 'aFn'), newName: 'renamed' })) as {
+    const preview = (await handle(state, { kind: 'renamePreview', ...at(file('a'), 'aFn'), newName: 'renamed', previewSequence: 1 })) as {
       editId: string;
     };
-    expect(state.pins.get(preview.editId)).toEqual(new Set([pathKey(project('a').node.path)]));
+    expect(state.pins.get(preview.editId)).toEqual({ previewSequence: 1, projectKeys: new Set([pathKey(project('a').node.path)]) });
     await touch('b');
     await touch('c'); // a is the oldest but pinned: b goes
     expect(materialized()).toEqual(['a', 'c']);
@@ -94,22 +123,143 @@ describe('LRU eviction of materialized LanguageServices', () => {
     expect(materialized()).toEqual(['a', 'c']);
 
     // the host dropped the editId: a is no longer protected
-    expect(await handle(state, { kind: 'retainEdits', editIds: [] })).toEqual({ pinned: 0 });
+    const release = { kind: 'retainEdits', editIds: [], issuedThrough: 1, pendingSequences: [], syncSequence: 1 };
+    expect(await handle(state, release)).toEqual({ pinned: 0 });
     await touch('b');
     expect(materialized()).toEqual(['b', 'c']);
     // idempotent
-    expect(await handle(state, { kind: 'retainEdits', editIds: [] })).toEqual({ pinned: 0 });
+    expect(await handle(state, release)).toEqual({ pinned: 0 });
   });
 
   it('retainEdits keeps only the named editIds and rejects a non-array', async () => {
     state = makeState('2');
-    const one = (await handle(state, { kind: 'renamePreview', ...at(file('a'), 'aFn'), newName: 'x1' })) as { editId: string };
-    const two = (await handle(state, { kind: 'renamePreview', ...at(file('b'), 'bFn'), newName: 'x2' })) as { editId: string };
-    expect(await handle(state, { kind: 'retainEdits', editIds: [two.editId] })).toEqual({ pinned: 1 });
+    const one = (await handle(state, { kind: 'renamePreview', ...at(file('a'), 'aFn'), newName: 'x1', previewSequence: 1 })) as { editId: string };
+    const two = (await handle(state, { kind: 'renamePreview', ...at(file('b'), 'bFn'), newName: 'x2', previewSequence: 2 })) as { editId: string };
+    expect(await handle(state, {
+      kind: 'retainEdits', editIds: [two.editId], issuedThrough: 2, pendingSequences: [], syncSequence: 1,
+    })).toEqual({ pinned: 1 });
     expect([...state.pins.keys()]).toEqual([two.editId]);
     expect(state.pins.has(one.editId)).toBe(false);
     await expect(handle(state, { kind: 'retainEdits' })).rejects.toThrowError(/editIds: string\[\]/);
   });
+
+  it('rejects a missing or invalid preview sequence before building or pinning', async () => {
+    state = makeState('1');
+    for (const previewSequence of [undefined, 0, -1, 1.5, '1', Number.MAX_SAFE_INTEGER + 1]) {
+      await expect(handle(state, {
+        kind: 'renamePreview', ...at(file('a'), 'aFn'), newName: 'renamed', previewSequence,
+      })).rejects.toThrowError(InvalidArgumentError);
+      expect(state.pins.size).toBe(0);
+    }
+  });
+
+  it('rejects malformed snapshots before pruning or advancing the ordering watermark', async () => {
+    state = makeState('1');
+    const preview = await handle(state, {
+      kind: 'renamePreview', ...at(file('a'), 'aFn'), newName: 'renamed', previewSequence: 1,
+    }) as { editId: string };
+    const snapshot = { kind: 'retainEdits', editIds: [], pendingSequences: [], issuedThrough: 1, syncSequence: 2 };
+    for (const bad of [
+      { editIds: [1] }, { editIds: new Array(1) },
+      { pendingSequences: null }, { pendingSequences: new Array(1) },
+      { pendingSequences: [0] }, { pendingSequences: [2] }, { pendingSequences: ['1'] },
+      { issuedThrough: -1 }, { issuedThrough: 1.5 },
+      { syncSequence: 0 }, { syncSequence: Number.MAX_SAFE_INTEGER + 1 },
+    ]) {
+      await expect(handle(state, { ...snapshot, ...bad })).rejects.toThrowError(InvalidArgumentError);
+      expect(state.pins.has(preview.editId)).toBe(true);
+    }
+    expect(await handle(state, { ...snapshot, syncSequence: 1 })).toEqual({ pinned: 0 });
+  });
+
+  it('ignores older and duplicate snapshots even after reload', async () => {
+    state = makeState('1');
+    const preview = await handle(state, {
+      kind: 'renamePreview', ...at(file('a'), 'aFn'), newName: 'renamed', previewSequence: 1,
+    }) as { editId: string };
+    const snapshot = { kind: 'retainEdits', editIds: [preview.editId], pendingSequences: [], issuedThrough: 1, syncSequence: 2 };
+    await handle(state, snapshot);
+    await handle(state, { kind: 'reload' });
+    for (const syncSequence of [2, 1]) {
+      expect(await handle(state, { ...snapshot, syncSequence, editIds: [] })).toEqual({ pinned: 1 });
+    }
+    expect(await handle(state, { ...snapshot, syncSequence: 3, editIds: [] })).toEqual({ pinned: 0 });
+  });
+
+  it.each(['before staging', 'after staging', 'before admission'] as const)(
+    'keeps B pinned under cap pressure when A snapshots %s of B', async order => {
+      const runtime = inProcessRuntime();
+      const dispatch = (req: Record<string, unknown>) => handle(state, { ...req, kind: String(req.kind) });
+      const aReady = gate();
+      const sendA = gate();
+      const sendB = gate();
+      const bPinned = gate();
+      const returnB = gate();
+      const counts: number[] = [];
+      let firstSync = true;
+      vi.spyOn(runtime.supervisor, 'request').mockImplementation(async (_, req) => {
+        if (req.kind === 'renamePreview' && req.newName === 'renamedB') {
+          await sendB.wait;
+          const preview = await dispatch(req);
+          bPinned.open();
+          await returnB.wait;
+          return preview;
+        }
+        if (req.kind !== 'retainEdits') return dispatch(req);
+        // B is held before dispatch, so the first snapshot belongs to A.
+        if (firstSync) {
+          firstSync = false;
+          aReady.open();
+          await sendA.wait;
+        }
+        const result = (await dispatch(req)) as { pinned: number };
+        counts.push(result.pinned);
+        return result;
+      });
+      const { workspaceId } = await runtime.load(join(root, 'tsconfig.json'));
+      const a = runtime.renamePreview({ workspaceId, ...at(file('a'), 'aFn'), newName: 'renamedA' });
+      const startB = () => runtime.renamePreview({ workspaceId, ...at(file('b'), 'bFn'), newName: 'renamedB' });
+      let b = order === 'before admission' ? undefined : startB();
+      try {
+        await aReady.reached(a);
+        b ??= startB();
+        sendB.open();
+        await bPinned.reached(b);
+        const ids = [...state.pins.keys()];
+        expect(ids).toHaveLength(2);
+        if (order === 'after staging') {
+          returnB.open();
+          await b;
+        }
+        sendA.open();
+        const first = await a;
+        await touch('c');
+        expect(counts).toEqual(order === 'after staging' ? [2, 2] : [2]);
+        expect([...state.pins.keys()]).toEqual(ids);
+        expect(materialized()).toEqual(['a', 'b']);
+        returnB.open();
+        const second = await b;
+        expect(counts).toEqual([2, 2]);
+        expect([...state.pins.keys()]).toEqual([first.editId, second.editId]);
+        await touch('c');
+        expect(materialized()).toEqual(['a', 'b']);
+        await runtime.renameApply({ workspaceId, editId: first.editId });
+        expect([...state.pins.keys()]).toEqual([second.editId]);
+        await touch('c');
+        expect(materialized()).toEqual(['b']);
+        await runtime.renameApply({ workspaceId, editId: second.editId });
+        expect(state.pins.size).toBe(0);
+        await touch('c');
+        expect(materialized()).toEqual(['c']);
+      } finally {
+        sendA.open();
+        sendB.open();
+        returnB.open();
+        await Promise.allSettled([a, b]);
+        runtime.dispose();
+      }
+    },
+  );
 
   it('never evicts while another request is paused mid-flight', async () => {
     state = makeState('1');

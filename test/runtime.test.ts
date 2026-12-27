@@ -3,14 +3,41 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { at } from './helpers/at.js';
 import { Runtime, WorkspaceLoadError } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { WorkspaceIdRequiredError } from '../src/core/workspace-registry.js';
-import { PreconditionDriftError } from '../src/host/edit-store.js';
+import { EditStore, MAX_STAGED_PREVIEWS, PreconditionDriftError } from '../src/host/edit-store.js';
 import { echo } from '../src/core/request-errors.js';
 import { createRefusedWorkspace, REFUSED_TS_VERSION } from './helpers/refused-workspace.js';
 
 vi.mock('node:fs', { spy: true });
+
+function gate() {
+  let open!: () => void;
+  const wait = new Promise<void>(resolve => { open = resolve; });
+  return {
+    wait,
+    open,
+    // Surface an early request failure instead of waiting forever for a signal it cannot send.
+    reached: (request: Promise<unknown>) => Promise.race([
+      wait,
+      request.then(() => { throw new Error('Request finished before reaching the gate'); }),
+    ]),
+  };
+}
+
+function observePins() {
+  const dispatch = rt.supervisor.request.bind(rt.supervisor);
+  const counts: number[] = [];
+  const request = vi.spyOn(rt.supervisor, 'request').mockImplementation(async (id, req) => {
+    if (req.kind !== 'retainEdits') return dispatch(id, req);
+    const result = await dispatch<{ pinned: number }>(id, req);
+    counts.push(result.pinned);
+    return result;
+  });
+  return { counts, request, dispatch };
+}
 
 let root: string;
 let rt: Runtime;
@@ -458,6 +485,149 @@ describe('Runtime apply lifecycle', () => {
     await expect(rt.renameApply({ workspaceId, editId: p2.editId })).rejects.toThrowError(/Unknown workspaceId/);
   });
 
+  it('keeps both worker pins while B awaits staging and allows B to apply after A is consumed', async () => {
+    const solution = join(root, 'solution');
+    cpSync(resolve('test/fixtures/solution'), solution, { recursive: true });
+    vi.stubEnv('TS_MCP_MAX_MATERIALIZED_PROJECTS', '1');
+    const { workspaceId } = await rt.load(join(solution, 'tsconfig.json'));
+    const aReady = gate();
+    const sendA = gate();
+    const sendB = gate();
+    const bPinned = gate();
+    const returnB = gate();
+    const { counts, request, dispatch } = observePins();
+    const forward = request.getMockImplementation()!;
+    request.mockImplementation(async (id, req) => {
+      if (req.kind === 'renamePreview' && req.newName === 'renamedB') {
+        await sendB.wait;
+        const preview = await dispatch(id, req);
+        bPinned.open();
+        await returnB.wait;
+        return preview;
+      }
+      if (req.kind === 'retainEdits' && counts.length === 0) {
+        // B is held before dispatch, so this is A's snapshot.
+        aReady.open();
+        await sendA.wait;
+      }
+      return forward(id, req);
+    });
+    const a = rt.renamePreview({ workspaceId, ...at(join(solution, 'vite.config.ts'), 'root'), newName: 'renamedA' });
+    const b = rt.renamePreview({ workspaceId, ...at(join(solution, 'src/app.ts'), 'appName'), newName: 'renamedB' });
+    try {
+      await aReady.reached(a);
+      sendB.open();
+      await bPinned.reached(b);
+      sendA.open();
+      const first = await a;
+      expect(counts).toEqual([2]);
+      returnB.open();
+      const second = await b;
+      expect(counts).toEqual([2, 2]);
+      await rt.renameApply({ workspaceId, editId: first.editId });
+      expect(counts).toEqual([2, 2, 1]);
+      await rt.renameApply({ workspaceId, editId: second.editId });
+      expect(counts).toEqual([2, 2, 1, 0]);
+      expect(readFileSync(join(solution, 'src/app.ts'), 'utf8')).toContain('renamedB');
+    } finally {
+      sendA.open();
+      sendB.open();
+      returnB.open();
+      await Promise.allSettled([a, b]);
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('reconciles refused pins across a failed sync while an earlier reply is pending', async () => {
+    const { workspaceId } = await rt.load(tsconfig);
+    const { counts, request, dispatch } = observePins();
+    const forward = request.getMockImplementation()!;
+    const replyReady = gate();
+    const release = gate();
+    let failSync = false;
+    request.mockImplementation(async (id, req) => {
+      if (req.kind === 'renamePreview' && req.newName === 'held') {
+        const preview = await dispatch(id, req);
+        replyReady.open();
+        await release.wait;
+        return preview;
+      }
+      if (req.kind === 'retainEdits' && failSync) {
+        failSync = false;
+        throw new Error('failed delivery');
+      }
+      return forward(id, req);
+    });
+    const preview = (newName: string) => rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName });
+    const live = await preview('live');
+    const held = preview('held');
+    const stage = vi.spyOn(EditStore.prototype, 'stage');
+    try {
+      await replyReady.reached(held);
+      failSync = true;
+      stage.mockImplementationOnce(() => { throw new Error('refused staging'); });
+      await expect(preview('refused')).rejects.toThrowError('refused staging');
+      expect(counts).toEqual([1]);
+      await preview('another');
+      // live, held and another are pinned. The rejected preview is gone despite the gap.
+      expect(counts).toEqual([1, 3]);
+      release.open();
+      await held;
+      expect(counts).toEqual([1, 3, 3]);
+      failSync = true;
+      await expect(rt.renameApply({ workspaceId, editId: live.editId })).resolves.toMatchObject({ sequence: 1 });
+      await rt.renamePreview({ workspaceId, file: idx(), position: pos('live'), newName: 'renamed' });
+      expect(counts).toEqual([1, 3, 3, 3]);
+    } finally {
+      stage.mockRestore();
+      release.open();
+      await Promise.allSettled([held]);
+    }
+  });
+
+  it('releases the oldest pin when staging exceeds the preview cap', async () => {
+    const { workspaceId } = await rt.load(tsconfig);
+    const { counts, request } = observePins();
+    const ids: string[] = [];
+    for (let i = 0; i <= MAX_STAGED_PREVIEWS; i++) {
+      const preview = await rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'name' + i });
+      ids.push(preview.editId);
+    }
+    expect(counts.at(-1)).toBe(MAX_STAGED_PREVIEWS);
+    expect(request.mock.calls.at(-1)?.[1].editIds).toEqual(ids.slice(1));
+    await expect(rt.renameApply({ workspaceId, editId: ids[0]! })).rejects.toThrowError(/evicted/);
+    await rt.renameApply({ workspaceId, editId: ids[1]! });
+    expect(counts.at(-1)).toBe(MAX_STAGED_PREVIEWS - 1);
+  });
+
+  it.each(['reply', 'sync'] as const)('closing during a held %s leaves no workspace or later sync', async phase => {
+    const { workspaceId } = await rt.load(tsconfig);
+    const dispatch = rt.supervisor.request.bind(rt.supervisor);
+    const ready = gate();
+    const release = gate();
+    const request = vi.spyOn(rt.supervisor, 'request').mockImplementation(async (id, req) => {
+      const result = await dispatch(id, req);
+      if (req.kind === (phase === 'reply' ? 'renamePreview' : 'retainEdits')) {
+        ready.open();
+        await release.wait;
+      }
+      return result;
+    });
+    const preview = rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'salute' });
+    try {
+      await ready.reached(preview);
+      rt.close(workspaceId);
+      release.open();
+      await Promise.allSettled([preview]);
+      expect(rt.list()).toEqual([]);
+      expect(rt.supervisor.has(workspaceId)).toBe(false);
+      expect(request.mock.calls.filter(([, req]) => req.kind === 'retainEdits')).toHaveLength(phase === 'reply' ? 0 : 1);
+    } finally {
+      release.open();
+      await Promise.allSettled([preview]);
+    }
+  });
+
   it('keeps the worker pins in step with the staged editIds: preview pins, apply (even a refused one) unpins', async () => {
     const { workspaceId } = await rt.load(tsconfig);
     const request = vi.spyOn(rt.supervisor, 'request');
@@ -473,17 +643,21 @@ describe('Runtime apply lifecycle', () => {
     await expect(rt.renameApplyWithVerify({ workspaceId, editId: p2.editId })).rejects.toThrowError(PreconditionDriftError);
     expect(retained().at(-1)).toEqual([]);
     // the worker's answer mirrors it
-    expect(await rt.supervisor.request(workspaceId, { kind: 'retainEdits', editIds: [] })).toEqual({ pinned: 0 });
+    expect(await rt.supervisor.request(workspaceId, {
+      kind: 'retainEdits', editIds: [], issuedThrough: 2, pendingSequences: [], syncSequence: 5,
+    })).toEqual({ pinned: 0 });
   });
 
   it('read-only mode refuses apply and revert but still previews', async () => {
     const { workspaceId } = await rt.load(tsconfig);
     const p = await rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'salute' });
+    const { counts } = observePins();
     process.env.TS_MCP_READONLY = '1';
     await expect(rt.renameApply({ workspaceId, editId: p.editId })).rejects.toThrowError(/TS_MCP_READONLY/);
     await expect(rt.revertLast({ workspaceId })).rejects.toThrowError(/TS_MCP_READONLY/);
     const again = await rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'x1' });
     expect(again.editId).not.toBe(p.editId);
+    expect(counts).toEqual([1, 2]);
   });
 
   it('undo state persisted by one Runtime is restored by the next, so sequences are not reissued', async () => {

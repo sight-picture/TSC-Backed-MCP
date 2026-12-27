@@ -121,13 +121,20 @@ function stripJsonc(text: string): string {
 export type ProjectInfo = { path: string; fileCount: number };
 export type WorkspaceSummary = { workspaceId: string; configPath: string; rootDir: string; running: boolean };
 
+type WorkspaceEdits = {
+  store: EditStore;
+  issuedThrough: number;
+  pendingSequences: Set<number>;
+  syncSequence: number;
+};
+
 // Everything the tool layer needs, in one place: the workspace table, the worker supervisor and
 // one EditStore + write-io per workspace (amendments A3/A4). Tool handlers are thin calls into
 // this class, so the whole surface is testable without an MCP transport.
 export class Runtime {
   readonly registry = new WorkspaceRegistry();
   readonly supervisor: Supervisor;
-  #stores = new Map<string, EditStore>();
+  #stores = new Map<string, WorkspaceEdits>();
   #ios = new Map<string, ApplyIo>();
 
   constructor(private readonly ioFactory: (rootDir: string) => ApplyIo, supervisor: Supervisor = new Supervisor()) {
@@ -166,7 +173,12 @@ export class Runtime {
       // reassigned from 0 on every restart (workspace-registry.ts) and would not identify the same
       // workspace across processes.
       const restored = loadUndoState(entry.configPath);
-      this.#stores.set(id, new EditStore(id, restored?.records, restored?.seq));
+      this.#stores.set(id, {
+        store: new EditStore(id, restored?.records, restored?.seq),
+        issuedThrough: 0,
+        pendingSequences: new Set(),
+        syncSequence: 0,
+      });
     }
     if (!this.#ios.has(id)) this.#ios.set(id, this.ioFactory(entry.rootDir));
     // `failed`: a sibling project whose tsconfig cannot be read is skipped, not fatal; the caller
@@ -264,15 +276,21 @@ export class Runtime {
     this.#requireRunning(entry);
     // `file` may be workspace-relative (agent input); the worker only ever sees absolute paths.
     const file = normalizePath(isAbsolute(rest.file) ? rest.file : resolve(entry.rootDir, rest.file));
+    const edits = this.#stores.get(entry.id)!;
+    const previewSequence = ++edits.issuedThrough;
+    edits.pendingSequences.add(previewSequence);
     try {
-      const preview = await this.supervisor.request<EditPreview>(entry.id, { ...rest, file, kind: 'renamePreview' });
+      const preview = await this.supervisor.request<EditPreview>(entry.id, {
+        ...rest, file, kind: 'renamePreview', previewSequence,
+      });
       // An editId that apply can never honour is worse than an error now: check BEFORE staging anything.
       const outside = preview.affectedFiles.filter((f) => this.#isOutsideRoot(f, entry.rootDir));
       if (outside.length > 0) throw new RenameOutsideRootError(outside, entry.rootDir);
       return stagePreview(this.#deps(entry), preview);
     } finally {
-      // Staging may evict the oldest staged preview, and a refused preview is never staged: either
-      // way the worker's pins must drop to what the store still holds.
+      // Staging or refusal and removal from pending are synchronous. A snapshot can see
+      // this preview pending or see the final staging decision, never a gap between them.
+      edits.pendingSequences.delete(previewSequence);
       await this.#syncPins(entry.id);
     }
   }
@@ -282,7 +300,7 @@ export class Runtime {
     try {
       return await commitEdit(deps, args.editId);
     } finally {
-      await this.#syncPins(deps.workspaceId); // every commit outcome consumes the editId
+      await this.#syncPins(deps.workspaceId); // Read-only refusal leaves the edit staged.
     }
   }
 
@@ -319,24 +337,28 @@ export class Runtime {
     return {
       workspaceId: entry.id,
       supervisor: this.supervisor,
-      store: this.#stores.get(entry.id)!,
+      store: this.#stores.get(entry.id)!.store,
       io: this.#ios.get(entry.id)!,
       configPath: entry.configPath,
     };
   }
 
   /**
-   * Tell the worker which editIds are still staged, so it unpins the projects of every other
-   * preview (LRU eviction, worker/context.ts enforceCap). The host's EditStore is the only
-   * authority on editId liveness. A failed send is deliberately not surfaced (the same stance as
-   * apply.ts `invalidate`): the stale pins only keep projects materialized longer (over-pinning,
-   * never under-pinning), the next sync corrects them, and a dead worker has no pins to drop.
+   * Capture one complete snapshot before yielding. A pin can precede its reply, so staged IDs
+   * alone cannot distinguish an outstanding preview from a retired one. A failed send can delay
+   * release until the next successful snapshot. A dead worker has no pins to drop.
    */
   async #syncPins(id: string): Promise<void> {
-    const store = this.#stores.get(id);
-    if (store === undefined || !this.supervisor.has(id)) return;
+    const edits = this.#stores.get(id);
+    if (edits === undefined || !this.supervisor.has(id)) return;
     try {
-      await this.supervisor.request(id, { kind: 'retainEdits', editIds: store.liveEditIds() });
+      await this.supervisor.request(id, {
+        kind: 'retainEdits',
+        editIds: edits.store.liveEditIds(),
+        issuedThrough: edits.issuedThrough,
+        pendingSequences: [...edits.pendingSequences],
+        syncSequence: ++edits.syncSequence,
+      });
     } catch {
       /* over-pinning only; see above */
     }

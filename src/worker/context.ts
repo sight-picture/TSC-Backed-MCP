@@ -26,12 +26,13 @@ export type WorkerState = {
   /** Most LanguageServices kept materialized between requests (TS_MCP_MAX_MATERIALIZED_PROJECTS). */
   maxMaterialized: number;
   /**
-   * editId -> pathKeys of the tsconfigs its preview was computed against (owner + every project
+   * Each editId records its preview sequence and the tsconfigs it was computed against (owner + every project
    * seeing the file). Pinned projects are never evicted. Keyed by config path, not ProjectHost, so
    * a pin survives `reload` rebuilding the project table. The host owns editId liveness and prunes
    * this with `retainEdits`.
    */
-  pins: Map<string, Set<string>>;
+  pins: Map<string, { previewSequence: number; projectKeys: Set<string> }>;
+  lastSyncSequence: number;
 };
 
 export type WorkerRequest = { kind: string; [k: string]: unknown };
@@ -65,18 +66,35 @@ export function initState(tsconfigPath: string, workspaceId: string): WorkerStat
     ts: r.ts,
     maxMaterialized,
     pins: new Map(),
+    lastSyncSequence: 0,
   };
 }
 
-/** Pin the projects an issued preview was computed against until the host drops its editId. */
-export function pinEdit(state: WorkerState, editId: string, projects: ProjectHost[]): void {
-  state.pins.set(editId, new Set(projects.map((p) => pathKey(p.node.path))));
+export function isPositiveSequence(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
-/** Keep only the pins of `editIds` (the host's live staged previews); idempotent. */
-export function retainEdits(state: WorkerState, editIds: readonly string[]): void {
-  const live = new Set(editIds);
-  for (const id of [...state.pins.keys()]) if (!live.has(id)) state.pins.delete(id);
+/** Pin the contributing projects before returning a completed preview to the host. */
+export function pinEdit(state: WorkerState, editId: string, previewSequence: number, projects: ProjectHost[]): void {
+  state.pins.set(editId, { previewSequence, projectKeys: new Set(projects.map((p) => pathKey(p.node.path))) });
+}
+
+/** Only a newer snapshot that covers a finished preview can retire its pin. */
+export function retainEdits(state: WorkerState, snapshot: {
+  editIds: string[];
+  issuedThrough: number;
+  pendingSequences: number[];
+  syncSequence: number;
+}): void {
+  if (snapshot.syncSequence <= state.lastSyncSequence) return;
+  const live = new Set(snapshot.editIds);
+  const pending = new Set(snapshot.pendingSequences);
+  for (const [id, { previewSequence }] of state.pins) {
+    if (previewSequence <= snapshot.issuedThrough && !pending.has(previewSequence) && !live.has(id)) {
+      state.pins.delete(id);
+    }
+  }
+  state.lastSyncSequence = snapshot.syncSequence;
 }
 
 /**
@@ -90,7 +108,7 @@ export function enforceCap(state: WorkerState): ProjectHost[] {
   let excess = live.length - state.maxMaterialized;
   if (excess <= 0) return [];
   const pinned = new Set<string>();
-  for (const keys of state.pins.values()) for (const k of keys) pinned.add(k);
+  for (const { projectKeys } of state.pins.values()) for (const k of projectKeys) pinned.add(k);
   const evicted: ProjectHost[] = [];
   for (const p of live.filter((q) => !pinned.has(pathKey(q.node.path))).sort((a, b) => a.lastUsed - b.lastUsed)) {
     if (excess <= 0) break;

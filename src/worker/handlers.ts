@@ -5,6 +5,7 @@ import {
   diagnosticsByOwner,
   enforceCap,
   initState,
+  isPositiveSequence,
   retainEdits,
   ownerOf,
   projectsOf,
@@ -57,10 +58,27 @@ const LIFECYCLE: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   [
     'retainEdits',
     (state, req) => {
-      // The host's live staged editIds (host/runtime.ts #syncPins): unpin every other preview.
-      const ids = req.editIds;
-      if (!Array.isArray(ids)) throw new InvalidArgumentError('retainEdits requires editIds: string[]');
-      retainEdits(state, ids.map(String));
+      const { editIds, issuedThrough, pendingSequences, syncSequence } = req;
+      // Iterate every slot, including holes that Array.every would skip.
+      if (!Array.isArray(editIds)) throw new InvalidArgumentError('retainEdits requires editIds: string[]');
+      for (const id of editIds) {
+        if (typeof id !== 'string') throw new InvalidArgumentError('retainEdits requires editIds: string[]');
+      }
+      if (issuedThrough !== 0 && !isPositiveSequence(issuedThrough)) {
+        throw new InvalidArgumentError('retainEdits requires a nonnegative safe integer issuedThrough');
+      }
+      if (!Array.isArray(pendingSequences)) {
+        throw new InvalidArgumentError('retainEdits requires pendingSequences: number[]');
+      }
+      for (const sequence of pendingSequences) {
+        if (!isPositiveSequence(sequence) || sequence > issuedThrough) {
+          throw new InvalidArgumentError('retainEdits requires positive safe pendingSequences up to issuedThrough');
+        }
+      }
+      if (!isPositiveSequence(syncSequence)) {
+        throw new InvalidArgumentError('retainEdits requires a positive safe integer syncSequence');
+      }
+      retainEdits(state, { editIds, issuedThrough, pendingSequences, syncSequence });
       return { pinned: state.pins.size };
     },
   ],
