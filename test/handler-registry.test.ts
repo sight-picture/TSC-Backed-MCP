@@ -27,6 +27,8 @@ describe('worker handler registry', () => {
       'symbolInfo',
       'symbolSearch',
       'syntaxTree',
+      'testReferenceMap',
+      'testRelatedFiles',
       'typeCoverage',
       'typeHierarchy',
       'workspaceDiagnostics',

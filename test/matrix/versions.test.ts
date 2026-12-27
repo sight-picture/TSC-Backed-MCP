@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { existsSync, mkdirSync, realpathSync, symlinkSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { checkLayerViolationsTool } from '../../src/tools/check-layer-violations.js';
 import { getCouplingMetricsTool } from '../../src/tools/get-coupling-metrics.js';
 import { projectGraphTool } from '../../src/tools/project-graph.js';
@@ -199,6 +199,520 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     const coupling = (args: Parameters<typeof getCouplingMetricsTool.run>[1] = {}) => getCouplingMetricsTool.run(rt, args);
     return { rt, dir, write, link, load, configs, modules, cycles, violations, coupling };
   }
+
+
+  const directions = ['test_reference_map', 'test_related_files'] as const;
+  const production = 'src/p.ts';
+  const test = 'src/p.test.ts';
+  const unique = 'export declare const k: unique symbol; export const obj = { [k]: 1 };';
+  const uniqueImport = "import { obj, k } from './p';";
+  type Expected = [number, string, string | null, number?];
+  type Fixture = [string, string, string, Expected[]];
+
+  function referenceTool(rt: Runtime, name: typeof directions[number]) {
+    const tool = SPINE_TOOLS.find((entry) => entry.name === name);
+    expect(tool, 'missing descriptor: ' + name).toBeDefined();
+    expect(tool!.readOnly).toBe(true);
+    return (args = {}) => tool!.run(rt, args);
+  }
+
+  function expectedHit(source: string, [start, text, symbol, occ]: Expected) {
+    const before = source.slice(0, start);
+    const line = before.split('\n').length;
+    const character = start - before.lastIndexOf('\n');
+    expect(source.slice(start, start + text.length)).toBe(text);
+    return {
+      project: app, kind: symbol === null ? 'import-only' : 'reference', symbol, start, length: text.length,
+      text, line, character, src: source.split(/\r?\n/)[line - 1]!.trim(), ...(occ ? { occ } : {}),
+    };
+  }
+
+  async function checkPair(rt: Runtime, source: string, expected: Expected[], options: {
+    testFile?: string; target?: string; testGlobs?: string[]; cap?: number; incomplete?: boolean;
+  } = {}) {
+    const { testFile = test, target = production, cap, incomplete = false, testGlobs } = options;
+    const hits = expected.slice(0, cap ?? 100).map((row) => expectedHit(source, row));
+    for (const name of directions) {
+      const forward = name === 'test_reference_map';
+      const key = forward ? testFile : target;
+      const counterpart = forward ? { production: target } : { test: testFile };
+      const response = await referenceTool(rt, name)({ files: [key], cap, testGlobs });
+      expect(response).toEqual({
+        results: hits.length ? { [key]: hits.map((hit) => ({ ...hit, ...counterpart })) } : {},
+        total: expected.length, omitted: expected.length - hits.length, truncated: expected.length > hits.length,
+        projects: [app, node], incompleteProjects: incomplete ? [app] : [], incomplete,
+      });
+    }
+  }
+
+  it.each(directions)('%s registers and resolves the workspace compiler with direct aliased evidence', async (name) => {
+    const { rt, dir, load } = solution();
+    expect((await load()).version).toBe(version);
+    const source = readFileSync(join(dir, 'src/aliased.ts'), 'utf8').replace(/^\uFEFF/, '');
+    const hit = expectedHit(source, [source.indexOf('\n') + 32, 'appName', 'appName']);
+    expect(hit).toMatchObject({ line: 2, character: 32, length: 7 });
+    const forward = name === 'test_reference_map';
+    const file = forward ? 'src/aliased.ts' : 'src/app.ts';
+    const counterpart = forward ? { production: 'src/app.ts' } : { test: 'src/aliased.ts' };
+    expect(await referenceTool(rt, name)({ files: [file], testGlobs: ['src/aliased.ts'] })).toEqual({
+      results: { [file]: [{ ...hit, ...counterpart }] }, total: 1, omitted: 0, truncated: false,
+      projects: [app, node], incompleteProjects: [], incomplete: false,
+    });
+  });
+
+  it('keeps indexed and computed member evidence distinct from key uses across refresh and caps', async () => {
+    const { rt, write, load } = solution();
+    const index = "import type { Obj } from './p';";
+    const cases: Fixture[] = [
+      ['export interface Obj { v: number }', index, "type V = Obj['v'];", [[41, 'Obj', 'Obj'], [45, "'v'", 'v']]],
+      ['export interface Obj { 7: number }', index, 'type N = Obj[7];', [[41, 'Obj', 'Obj'], [45, '7', '7']]],
+      [unique, uniqueImport, 'obj[k];', [[30, 'obj', 'obj'], [34, 'k', '[k]'], [34, 'k', 'k']]],
+      [unique, uniqueImport, 'const { [k]: value } = obj;', [[39, 'k', '[k]'], [39, 'k', 'k'], [53, 'obj', 'obj']]],
+      [unique, uniqueImport, 'let x = 0; ({ [k]: x } = obj);', [[45, 'k', '[k]'], [45, 'k', 'k'], [55, 'obj', 'obj']]],
+      [unique, "import { obj, k as key } from './p';", 'obj[key];', [[37, 'obj', 'obj'], [41, 'key', '[k]'], [41, 'key', 'k']]],
+      ['export declare const k: unique symbol; export interface Obj { [k]: number }', "import { Obj, k } from './p';",
+        'type S = Obj[typeof k];', [[39, 'Obj', 'Obj'], [50, 'k', '[k]'], [50, 'k', 'k']]],
+    ];
+    await load();
+    for (const [definitions, imports, body, hits] of cases) {
+      write(production, definitions);
+      for (const newline of ['\n', '\r\n']) {
+        const source = imports + newline + body;
+        write(test, source);
+        await checkPair(rt, source, hits.map(([start, text, symbol]) => [start + newline.length - 1, text, symbol]));
+      }
+    }
+    const source = uniqueImport + '\nobj[k];';
+    write(test, source);
+    for (const prefix of ['', 'declare const other: unique symbol;\n']) {
+      write(production, prefix + unique);
+      await checkPair(rt, source, cases[2]![3], { cap: 2 });
+    }
+  }, 60_000);
+
+  it('visits only written indexed leaves and real computed keys, including nested defaults and for-of', async () => {
+    const { rt, write, load } = solution();
+    const declarations = 'export interface Obj { v: { leaf: number }; 7: number }; export type K = "v";';
+    const nested = 'export declare const k: unique symbol; export const obj = { [k]: { inner: 1 } };';
+    const cases: [string, string, string, [string, string?][]][] = [
+      [declarations, 'Obj', "type V = Obj[('v')];", [['Obj'], ["'v'", 'v']]],
+      [declarations, 'Obj', "type V = Obj['v' | 7];", [['Obj'], ["'v'", 'v'], ['7']]],
+      [declarations, 'Obj, K', 'type V = Obj[K];', [['Obj'], ['K'], ['K', 'v']]],
+      [declarations, 'Obj', "type V = Obj['v']['leaf'];", [['Obj'], ["'v'", 'v'], ["'leaf'", 'leaf']]],
+      [nested, 'obj, k', 'const { [k]: { inner } = { inner: 0 } } = obj;', [['k', '[k]'], ['k'], ['inner'], ['obj']]],
+      [nested, 'obj, k', 'for (const { [k]: v } of [obj]) v;', [['k', '[k]'], ['k'], ['obj']]],
+      [unique, 'obj, k', 'obj?.[k];', [['obj'], ['k', '[k]'], ['k']]],
+      [unique, 'k', 'const a = { [k]: 1 };', [['k']]],
+      [unique, 'obj', 'const k = "k"; type T = "k"; const a = { k: "k" }; obj[k];', [['obj']]],
+    ];
+    await load();
+    for (const [definitions, imports, body, uses] of cases) {
+      const prefix = "import { " + imports + " } from './p';\n";
+      const source = prefix + body;
+      write(production, definitions);
+      write(test, source);
+      await checkPair(rt, source, uses.map(([text, symbol]) => [prefix.length + body.indexOf(text), text, symbol ?? text]),
+        { incomplete: body.endsWith('obj[k];') });
+    }
+  }, 60_000);
+
+  it('resolves pattern keys, aliases, defaults and namespace uses without counting local reads or specifiers', async () => {
+    const { rt, write, load } = solution();
+    write(production, "export const v = 1, k = 'v' as const; export default function Named() {}");
+    const ns = "import * as ns from './p';\n";
+    const cases: [string, string, string, string[]][] = [
+      [ns, 'const { v } = ns; v;', 'v', ['v']],
+      [ns, 'const { v: a } = ns; a;', 'v', ['v']],
+      [ns, 'let a = 0; ({ v: a } = ns); a;', 'v', ['v']],
+      [ns, 'ns.v;', 'v', ['v']],
+      [ns, "ns['v'];", "'v'", ['v']],
+      [ns + "import { k } from './p';\n", 'ns[k];', 'k', ['k', 'v']],
+      ["import d from './p';\n", 'd();', 'd', ['Named']],
+      ["import { v as a } from './p';\n", 'const o = { a };', 'a', ['v']],
+    ];
+    await load();
+    for (const [prefix, body, text, symbols] of cases) {
+      const source = prefix + body;
+      write(test, source);
+      const hits: Expected[] = symbols.map((symbol) => [source.indexOf(text, prefix.length), text, symbol]);
+      await checkPair(rt, source, hits);
+      if (hits.length > 1) await checkPair(rt, source, hits, { cap: 1 });
+    }
+    write(production, 'export default class {}');
+    const source = "import e from './p';\nnew e();";
+    write(test, source);
+    await checkPair(rt, source, [[source.lastIndexOf('e'), 'e', 'default']]);
+  }, 60_000);
+
+  it('distinguishes attached JSDoc module sites, aliases and indexed uses from comments', async () => {
+    const { rt, dir, write, load } = solution();
+    const config = JSON.parse(readFileSync(join(dir, app), 'utf8'));
+    write(app, { ...config, compilerOptions: { ...config.compilerOptions, allowJs: true, checkJs: true } });
+    write(production, 'export interface I { v: number }');
+    const testFile = 'src/p.test.js';
+    const tag = "/** @import {I as B} from './p' */";
+    const cases: [string, string, string | null][] = [
+      [tag, "'./p'", null],
+      [tag + '\n/** @type {B} */ const x = {};', 'B', 'I'],
+      ["/** @type {import('./p').I} */ const x = {};", 'I', 'I'],
+      ["/** @type {import('./p')} */ const x = {};", "'./p'", null],
+      ['// @import {I} from "./p"\n' + tag + "\n/** @type {B['v']} */ const x = 1;", 'B', 'I'],
+    ];
+    await load();
+    for (const [source, text, symbol] of cases) {
+      write(testFile, source);
+      const expected: Expected[] = [[source.lastIndexOf(text), text, symbol]];
+      if (source.includes("['v']")) expected.push([source.indexOf("'v'"), "'v'", 'v']);
+      await checkPair(rt, source, expected, { testFile });
+    }
+  }, 60_000);
+
+  it('counts module-only sites before filters and excludes shadowed require and re-exports', async () => {
+    const { rt, write, load } = solution();
+    write(production, 'export interface I {}; export const v = 1;');
+    const source = [
+      "import './p';", "import {v} from './p';", "import type {I} from './p';", "import('./p');",
+      "require('./p');", "import p = require('./p');", "export * from './p';", "export * from './missing';",
+      "function f(require: any) { require('./p'); }",
+    ].join('\n');
+    write(test, source);
+    await load();
+    const hits: Expected[] = [];
+    let offset = 0;
+    for (const line of source.split('\n').slice(0, 6)) {
+      hits.push([offset + line.indexOf("'./p'"), "'./p'", null]);
+      offset += line.length + 1;
+    }
+    await checkPair(rt, source, hits);
+    const mixed = source + '\nv;';
+    write(test, mixed);
+    await checkPair(rt, mixed, [[mixed.lastIndexOf('v'), 'v', 'v']]);
+    for (const missing of ["import './missing';", 'import(key);', 'require(key);', "import 'ambient';"]) {
+      write('src/ambient.d.ts', "declare module 'ambient' {}");
+      write('src/hidden.test.ts', missing);
+      await checkPair(rt, mixed, [[mixed.lastIndexOf('v'), 'v', 'v']], { cap: 1, incomplete: true });
+    }
+  }, 60_000);
+
+  it('classifies only the selected lexical paths and validates all patterns and caps', async () => {
+    const { dir, rt, write, load } = solution();
+    const source = "import {v} from './p';\nv;";
+    write(production, 'export const v = 1;');
+    for (const folder of ['__tests__', 'tests', '__tests__extra', '.hidden']) {
+      mkdirSync(join(dir, 'src', folder));
+      write('src/' + folder + '/helper.ts', source.replace('./p', '../p'));
+    }
+    write('src/contest.ts', source);
+    write(test, source);
+    write('src/a.spec.tsx', source);
+    write('src/.hidden/a.test.ts', source.replace('./p', '../p'));
+    write(app, { compilerOptions: { jsx: 'preserve' }, include: ['src'], files: ['src/.hidden/a.test.ts'] });
+    await load();
+    const state = initState(join(dir, root), 'ws_test');
+    for (const name of directions) {
+      const forward = name === 'test_reference_map';
+      const query = referenceTool(rt, name);
+      const tests = async (args = {}) => {
+        const { results } = await query(args) as { results: Record<string, { test: string }[]> };
+        return forward ? Object.keys(results) : (results[production] ?? []).map((row) => row.test);
+      };
+      expect(await tests()).toEqual(['src/.hidden/a.test.ts', 'src/__tests__/helper.ts', 'src/a.spec.tsx', test]);
+      expect(await tests({ testGlobs: ['**/*.test.*'] })).toEqual([test]);
+      expect(await tests({ testGlobs: ['./src\\?.spec.tsx', 'src/contest.ts', 'src/contest.ts'] }))
+        .toEqual(['src/a.spec.tsx', 'src/contest.ts']);
+      expect(await tests({ testGlobs: ['src/.hidden/**/*.test.*'] })).toEqual(['src/.hidden/a.test.ts']);
+      expect(await tests({ files: [forward ? production : test] })).toEqual([]);
+      expect(await tests({ files: ['vite.config.ts'] })).toEqual([]);
+      await expect(query({ files: ['unknown.ts'] })).rejects.toBeDefined();
+      for (const bad of ['', ' ', 'a\0b', '/a', 'C:a', '!x', 'a{b}', '[a]', 'src/!(b).ts', 'src/**.ts', 'a***', 5]) {
+        const testGlobs = ['**', bad];
+        await expect(query({ testGlobs })).rejects.toMatchObject({ code: 'InvalidArgument' });
+        await expect(handle(state, { kind: forward ? 'testReferenceMap' : 'testRelatedFiles', testGlobs }))
+          .rejects.toMatchObject({ name: 'InvalidArgumentError' });
+      }
+      await expect(query({ testGlobs: [] })).rejects.toMatchObject({ code: 'InvalidArgument' });
+      for (const cap of [0, 501, 1.5]) await expect(query({ cap })).rejects.toMatchObject({ code: 'InvalidArgument' });
+    }
+  }, 60_000);
+
+  it('counts late reference evidence before applying the common occurrence cap', async () => {
+    const { rt, write, load } = solution();
+    write(production, 'export const v = 1;');
+    const prefix = "import { v } from './p';\n";
+    const source = prefix + 'v;\n'.repeat(501);
+    write(test, source);
+    await load();
+    const hits: Expected[] = Array.from({ length: 501 }, (_, i) => [prefix.length + 3 * i, 'v', 'v']);
+    for (const cap of [undefined, 1, 500]) await checkPair(rt, source, hits, { cap });
+  }, 60_000);
+
+  it('fans out across shared members, keeps distinct resolutions and replays explicit projects', async () => {
+    const { rt, write, load } = solution();
+    const source = "import { v } from 'lib';\nv;";
+    write(test, source);
+    write(production, 'export const v = 1;');
+    write('src/q.ts', 'export const v = 2;');
+    write('src/other.test.ts', "import {v} from './p';\nv;");
+    for (const [project, lib] of [[app, production], [node, 'src/q.ts']]) {
+      write(project!, { compilerOptions: { paths: { lib: ['./' + lib] } }, files: [test, 'src/other.test.ts', production] });
+    }
+    await load();
+    for (const name of directions) {
+      const query = referenceTool(rt, name);
+      const forward = name === 'test_reference_map';
+      const key = forward ? test : production;
+      const response = await query({}) as { results: Record<string, unknown[]>; total: number };
+      expect(response.total).toBe(3);
+      expect(response.results[key]).toHaveLength(2);
+      expect(response.results[key]).toMatchObject(forward
+        ? [{ project: app, production }, { project: node, production: 'src/q.ts' }]
+        : [{ project: app, test: 'src/other.test.ts' }, { project: app, test }]);
+      expect(await query({ project: node, files: [key] })).toMatchObject({
+        total: 1, results: { [key]: [{ project: node, symbol: 'v' }] },
+      });
+      expect(await query({ project: app, files: [forward ? test : 'src/q.ts'] })).toMatchObject({ total: forward ? 1 : 0 });
+    }
+  }, 60_000);
+
+  it.each(['testReferenceMap', 'testRelatedFiles'])('%s discards a partial host and refills the cap from surviving facts', async (kind) => {
+    const { dir, write } = solution();
+    const shared = 'src/a.test.ts';
+    const extraTest = 'src/z.test.ts';
+    write(production, 'export const v = 1;');
+    for (const file of [shared, test, extraTest]) write(file, "import { v } from './p';\nv;");
+    write(app, { files: [shared, test, production] });
+    write(node, { files: [shared, extraTest] });
+    const state = initState(join(dir, root), 'ws_render');
+    const [first, second] = projectsOf(state);
+    const fail = new Error('failed rendering');
+    const original = first!.sourcePositions.bind(first);
+    const spy = vi.spyOn(first!, 'sourcePositions').mockImplementationOnce(original).mockImplementation(() => { throw fail; });
+    try {
+      expect(await handle(state, { kind, cap: 2 })).toMatchObject({
+        projects: [second!.node.path], failed: [{ project: first!.node.path, message: fail.message }],
+        incomplete: true, incompleteProjects: [], total: 2, omitted: 0, truncated: false,
+        items: [shared, extraTest].map((file) => ({ project: second!.node.path, test: normalizePath(join(dir, file)) })),
+      });
+      expect(spy).toHaveBeenCalledTimes(2);
+      await expect(handle(state, { kind, project: first!.node.path })).rejects.toThrow(fail);
+      await expect(handle(state, { kind, files: [join(dir, kind === 'testReferenceMap' ? shared : production)] })).rejects.toThrow(fail);
+      const other = vi.spyOn(second!, 'sourcePositions').mockImplementation(() => { throw new Error('second failed'); });
+      try {
+        await expect(handle(state, { kind })).rejects.toThrow(fail);
+      } finally {
+        other.mockRestore();
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  }, 60_000);
+
+  it('keeps import-only barrel sites, direct aliases, JSX and global overloads separate from local names', async () => {
+    const { rt, dir, write, load } = solution();
+    write(production, 'export const v = 1; export function Box() { return null; } export interface I {}');
+    write('src/barrel.ts', "export {v as alias} from './p'; export * from './p';");
+    write('src/unrelated.ts', 'export const v = 2;');
+    write('src/other.test.ts', 'export const v = 0;');
+    write('src/global.ts', 'function live(a: number): number; function live(a: number) { return a; }');
+    const testFile = 'src/smoke.spec.tsx';
+    const source = [
+      "import {alias as a, Box, type I} from './barrel';", "import {v} from './other.test';",
+      'type T = I;', 'const el = <Box />;', 'a; v; live(1);', 'const o = { a: "a" }; // a',
+      'function shadow(a: number) { return a; }',
+    ].join('\n');
+    write(testFile, source);
+    write(app, { compilerOptions: { jsx: 'preserve' }, include: ['src'] });
+    await load();
+    const expected: Expected[] = [
+      [source.indexOf("'./barrel'"), "'./barrel'", null], [source.indexOf('I;'), 'I', 'I'],
+      [source.indexOf('Box />'), 'Box', 'Box'], [source.indexOf('a; v;'), 'a', 'v'], [source.indexOf('live'), 'live', 'live'],
+    ];
+    for (const name of directions) {
+      const forward = name === 'test_reference_map';
+      const { results, total, incomplete } = await referenceTool(rt, name)({}) as {
+        results: Record<string, object[]>; total: number; incomplete: boolean;
+      };
+      expect(total).toBe(5);
+      expect(incomplete).toBe(false);
+      const groups: Record<string, object[]> = {};
+      for (const [i, target] of ['src/barrel.ts', production, production, production, 'src/global.ts'].entries()) {
+        (groups[forward ? testFile : target] ??= []).push({
+          ...expectedHit(source, expected[i]!), ...(forward ? { production: target } : { test: testFile }),
+        });
+      }
+      expect(results).toEqual(groups);
+    }
+    expect(readFileSync(join(dir, testFile), 'utf8')).toBe(source);
+  }, 60_000);
+
+  it('marks conflicting or missing member origins incomplete without selecting a candidate', async () => {
+    const { rt, write, load } = solution();
+    write(production, 'export interface A { v: number }; export interface B { v: string }; export interface C {}');
+    await load();
+    for (const [type, incomplete] of [['A | B', true], ['A | C', true], ['A | A', false]] as const) {
+      const source = "import { A, B, C } from './p';\ndeclare const x: " + type + ';\nx.v;';
+      write(test, source);
+      const uses: Expected[] = [[source.indexOf('A |'), 'A', 'A'], [source.lastIndexOf(type.at(-1)!), type.at(-1)!, type.at(-1)!]];
+      if (!incomplete) {
+        uses[1]![3] = 2;
+        uses.push([source.lastIndexOf('v'), 'v', 'v']);
+      }
+      await checkPair(rt, source, uses, { incomplete });
+    }
+  }, 60_000);
+
+  it('keeps an imported unique key separate from the member declaration spelling', async () => {
+    const { rt, write, load } = solution();
+    write('src/key.ts', 'export declare const k: unique symbol;');
+    write(production, "import { k as alias } from './key'; declare const other: unique symbol; export const obj = { [alias]: 1, [other]: 2, k: 3 };");
+    const source = "import { obj } from './p'; import { k as key } from './key';\nobj[key];";
+    write(test, source);
+    await load();
+    for (const name of directions) {
+      const forward = name === 'test_reference_map';
+      const obj = expectedHit(source, [source.lastIndexOf('obj'), 'obj', 'obj']);
+      const member = expectedHit(source, [source.lastIndexOf('key'), 'key', '[alias]']);
+      const key = expectedHit(source, [source.lastIndexOf('key'), 'key', 'k']);
+      expect(await referenceTool(rt, name)({})).toMatchObject({
+        total: 3, incomplete: false, results: forward
+          ? { [test]: [{ ...obj, production }, { ...key, production: 'src/key.ts' }, { ...member, production }] }
+          : { [production]: [{ ...obj, test }, { ...member, test }], 'src/key.ts': [{ ...key, test }] },
+      });
+    }
+  }, 60_000);
+
+
+  it('applies lexical test patterns and prioritizes in-root tests across external endpoints', async () => {
+    const { dir, rt, write, load } = solution();
+    const sibling = work(version, 'flat');
+    const externalTest = normalizePath(join(sibling, 'a.test.ts'));
+    const externalProduction = normalizePath(join(sibling, 'lib.ts'));
+    writeFileSync(externalProduction, 'export const v = 1;');
+    writeFileSync(externalTest, "import {v} from './lib';\nv;");
+    write(test, "import {v} from 'lib';\nv;");
+    write(app, { files: [externalTest, test], compilerOptions: { paths: { lib: [externalProduction] } } });
+    await load();
+    const parent = normalizePath(relative(dir, externalTest));
+    for (const name of directions) {
+      const query = referenceTool(rt, name);
+      const forward = name === 'test_reference_map';
+      const result = await query({}) as { results: Record<string, unknown[]>; external: string[] };
+      expect(result.results).toEqual(forward ? {
+        [test]: [expect.objectContaining({ production: externalProduction })],
+        [externalTest]: [expect.objectContaining({ production: externalProduction })],
+      } : { [externalProduction]: [expect.objectContaining({ test }), expect.objectContaining({ test: externalTest })] });
+      expect(new Set(result.external)).toEqual(new Set([externalTest, externalProduction]));
+      expect(await query({ cap: 1 })).toMatchObject({ total: 2, omitted: 1, external: [externalProduction] });
+      expect(await query({ testGlobs: ['**/*.test.*'] })).toMatchObject({ total: 1, external: [externalProduction] });
+      expect(await query({ testGlobs: [parent.replace('a.test.ts', '*.test.ts')] }))
+        .toMatchObject({ total: 1, external: expect.arrayContaining([externalTest, externalProduction]) });
+    }
+  }, 60_000);
+
+  it('keeps exact zero-hit aliases distinct and rejects ambiguous physical aliases before project filters', async () => {
+    const { rt, write, link, load } = solution();
+    write(production, 'export const v = 1;');
+    write(test, "import {v} from './p';\nv;");
+    write('src/empty.ts', 'export {};');
+    for (const alias of ['left', 'right', 'other']) link('src', alias);
+    write(app, { files: [test, 'src/empty.ts'] });
+    write(node, { files: ['left/p.ts', 'left/empty.ts', 'right/empty.ts'] });
+    await load();
+    for (const name of directions) {
+      const query = referenceTool(rt, name);
+      expect(await query({ files: ['src/empty.ts'], project: node })).toMatchObject({ total: 0, results: {} });
+      await expect(query({ files: ['other/empty.ts'], project: app })).rejects.toMatchObject({ code: 'InvalidArgument' });
+      const endpoint = name === 'test_reference_map' ? 'other/p.test.ts' : production;
+      expect(await query({ files: [endpoint] })).toMatchObject({ total: 1 });
+    }
+    write(app, '{');
+    for (const name of directions) {
+      const query = referenceTool(rt, name);
+      expect(await query({})).toMatchObject({ total: 0, projects: [node], failed: [{ project: app }], incomplete: true });
+      await expect(query({ files: ['other/empty.ts'], project: node })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
+      await expect(query({ project: app })).rejects.toMatchObject({ code: 'InvalidTsconfig' });
+    }
+  }, 60_000);
+
+  it('isolates extraction errors and handles initially broken siblings and subsequent repairs', async () => {
+    const { dir, write, rt, load } = solution();
+    write(production, 'export const v = 1;');
+    write(test, "import {v} from './p';\nv;");
+    write(node, '{');
+    await load();
+    for (const name of directions) {
+      expect(await referenceTool(rt, name)({})).toMatchObject({
+        projects: [app], failed: [{ project: node, code: 'InvalidTsconfig' }], total: 1, incomplete: true,
+      });
+    }
+    write(node, { files: [test] });
+    for (const name of directions) {
+      expect(await referenceTool(rt, name)({})).toMatchObject({ projects: [app, node], total: 1, incomplete: false });
+    }
+    const state = initState(join(dir, root), 'ws_extract');
+    const [first, second] = projectsOf(state);
+    const fail = new Error('failed test extraction');
+    const spy = vi.spyOn(first!, 'testReferences').mockImplementation(() => { throw fail; });
+    try {
+      for (const kind of ['testReferenceMap', 'testRelatedFiles']) {
+        expect(await handle(state, { kind })).toMatchObject({
+          projects: [second!.node.path], failed: [{ project: first!.node.path, message: fail.message }],
+          incomplete: true, total: 1, items: [{ project: second!.node.path }],
+        });
+        await expect(handle(state, { kind, project: first!.node.path })).rejects.toThrow(fail);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  }, 60_000);
+
+  it('excludes production-only and re-export gaps, but retains unresolved documentation and dynamic namespace gaps', async () => {
+    const { rt, dir, write, load } = solution();
+    const config = JSON.parse(readFileSync(join(dir, app), 'utf8'));
+    write(app, { ...config, compilerOptions: { ...config.compilerOptions, allowJs: true, checkJs: true } });
+    write(production, "import './missing'; export const v = 1;");
+    write(test, "export * from './missing';");
+    await load();
+    for (const source of [
+      '', "/** @import {A} from './missing' */", "/** @type {import('./missing').A} */ let a;",
+      "import * as ns from './p'; const key = String(1); ns[key];",
+    ]) {
+      write('src/gap.test.js', source);
+      for (const name of directions) {
+        const result = await referenceTool(rt, name)({ files: [name === 'test_reference_map' ? test : 'src/app.ts'] });
+        expect(result).toMatchObject({ total: 0, incomplete: !!source, incompleteProjects: source ? [app] : [] });
+      }
+    }
+  }, 60_000);
+
+  it.each(['testReferenceMap', 'testRelatedFiles'])('%s reselects an alias after the exact zero-hit graph fails rendering', async (kind) => {
+    const { dir, write, link } = solution();
+    write(production, 'export const v = 1;');
+    write(test, "import { v } from 'shared';\nv;");
+    const entry = kind === 'testReferenceMap' ? './p.test' : './p';
+    write('src/entry.ts', "import '" + entry + "'; import './other.test';");
+    write('src/other.test.ts', "import { v } from './other';\nv;");
+    write('src/other.ts', 'export const v = 2;');
+    link('src', 'alias');
+    write(app, { files: ['src/entry.ts'] });
+    write(node, { files: ['alias/p.test.ts', 'src/other.test.ts'], compilerOptions: { paths: { shared: ['./alias/p.ts'] } } });
+    const state = initState(join(dir, root), 'ws_reselect');
+    const [first, second] = projectsOf(state);
+    const target = kind === 'testReferenceMap' ? test : production;
+    const trigger = kind === 'testReferenceMap' ? 'src/other.test.ts' : 'src/other.ts';
+    const spy = vi.spyOn(first!, 'sourcePositions').mockImplementation(() => { throw new Error('render failed'); });
+    try {
+      expect(await handle(state, { kind, files: [join(dir, target), join(dir, trigger)] })).toMatchObject({
+        total: 2, omitted: 0, projects: [second!.node.path], failed: [{ project: first!.node.path }],
+        items: ['alias/p.test.ts', 'src/other.test.ts'].map((file) => ({
+          project: second!.node.path, test: normalizePath(join(dir, file)),
+        })),
+      });
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
+  }, 60_000);
 
   function coverage(rt: Runtime) {
     const tool = SPINE_TOOLS.find((entry) => entry.name === 'type_coverage');

@@ -32,6 +32,21 @@ export const graphFields = {
 
 export type GraphArgs = { workspaceId?: string; project?: string; files?: string[]; cap?: number };
 
+export function normalizeTestGlob(pattern: string): string | undefined {
+  const normalized = pattern.replaceAll('\\', '/').replace(/^(?:\.\/)+/, '');
+  if (!normalized.trim() || /^(?:\/|!|[a-zA-Z]:)/.test(normalized) || /[\0{}[\]()]/.test(normalized)) return;
+  if (normalized.split('/').some((part) => part !== '**' && part.includes('**'))) return;
+  return normalized;
+}
+
+export const testReferenceFields = {
+  ...graphFields,
+  testGlobs: z.array(z.string().refine((pattern) => normalizeTestGlob(pattern) !== undefined)).min(1).optional()
+    .describe('Replace defaults with positive relative globs. Use *, ? and whole-component **. Spell hidden and parent directories explicitly.'),
+};
+
+export type TestReferenceArgs = GraphArgs & { testGlobs?: string[] };
+
 export const positionFields = {
   file: fileField,
   line: z.number().int().min(1).describe('1-based line, as shown by Read/grep.'),

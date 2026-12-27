@@ -39,6 +39,10 @@ export type TsImportEquals = TsNode & { isTypeOnly: boolean; moduleReference: Ts
 export type TsExternalReference = TsNode & { expression: TsNode };
 export type TsImportType = TsNode & { argument: TsNode; qualifier?: TsNode };
 export type TsLiteralType = TsNode & { literal: TsNode };
+export type TsIndexedAccessType = TsNode & { objectType: TsNode; indexType: TsNode };
+export type TsParenthesizedType = TsNode & { type: TsNode };
+export type TsUnionTypeNode = TsNode & { types: readonly TsNode[] };
+export type TsTypeQuery = TsNode & { exprName: TsNode };
 export type TsCallExpression = TsNode & { expression: TsNode; arguments: readonly TsNode[] };
 export type TsSignatureDeclaration = TsNode & { name?: TsNode; type?: TsNode; body?: TsNode; parameters: readonly TsNode[] };
 export type TsBinaryExpression = TsNode & { operatorToken: TsNode; left: TsNode };
@@ -330,6 +334,10 @@ export type TsModule = {
   isExternalModuleReference(node: TsNode): node is TsExternalReference;
   isImportTypeNode(node: TsNode): node is TsImportType;
   isLiteralTypeNode(node: TsNode): node is TsLiteralType;
+  isIndexedAccessTypeNode(node: TsNode): node is TsIndexedAccessType;
+  isParenthesizedTypeNode(node: TsNode): node is TsParenthesizedType;
+  isUnionTypeNode(node: TsNode): node is TsUnionTypeNode;
+  isTypeQueryNode(node: TsNode): node is TsTypeQuery;
   isCallExpression(node: TsNode): node is TsCallExpression;
   isModuleDeclaration(node: TsNode): node is TsModuleDeclaration;
   isIdentifier(node: TsNode): node is TsIdentifier;

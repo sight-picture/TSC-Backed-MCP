@@ -2,7 +2,7 @@
 
 An MCP server that answers TypeScript questions — symbols, references, definitions — and performs safe refactors, using the TypeScript compiler **your project already has installed**. It never bundles its own compiler, so its answers match what `tsc` says in your repo, on the TypeScript version your repo actually uses.
 
-The server offers thirty-five tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols, duplicate code and type coverage), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
+The server offers thirty-seven tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols, duplicate code, type coverage and static test references), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
 
 ## What it does
 
@@ -25,6 +25,7 @@ The server offers thirty-five tools for workspace loading, compiler-backed reads
 | `get_complexity_metrics` | Cyclomatic complexity and branch counts per callable, including nested functions and callbacks. |
 | `get_coupling_metrics` | Distinct importers, imports, instability and external dependencies per module and project. |
 | `find_duplicated_code` | Repeated compiler token runs and their source ranges across the workspace. |
+| `test_reference_map`, `test_related_files` | Direct references and import-only sites grouped by test or production file, with test-side locations. |
 | `type_coverage` | Fraction of declaration sites without top-level `any`, with explicit and inferred locations. |
 | `find_unused_imports` | Unused local import bindings, grouped by whether the declaration is wholly or partially unused. |
 | `find_unused_symbols` | Compiler-reported unused locals and export candidates unreachable from explicit and package entries. |
@@ -35,6 +36,16 @@ The server offers thirty-five tools for workspace loading, compiler-backed reads
 | `revert_last_apply`, `revert_apply_by_sequence` | Undo an apply, refusing if a file has changed since it |
 
 Positions are `file` + `line` + `text` (the identifier on that line), not a character offset; every hit carries the line and text to chain into the next call. `type_hierarchy` is the exception in shape: `supers` and `subs` are flat lists whose `name` is that text, and `subsTotal`, `subsOmitted` and `truncated` are always present. It answers for a class, interface, type alias or constructible value and refuses other targets; use `find_implementations` for members.
+
+## Trace direct test references
+
+Call `test_reference_map` with `{"files":["src/cart.test.ts"]}` to see what that test references. Call `test_related_files` with `{"files":["src/cart.ts"]}` to find tests that reference that production file. Omit `files` for all groups. Both tools report the same occurrences at the test site. For example, an import of `total as sum` followed by `sum(items)` reports `symbol: "total"` and `text: "sum"`. Each hit includes the other file, project, zero-based UTF-16 start and length, one-based line and character, and a source excerpt.
+
+Tests default to case-sensitive `*.test.*`, `*.spec.*` and files under an exact `__tests__` directory, including hidden files and parent directories. Replace these defaults with a nonempty `testGlobs` list such as `["spec/**/*.ts", "src/check?.js"]`. Match workspace-relative compiler paths using literal components, `*`, `?` and whole-component `**`. Use explicit prefixes such as `.hidden/**/*.test.*` or `../../test/*.test.ts` for hidden or parent directories. Absolute paths, negation, braces, classes, parentheses and partial globstars are invalid.
+
+Direct reads and writes, type uses, property keys, destructuring, JSX and attached JS documentation count. A pair with no such use gets one `import-only` hit per direct module site, with the quoted specifier and a null symbol. A barrel can have an import-only site alongside a reference to the defining file. Named defaults use the declaration name and anonymous defaults use `default`. A computed unique-symbol member uses its written declaration name, such as `[k]`, and an imported key may contribute a separate hit at the same position. Test-to-test links, re-exports and transitive calls are excluded.
+
+The tools inspect each healthy project that sees a file. Select `project` before deduplication to replay one project's evidence. The first contributing project supplies a shared fact. Both directions prioritize in-root tests and cap individual occurrences at 100 by default, 500 maximum. Check `total`, `omitted`, `failed` and `incompleteProjects` for the extent of the answer. These are static references and do not establish runtime coverage.
 
 ## Find duplicate code
 
