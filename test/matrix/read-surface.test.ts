@@ -552,8 +552,7 @@ describe.each(VERSIONS)('import cleanup on TypeScript %s lifecycle', version => 
   }, 60_000);
 
   it.each(CLEANUP_CASES)('%s retains read-only IDs and rejects same-length stale/deleted/unreadable bytes without writes', async (name) => {
-    let unreadable = false;
-    await withImportWorkspace(version, root => { const io = createApplyIo(root); return { ...io, read: file => { if (unreadable) throw new Error('injected unreadable source'); return io.read(file); } }; }, async (rt, workspaceId, file) => {
+    await withImportWorkspace(version, createApplyIo, async (rt, workspaceId, file) => {
       const original = readFileSync(file); const saved = process.env.TS_MCP_READONLY;
       try {
         const preview = await importPreview(rt, workspaceId, file, name);
@@ -561,16 +560,18 @@ describe.each(VERSIONS)('import cleanup on TypeScript %s lifecycle', version => 
         await expect(importApply(rt, workspaceId, preview.editId, name)).rejects.toThrow(/TS_MCP_READONLY/); expect(readFileSync(file)).toEqual(original);
         if (saved === undefined) delete process.env.TS_MCP_READONLY; else process.env.TS_MCP_READONLY = saved;
         const applied = await importApply(rt, workspaceId, preview.editId, name); await rt.revertBySequence({ workspaceId, sequence: applied.sequence });
-        for (const failure of ['stale', 'deleted', 'unreadable'] as const) {
-          const next = await importPreview(rt, workspaceId, file, name);
-          if (failure === 'stale') writeFileSync(file, original.toString('utf8').replace('answer', 'answex')); else if (failure === 'deleted') unlinkSync(file); else unreadable = true;
-          await expect(importApply(rt, workspaceId, next.editId, name)).rejects.toThrow(/changed or unreadable since preview/);
-          expect(existsSync(file)).toBe(failure !== 'deleted'); if (failure === 'stale') expect(readFileSync(file, 'utf8')).toContain('answex'); if (failure === 'unreadable') expect(readFileSync(file)).toEqual(original);
-          await expect(importApply(rt, workspaceId, next.editId, name)).rejects.toThrow(/consumed/);
-          unreadable = false; writeFileSync(file, original); await rt.supervisor.request(workspaceId, { kind: 'invalidate', fileNames: [file] });
-        }
-      } finally { if (saved === undefined) delete process.env.TS_MCP_READONLY; else process.env.TS_MCP_READONLY = saved; writeFileSync(file, original); }
+      } finally { if (saved === undefined) delete process.env.TS_MCP_READONLY; else process.env.TS_MCP_READONLY = saved; }
     });
+    for (const failure of ['stale', 'deleted', 'unreadable'] as const) {
+      let unreadable = false;
+      await withImportWorkspace(version, root => { const io = createApplyIo(root); return { ...io, read: file => { if (unreadable) throw new Error('injected unreadable source'); return io.read(file); } }; }, async (rt, workspaceId, file) => {
+        const original = readFileSync(file); const next = await importPreview(rt, workspaceId, file, name);
+        if (failure === 'stale') writeFileSync(file, original.toString('utf8').replace('answer', 'answex')); else if (failure === 'deleted') unlinkSync(file); else unreadable = true;
+        await expect(importApply(rt, workspaceId, next.editId, name)).rejects.toThrow(/changed or unreadable since preview/);
+        expect(existsSync(file)).toBe(failure !== 'deleted'); if (failure === 'stale') expect(readFileSync(file, 'utf8')).toContain('answex'); if (failure === 'unreadable') expect(readFileSync(file)).toEqual(original);
+        await expect(importApply(rt, workspaceId, next.editId, name)).rejects.toThrow(/consumed/);
+      });
+    }
   }, 60_000);
 
   it.each(CLEANUP_CASES)('%s enforces explicit writer and exact producing workspace while implicit previews require one workspace', async name => {
