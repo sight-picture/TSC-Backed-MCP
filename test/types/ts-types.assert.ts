@@ -94,6 +94,8 @@ type Ours = {
   TsCallItem: ours.TsCallItem;
   TsDisplayPart: ours.TsDisplayPart;
   TsQuickInfo: ours.TsQuickInfo;
+  TsTextChange: ours.TsTextChange;
+  TsFileTextChanges: ours.TsFileTextChanges;
   TsCodeFix: ours.TsCodeFix;
   TsRenameInfo: ours.TsRenameInfo;
   'TsRenameInfo.success': Extract<ours.TsRenameInfo, { canRename: true }>;
@@ -193,6 +195,8 @@ type Real = {
   TsCallItem: real.CallHierarchyItem;
   TsDisplayPart: real.SymbolDisplayPart;
   TsQuickInfo: real.QuickInfo;
+  TsTextChange: real.TextChange;
+  TsFileTextChanges: real.FileTextChanges;
   TsCodeFix: real.CodeFixAction;
   TsRenameInfo: real.RenameInfo;
   'TsRenameInfo.success': real.RenameInfoSuccess;
