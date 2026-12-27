@@ -20,7 +20,7 @@ import { LineIndex } from '../../core/position.js';
 import {
   assertIsFile,
   assertOwnerHealthy,
-  failedOf,
+  readFanout,
   healthy,
   ownerOf,
   refreshProjects,
@@ -42,26 +42,42 @@ type Target = { p: ProjectHost; files: string[] };
 async function reportsFor(
   state: WorkerState,
   targets: Target[],
-): Promise<{ reports: DiagnosticReport[]; checked: Set<string>; skipped: string[] }> {
-  const indexes = new Map<string, LineIndex>();
-  const lists: DiagnosticReport[][] = [];
+  read: ReturnType<typeof readFanout>,
+): Promise<{ reports: DiagnosticReport[]; checked: Set<string>; skipped: string[]; projects: number }> {
+  const reports: DiagnosticReport[] = [];
   const checked = new Set<string>();
   const skipped = new Map<string, string>();
+  let projects = 0;
   for (const { p, files } of targets) {
-    const ls = p.getLanguageService();
-    const program = p.getProgram();
-    for (const f of files) {
-      if (!program.getSourceFile(f)) {
-        skipped.set(pathKey(f), f);
-        continue;
+    const indexes = new Map<string, LineIndex>();
+    const local: DiagnosticReport[] = [];
+    const localChecked = new Set<string>();
+    const localSkipped = new Map<string, string>();
+    try {
+      for (const f of files) {
+        // Synchronize through the live host after every yield, including ordinary invalidation.
+        if (!p.getProgram().getSourceFile(f)) {
+          localSkipped.set(pathKey(f), f);
+          continue;
+        }
+        const next = reportFile(p.getLanguageService(), state.ts, f, indexes);
+        for (const report of next) local.push(report);
+        localChecked.add(pathKey(f));
+        await new Promise<void>((r) => setImmediate(r));
       }
-      checked.add(pathKey(f));
-      lists.push(reportFile(ls, state.ts, f, indexes));
-      await new Promise<void>((r) => setImmediate(r));
+    } catch (error) {
+      read.fail(p, error);
+      for (const f of files) skipped.set(pathKey(f), f);
+      continue;
     }
+    projects++;
+    for (const report of local) reports.push(report);
+    for (const key of localChecked) checked.add(key);
+    for (const [key, f] of localSkipped) skipped.set(key, f);
   }
-  // a file another project did check is not skipped overall
-  return { reports: mergeDiagnostics(...lists), checked, skipped: [...skipped].filter(([k]) => !checked.has(k)).map(([, f]) => f) };
+  read.assertAnswered(projects);
+  // Only complete projects participate in deduplication and checked/unchecked accounting.
+  return { reports: mergeDiagnostics(reports), checked, projects, skipped: [...skipped].filter(([k]) => !checked.has(k)).map(([, f]) => f) };
 }
 
 // project_diagnostics answers each file ONCE, under its OWNER's compiler options (design row 100;
@@ -149,7 +165,8 @@ export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string
     'projectDiagnostics',
     async (state, req) => {
       const severity = severityOf(req);
-      const { projects: all } = refreshProjects(state);
+      const { projects: all, failed: initial } = refreshProjects(state);
+      const read = readFanout(all, initial);
       const unchecked: string[] = [];
       const owners = ownerTable(all);
       let targets: Target[];
@@ -186,16 +203,16 @@ export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string
         assertOwnerHealthy(state, p);
         targets = [{ p, files: ownedFiles(owners, p) }];
       } else {
-        targets = healthy(state, all).map((p) => ({ p, files: ownedFiles(owners, p) }));
+        targets = healthy(state, all).map((p) => ({ p, files: ownedFiles(owners, p) })).filter(t => t.files.length > 0);
         // a broken project's files (by its last good config) are owned by it and so checked by no
         // healthy sibling: list them, never let them vanish as if clean
-        for (const p of all) if (state.broken?.has(p.node.path)) unchecked.push(...ownedFiles(owners, p));
+        for (const p of all) if (state.broken?.has(p.node.path)) for (const f of ownedFiles(owners, p)) unchecked.push(f);
       }
-      const run = await reportsFor(state, targets);
-      unchecked.push(...run.skipped);
+      const run = await reportsFor(state, targets, read);
+      for (const f of run.skipped) unchecked.push(f);
       const reports = filterSeverity(run.reports, severity);
       const capped = capList(reports, (req.cap as number | undefined) ?? USAGE_DEFAULT_CAP);
-      const failed = failedOf(state);
+      const failed = read.failed;
       return {
         items: capped.items,
         total: capped.total,
@@ -211,17 +228,18 @@ export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string
     'workspaceDiagnostics',
     async (state, req) => {
       const severity = severityOf(req);
-      const { projects: all } = refreshProjects(state);
-      const targets = healthy(state, all).map((p) => ({ p, files: p.node.fileNames }));
-      const run = await reportsFor(state, targets);
+      const { projects: all, failed: initial } = refreshProjects(state);
+      const read = readFanout(all, initial);
+      const targets = healthy(state, all).map((p) => ({ p, files: [...p.node.fileNames] }));
+      const run = await reportsFor(state, targets, read);
       const reports = filterSeverity(run.reports, severity);
-      const failed = failedOf(state);
+      const failed = read.failed;
       return {
         summary: summarize(reports),
         topFiles: topFiles(reports),
         filesChecked: run.checked.size,
         filesWithDiagnostics: new Set(reports.map((r) => pathKey(r.file))).size,
-        projects: targets.length,
+        projects: run.projects,
         ...(run.skipped.length > 0 ? { unchecked: run.skipped.length } : {}),
         ...(failed.length > 0 ? { failed } : {}),
       };

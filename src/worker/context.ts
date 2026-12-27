@@ -13,6 +13,7 @@ import { LineIndex, describeSpan, resolveToken, type Token } from '../core/posit
 import type { FailedProject, RawHit } from '../core/results.js';
 import { FileNotFoundError, InvalidArgumentError, InvalidTsconfigError } from '../core/request-errors.js';
 import type { Diagnostic } from '../core/types.js';
+import { errorCodeOf } from '../core/error-codes.js';
 
 export type WorkerState = {
   workspaceId: string;
@@ -223,6 +224,52 @@ export function failedOf(state: WorkerState): FailedProject[] {
   }));
 }
 
+/** One read's compiler failures. Completed empty contributions count; membership misses do not. */
+export function readFanout(projects: ProjectHost[], initial: FailedProject[]) {
+  const failed = initial.map(f => ({ ...f }));
+  const reported = new Set(failed.map(f => pathKey(f.project)));
+  const errors = new Map<ProjectHost, unknown>();
+  const membership = new Map<ProjectHost, boolean>();
+  const fail = (p: ProjectHost, error: unknown): void => {
+    if (errors.has(p)) return;
+    errors.set(p, error);
+    const key = pathKey(p.node.path);
+    if (!reported.has(key)) {
+      reported.add(key);
+      failed.push({ project: p.node.path, code: errorCodeOf(error), message: error instanceof Error ? error.message : String(error) });
+    }
+  };
+  const attempt = <T>(p: ProjectHost, work: () => T): { ok: true; value: T } | { ok: false } => {
+    if (errors.has(p)) return { ok: false };
+    try {
+      return { ok: true, value: work() };
+    } catch (error) {
+      fail(p, error);
+      return { ok: false };
+    }
+  };
+  const assertAnswered = (count: number): void => {
+    if (count > 0) return;
+    for (const p of projects) if (errors.has(p)) throw errors.get(p);
+  };
+  // All calls in this request address one physical source, possibly with its compiler spelling.
+  const seeing = (ps: ProjectHost[], file: string): ProjectHost[] => ps.filter(p => {
+    if (errors.has(p)) return false;
+    if (!membership.has(p)) {
+      const result = attempt(p, () => projectsSeeing([p], file).length > 0);
+      if (!result.ok) return false;
+      membership.set(p, result.value);
+    }
+    return membership.get(p)!;
+  });
+  const discover = (ps: ProjectHost[], file: string): ProjectHost | undefined => {
+    const matches = seeing(ps, file);
+    assertAnswered(matches.length);
+    return matches[0];
+  };
+  return { failed, fail, attempt, assertAnswered, seeing, discover };
+}
+
 /** Projects that are not currently broken: what a fan-out may consult. */
 export function healthy(state: WorkerState, ps: ProjectHost[]): ProjectHost[] {
   return ps.filter((p) => !state.broken?.has(p.node.path));
@@ -300,13 +347,18 @@ export function ownerOf(state: WorkerState, file: string): ProjectHost {
  * whose program has it, so every hit a read tool emits is valid input to the next read call.
  * Neither owned nor contained: the owner error stands.
  */
-export function resolveReader(state: WorkerState, ps: ProjectHost[], file: string): ProjectHost {
+export function resolveReader(
+  state: WorkerState,
+  ps: ProjectHost[],
+  file: string,
+  discover: (projects: ProjectHost[], file: string) => ProjectHost | undefined,
+): ProjectHost {
   let owner: ProjectHost;
   try {
     owner = resolveIn(ps, file);
   } catch (e) {
     if (!(e instanceof NoOwnerError)) throw e;
-    const reader = healthy(state, ps).find((p) => projectsSeeing([p], normalizePath(file)).length > 0);
+    const reader = discover(healthy(state, ps), normalizePath(file));
     if (reader === undefined) throw e;
     return reader;
   }
@@ -314,14 +366,17 @@ export function resolveReader(state: WorkerState, ps: ProjectHost[], file: strin
   return owner;
 }
 
+export const strictDiscovery = (ps: ProjectHost[], file: string): ProjectHost | undefined =>
+  ps.find(p => projectsSeeing([p], file).length > 0);
+
 /** `ownerOf` for READ requests: `resolveReader` over the current set, refreshing once on a miss. */
 export function readerOf(state: WorkerState, file: string): ProjectHost {
   try {
-    return resolveReader(state, projectsOf(state), file);
+    return resolveReader(state, projectsOf(state), file, strictDiscovery);
   } catch (e) {
     if (!(e instanceof NoOwnerError)) throw e;
     try {
-      return resolveReader(state, refreshProjects(state).projects, file);
+      return resolveReader(state, refreshProjects(state).projects, file, strictDiscovery);
     } catch (retry) {
       throw withUnloaded(state, retry);
     }

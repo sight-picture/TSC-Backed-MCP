@@ -1,8 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Runtime } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
+import { handle, initState, type WorkerRequest, type WorkerState } from '../src/worker/handlers.js';
+import { projectsOf } from '../src/worker/context.js';
+import type { ProjectHost } from '../src/compiler/project.js';
+import { normalizePath } from '../src/core/paths.js';
+import { SourceUnreadableError } from '../src/core/request-errors.js';
+import { usageResult } from '../src/tools/shape.js';
+import type { UsageRaw } from '../src/worker/handlers/queries.js';
 
 // Same three-sibling layout as cross-project-refs.test.ts: A owns lib.ts, B imports it, C is unrelated.
 let root: string;
@@ -347,5 +354,278 @@ describe('an intermediate (solution-style) tsconfig that is broken when the work
     writeFileSync(join(dir, 'tsconfig.mid.json'), '{ "files": [] "references": [{ "path": "./x" }] }');
     leaf('x', '../tsconfig.mid.json');
     await expect(load()).rejects.toThrowError(/tsconfig reference cycle: .*tsconfig\.mid\.json/);
+  });
+});
+
+// Real compiler hosts exercise each independent fanout body and its late materialization phase.
+// More than three cases are needed: these six bodies do not share their result projections.
+describe('compiler fanout contribution atomicity', () => {
+  let state: WorkerState;
+  let a: ProjectHost;
+  let b: ProjectHost;
+  const file = (s: string) => normalizePath(join(root, s));
+  const request = (kind: string, text = 'shared', extra: Record<string, unknown> = {}): WorkerRequest => ({
+    kind, file: file('src/a/lib.ts'), position: readFileSync(file('src/a/lib.ts'), 'utf8').indexOf(text), ...extra,
+  });
+  type Answer = UsageRaw & {
+    subs: UsageRaw; supers: unknown[]; callers: UsageRaw; callees: UsageRaw;
+    summary: { total: number; byCode: { code: number; count: number }[] };
+    unchecked?: string[] | number; filesChecked: number; filesWithDiagnostics: number;
+    topFiles: { file: string; count: number }[]; fetchLimited?: boolean;
+  };
+  const query = (req: WorkerRequest) => handle(state, req) as Promise<Answer>;
+  const fault = () => new Error('Debug Failure. compiler fanout');
+  const failed = (p: ProjectHost, e: Error, code = 'TsInternal') => [{ project: p.node.path, code, message: e.message }];
+  beforeEach(() => {
+    writeFileSync(file('tsconfig.json'), JSON.stringify({ files: [], references: [{ path: './tsconfig.a.json' }, { path: './tsconfig.b.json' }] }));
+    writeFileSync(file('src/a/lib.ts'), [
+      'export function leaf() {}', 'export function shared() { leaf(); }',
+      'export function aCaller() { shared(); }', 'export class Root {}', 'export class AChild extends Root {}',
+      'export interface Shape { value: number }', 'export const shape: Shape = { value: 1 };',
+      'export type Alias = Shape;', "export const aError: number = 'a';", '',
+    ].join('\n'));
+    writeFileSync(file('src/b/consumer.ts'), [
+      "import { shared, Root, Shape } from '../a/lib';", 'export function bCaller() { shared(); }',
+      'export class BChild extends Root {}', 'export class BShape implements Shape { value = 1; }',
+      "export const bError: number = 'b';", '',
+    ].join('\n'));
+    writeFileSync(file('src/b/second.ts'), [
+      "import { shared, Root, Shape } from '../a/lib';", 'export function secondCaller() { shared(); }',
+      'export class SecondChild extends Root {}', 'export const secondShape: Shape = { value: 2 };',
+      "export const secondError: number = 'c';", '',
+    ].join('\n'));
+    state = initState(file('tsconfig.json'), 'ws_compiler_fanout');
+    [a, b] = projectsOf(state) as [ProjectHost, ProjectHost];
+    a.getProgram(); b.getProgram();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    for (const p of state.projects ?? []) p.evict();
+  });
+
+  it('compiler fanout membership failure preserves a real sibling answer and is request-local', async () => {
+    const e = fault();
+    const ask = vi.spyOn(b.getLanguageService(), 'getReferencesAtPosition');
+    const broken = vi.spyOn(b, 'getProgram').mockImplementation(() => { throw e; });
+    const result = await query(request('findReferences', 'shared', { cap: 1 }));
+    expect(result).toMatchObject({ projects: [a.node.path], total: 2, omitted: 1, truncated: true, failed: failed(b, e) });
+    expect(ask).not.toHaveBeenCalled();
+    expect(usageResult(result, root).failed).toEqual([{ ...failed(b, e)[0], project: 'tsconfig.b.json' }]);
+    broken.mockRestore();
+    expect(await query(request('findReferences'))).toMatchObject({ projects: [a.node.path, b.node.path] });
+    expect((await query(request('findReferences'))).failed).toBeUndefined();
+  });
+
+  it.each([
+    ['findReferences', 'shared', undefined, 'extraction'], ['findReferences', 'Shape', 'type-positions', 'extraction'],
+    ['findImplementations', 'Root', undefined, 'extraction'],
+    ['findReferences', 'shared', undefined, 'late'], ['findReferences', 'Shape', 'type-positions', 'late'],
+    ['findImplementations', 'Root', undefined, 'late'],
+  ] as const)('compiler fanout %s %s only=%s phase=%s discards the failed contribution', async (kind, text, only, phase) => {
+    const ls = b.getLanguageService();
+    const method = kind === 'findReferences' ? 'getReferencesAtPosition' : 'getImplementationAtPosition';
+    const e = fault();
+    const broken = vi.spyOn(ls, method).mockImplementation(() => { throw e; });
+    const expectedTotal = text === 'shared' ? 2 : text === 'Shape' ? 2 : 1;
+    const req = request(kind, text, { cap: 1, ...(only ? { only } : {}) });
+    if (phase === 'extraction') {
+      expect(await query(req)).toMatchObject({ projects: [a.node.path], total: expectedTotal, omitted: expectedTotal - 1, failed: failed(b, e) });
+      return;
+    }
+    broken.mockRestore();
+    const real = b.sourcePositions.bind(b);
+    let rendered = 0;
+    const late = vi.spyOn(b, 'sourcePositions').mockImplementation(f => {
+      if (++rendered === 2) throw e;
+      return real(f);
+    });
+    const result = await query(req);
+    expect(rendered).toBe(2);
+    expect(result).toMatchObject({ projects: [a.node.path], total: expectedTotal, omitted: expectedTotal - 1, failed: failed(b, e) });
+    expect(result.items.every(h => h.file.includes('/src/a/'))).toBe(true);
+    late.mockRestore();
+  });
+
+  it.each([['Root', 'extraction'], ['Root', 'late'], ['Alias', 'extraction']])('compiler fanout hierarchy %s %s rolls back the contribution', async (text, phase) => {
+    const e = fault();
+    const checker = b.getProgram().getTypeChecker();
+    const extraction = vi.spyOn(checker, 'getTypeAtLocation').mockImplementation(() => { throw e; });
+    if (text === 'Root' && phase === 'extraction') {
+      const result = await query(request('typeHierarchy', text));
+      expect(result).toMatchObject({ projects: [a.node.path], failed: failed(b, e), subs: { total: 1 } });
+      return;
+    }
+    extraction.mockRestore();
+    const real = a.sourcePositions.bind(a);
+    let rendered = 0;
+    // Owner preparation is strict; fail only after it and the first subtype are rendered.
+    const late = vi.spyOn(a, 'sourcePositions').mockImplementation(f => {
+      if (++rendered === 3) throw e;
+      return real(f);
+    });
+    if (text === 'Root') {
+      // A needs two descendants to fail after reserving the duplicate AChild identity.
+      writeFileSync(file('src/a/extra.ts'), "import { Root } from './lib'; export class ExtraChild extends Root {}\n");
+      const result = await query(request('typeHierarchy', text));
+      expect(result).toMatchObject({ projects: [b.node.path], failed: failed(a, e), subs: { total: 3 } });
+      expect(result.subs.items.map(h => h.text)).toContain('AChild');
+    } else {
+      late.mockRestore();
+      const ls = b.getLanguageService();
+      const broken = vi.spyOn(ls, 'getImplementationAtPosition').mockImplementation(() => { throw e; });
+      expect(await query(request('typeHierarchy', text))).toMatchObject({ projects: [a.node.path], failed: failed(b, e) });
+      broken.mockRestore();
+    }
+    late.mockRestore();
+  });
+
+  it.each(['callers', 'both'] as const)('compiler fanout incoming %s removes a partially rendered caller batch', async direction => {
+    const e = fault(); const real = b.sourcePositions.bind(b); let count = 0;
+    vi.spyOn(b, 'sourcePositions').mockImplementation(f => { if (++count === 2) throw e; return real(f); });
+    const result = await query(request('callersCallees', 'shared', { direction }));
+    expect(count).toBe(2);
+    expect(result).toMatchObject({ projects: [a.node.path], callers: { total: 1 }, failed: failed(b, e) });
+    expect(result.callers.items.map(h => h.text)).toEqual(['aCaller']);
+    if (direction === 'both') expect(result.callees.items.map(h => h.text)).toEqual(['leaf']);
+  });
+
+  it.each(['extraction', 'late-mapped', 'late-unknown'])('compiler fanout symbols %s refills ranked duplicates and discards fetch flags', async phase => {
+    const e = phase === 'late-mapped' ? new SourceUnreadableError(file('src/b/second.ts')) : phase === 'late-unknown' ? new Error('render failed') : fault();
+    const code = phase === 'late-mapped' ? 'SourceUnreadable' : phase === 'late-unknown' ? 'Unknown' : 'TsInternal';
+    const ls = a.getLanguageService();
+    const real = ls.getNavigateToItems('shared', 1000)!.find(i => i.name === 'shared')!;
+    const refill = ls.getNavigateToItems('aCaller', 1000)!.find(i => i.name === 'aCaller')!;
+    const other = b.getLanguageService().getNavigateToItems('bCaller', 1000)!.find(i => i.name === 'bCaller')!;
+    vi.spyOn(ls, 'getNavigateToItems').mockReturnValue([{ ...real, matchKind: 'prefix' }, { ...refill, matchKind: 'prefix' }]);
+    vi.spyOn(b.getLanguageService(), 'getNavigateToItems').mockImplementation(() => {
+      if (phase === 'extraction') throw e;
+      return [real, other, ...Array.from({ length: 998 }, () => other)];
+    });
+    const original = b.sourcePositions.bind(b);
+    const positions = vi.spyOn(b, 'sourcePositions');
+    if (phase !== 'extraction') positions.mockImplementationOnce(original).mockImplementation(() => { throw e; });
+    const result = await query({ kind: 'symbolSearch', query: 'shared', cap: 2 });
+    expect(result).toMatchObject({ total: 2, omitted: 0, truncated: false, failed: failed(b, e, code), items: [{ name: 'shared' }, { name: 'aCaller' }] });
+    expect(result.fetchLimited).toBeUndefined();
+    if (phase !== 'extraction') expect(positions).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['default', 'files', 'workspace', 'workspace-shared'] as const)('compiler fanout diagnostics %s rolls back all files after the first yield', async mode => {
+    if (mode === 'workspace-shared') {
+      const config = JSON.parse(readFileSync(file('tsconfig.b.json'), 'utf8')) as Record<string, unknown>;
+      writeFileSync(file('tsconfig.b.json'), JSON.stringify({ ...config, include: [], files: ['src/a/lib.ts', 'src/b/consumer.ts', 'src/b/second.ts'] }));
+    }
+    const e = fault(); const ls = b.getLanguageService(); const real = ls.getSemanticDiagnostics.bind(ls);
+    let calls = 0;
+    vi.spyOn(ls, 'getSemanticDiagnostics').mockImplementation(f => { calls++; if (f.endsWith('second.ts')) throw e; return real(f); });
+    const req = mode.startsWith('workspace') ? { kind: 'workspaceDiagnostics' } : { kind: 'projectDiagnostics', ...(mode === 'files' ? { files: [file('src/b/consumer.ts'), file('src/b/second.ts'), file('src/a/lib.ts')], project: 'ignored' } : {}) };
+    const result = await query(req);
+    expect(calls).toBe(mode === 'workspace-shared' ? 3 : 2);
+    expect(result).toMatchObject({ summary: { total: 1, byCode: [{ code: 2322, count: 1 }] }, failed: failed(b, e) });
+    if (mode.startsWith('workspace')) {
+      expect(result).toMatchObject({ filesChecked: 1, filesWithDiagnostics: 1, projects: 1, unchecked: 2, topFiles: [{ file: file('src/a/lib.ts'), count: 1 }] });
+    } else {
+      expect(result).toMatchObject({ total: 1, items: [{ file: file('src/a/lib.ts'), code: 2322 }] });
+      expect(result.unchecked).toEqual([file('src/b/consumer.ts'), file('src/b/second.ts')]);
+    }
+  });
+
+  it('compiler fanout diagnostics keeps request attribution and live resynchronization across yields', async () => {
+    writeFileSync(file('tsconfig.json'), JSON.stringify({ files: [], references: ['a', 'b', 'c'].map(d => ({ path: './tsconfig.' + d + '.json' })) }));
+    for (const p of state.projects ?? []) p.evict();
+    state = initState(file('tsconfig.json'), 'ws_overlap'); [a, b] = projectsOf(state) as [ProjectHost, ProjectHost];
+    const e = fault(); const ls = b.getLanguageService(); const real = ls.getSemanticDiagnostics.bind(ls);
+    const visited: string[] = [];
+    vi.spyOn(ls, 'getSemanticDiagnostics').mockImplementation(f => {
+      visited.push(f); const diagnostics = real(f);
+      if (f.endsWith('second.ts')) { expect(diagnostics).toHaveLength(0); throw e; }
+      return diagnostics;
+    });
+    const pending = query({ kind: 'projectDiagnostics', files: [file('src/b/consumer.ts'), file('src/b/second.ts'), file('src/a/lib.ts')] });
+    expect(visited).toEqual([file('src/b/consumer.ts')]);
+    writeFileSync(file('tsconfig.c.json'), '{ invalid');
+    await handle(state, { kind: 'projects' });
+    writeFileSync(file('src/b/second.ts'), readFileSync(file('src/b/second.ts'), 'utf8').replace("'c'", '3'));
+    await handle(state, { kind: 'invalidate', fileNames: [file('src/b/second.ts')] });
+    expect(await pending).toMatchObject({ total: 1, failed: failed(b, e), unchecked: [file('src/b/consumer.ts'), file('src/b/second.ts')] });
+    vi.restoreAllMocks();
+    expect((await query({ kind: 'workspaceDiagnostics' })).failed).toMatchObject([{ project: file('tsconfig.c.json'), code: 'InvalidTsconfig' }]);
+  });
+
+  it('compiler fanout distinguishes a healthy zero from a clean membership miss and preserves first original errors', async () => {
+    const e = fault(); const own = vi.spyOn(a.getLanguageService(), 'getReferencesAtPosition').mockImplementation(() => { throw e; });
+    const second = vi.spyOn(b.getLanguageService(), 'getReferencesAtPosition').mockReturnValue([]);
+    expect(await query(request('findReferences'))).toMatchObject({ total: 0, projects: [b.node.path], failed: failed(a, e) });
+    second.mockImplementation(() => { throw new Error('second'); });
+    await expect(query(request('findReferences'))).rejects.toBe(e);
+    second.mockRestore(); own.mockRestore();
+    // B is healthy but contains no unrelated A-only file, so it cannot conceal A's failure.
+    writeFileSync(file('src/a/alone.ts'), 'export const alone = 1;\n');
+    const member = vi.spyOn(a.getLanguageService(), 'getReferencesAtPosition').mockImplementation(() => { throw e; });
+    await expect(query({ kind: 'findReferences', file: file('src/a/alone.ts'), position: 13 })).rejects.toBe(e);
+    member.mockRestore();
+  });
+
+  it('compiler fanout unowned discovery survives the first probe and retains the original error on a miss', async () => {
+    writeFileSync(file('unowned.ts'), 'export const imported = 1;\n');
+    writeFileSync(file('src/b/consumer.ts'), "import { imported } from '../../unowned'; export const use = imported;\n");
+    const e = fault(); vi.spyOn(a, 'getProgram').mockImplementation(() => { throw e; });
+    const r = await query({ kind: 'findReferences', file: file('unowned.ts'), position: 13 });
+    expect(r).toMatchObject({ projects: [b.node.path], total: 3, failed: failed(a, e) });
+    writeFileSync(file('absent-from-program.ts'), 'export const absent = 1;\n');
+    await expect(query({ kind: 'findReferences', file: file('absent-from-program.ts'), position: 13 })).rejects.toBe(e);
+    await expect(query({ kind: 'gotoDefinition', file: file('unowned.ts'), position: 13 })).rejects.toBe(e);
+    await expect(query({ kind: 'callersCallees', direction: 'callees', file: file('unowned.ts'), position: 13 })).rejects.toBe(e);
+  });
+
+  it.each([false, true])('compiler fanout default diagnostics excludes empty nonowners with unrelated broken config hosted=%s', async hosted => {
+    const config = { compilerOptions: { strict: true, noEmit: true }, files: ['src/a/lib.ts'] };
+    writeFileSync(file('tsconfig.a.json'), JSON.stringify(config)); writeFileSync(file('tsconfig.b.json'), JSON.stringify(config));
+    writeFileSync(file('tsconfig.json'), JSON.stringify({ files: [], references: ['c', 'a', 'b'].map(d => ({ path: './tsconfig.' + d + '.json' })) }));
+    for (const p of state.projects ?? []) p.evict();
+    if (!hosted) writeFileSync(file('tsconfig.c.json'), '{ bad');
+    state = initState(file('tsconfig.json'), 'ws_empty_owner');
+    const ps = projectsOf(state); a = ps.find(p => p.node.path.endsWith('tsconfig.a.json'))!; b = ps.find(p => p.node.path.endsWith('tsconfig.b.json'))!;
+    writeFileSync(file('tsconfig.c.json'), '{ bad');
+    const e = fault(); const bad = vi.spyOn(a, 'getProgram').mockImplementation(() => { throw e; });
+    const untouched = vi.spyOn(b, 'getLanguageService');
+    await expect(query({ kind: 'projectDiagnostics' })).rejects.toBe(e);
+    expect(untouched).not.toHaveBeenCalled();
+    expect(await query({ kind: 'projectDiagnostics', project: b.node.path })).toMatchObject({ total: 0 });
+    bad.mockRestore();
+  });
+
+  it('compiler fanout all-failed diagnostics use graph order rather than reverse requested file order', async () => {
+    const first = fault(); const second = new Error('second');
+    vi.spyOn(a, 'getProgram').mockImplementation(() => { throw first; });
+    vi.spyOn(b, 'getProgram').mockImplementation(() => { throw second; });
+    await expect(query({ kind: 'projectDiagnostics', files: [file('src/b/consumer.ts'), file('src/a/lib.ts')] })).rejects.toBe(first);
+  });
+
+  it('compiler fanout preserves strict preparation, properties, explicit diagnostics and writers without pins', async () => {
+    const e = fault();
+    const member = vi.spyOn(b, 'getProgram').mockImplementation(() => { throw e; });
+    expect(await query(request('callersCallees', 'shared', { direction: 'callees' }))).toMatchObject({ projects: [a.node.path], callees: { total: 1 } });
+    expect(member).not.toHaveBeenCalled();
+    await expect(query(request('renamePreview', 'shared', { previewSequence: 1, newName: 'renamed' }))).rejects.toBe(e);
+    expect(state.pins.size).toBe(0); member.mockRestore();
+    const owner = vi.spyOn(a, 'getProgram').mockImplementation(() => { throw e; });
+    for (const req of [request('findReferences'), request('gotoDefinition'), request('typeHierarchy', 'Root'), request('callersCallees'),
+      { kind: 'projectDiagnostics', project: a.node.path }, request('diagnosticDetails', 'shared', { line: 9, code: 2322 }),
+      request('organizeImportsPreview', 'shared', { previewSequence: 1 }),
+      request('removeUnusedImportsPreview', 'shared', { previewSequence: 1 })]) await expect(query(req)).rejects.toBe(e);
+    expect(state.pins.size).toBe(0); owner.mockRestore();
+    const internal = vi.spyOn(a.getLanguageService(), 'getSemanticDiagnostics').mockImplementation(() => { throw e; });
+    await expect(query({ kind: 'diagnostics', fileNames: [file('src/a/lib.ts')] })).rejects.toBe(e);
+    internal.mockRestore();
+    const positions = vi.spyOn(a, 'sourcePositions').mockImplementation(() => { throw e; });
+    await expect(query(request('findReferences'))).rejects.toBe(e); positions.mockRestore();
+    const outgoing = vi.spyOn(a.getLanguageService(), 'provideCallHierarchyOutgoingCalls').mockImplementation(() => { throw e; });
+    await expect(query(request('callersCallees'))).rejects.toBe(e); outgoing.mockRestore();
+    const prep = vi.spyOn(a.getLanguageService(), 'prepareCallHierarchy').mockImplementation(() => { throw e; });
+    await expect(query(request('callersCallees'))).rejects.toBe(e); prep.mockRestore();
+    await expect(query(request('findReferences', 'shared', { only: 'invalid' }))).rejects.toThrow('only must');
+    writeFileSync(file('tsconfig.a.json'), '{ bad');
+    await expect(query(request('findReferences'))).rejects.toThrow(/Invalid tsconfig .*tsconfig.a.json/);
   });
 });

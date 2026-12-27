@@ -7,7 +7,7 @@ import { enclosingChain, lineAnchor } from '../../core/enclosing.js';
 import { InvalidArgumentError, LineOutOfRangeError, NoSymbolError } from '../../core/request-errors.js';
 import { USAGE_DEFAULT_CAP, dedupSymbols, type SymbolItem } from '../../core/results.js';
 import type { TsChecker, TsCheckerInternal } from '../../compiler/ts-types.js';
-import { failedOf, healthy, hitFactory, locate, readerOf, refreshProjects, type Handler } from '../context.js';
+import { readFanout, healthy, hitFactory, locate, readerOf, refreshProjects, type Handler } from '../context.js';
 
 // Ask each project for plenty, then dedup/filter/cap once: the compiler's own cap would otherwise
 // truncate BEFORE a `kinds` filter and dedup, silently losing valid hits. A project that fills the
@@ -146,54 +146,75 @@ export const SYMBOLS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Ha
       const includeDeclarations = req.includeDeclarations === true;
       // Excludes both project .d.ts files and "lib" files (anything in node_modules, and the default lib).
       const excludeDeclarations = !includeDeclarations;
-      const { projects: all } = refreshProjects(state);
-      const mk = hitFactory();
-      const found: Found[] = [];
-      let fetchLimited = false;
+      const { projects: all, failed: initial } = refreshProjects(state);
+      const read = readFanout(all, initial);
+      const batches = new Map<ProjectHost, { found: Found[]; fetchLimited: boolean }>();
       for (const p of healthy(state, all)) {
-        const items = p.getLanguageService().getNavigateToItems(query, SEARCH_FETCH_LIMIT, undefined, excludeDeclarations, excludeDeclarations) ?? [];
-        if (items.length >= SEARCH_FETCH_LIMIT) fetchLimited = true;
-        for (const f of items) {
-          if (kinds && !kinds.has(f.kind)) continue;
-          found.push({
-            project: p,
-            name: f.name,
-            kind: f.kind,
-            ...(f.containerName ? { container: f.containerName } : {}),
-            file: normalizePath(f.fileName),
-            start: f.textSpan.start,
-            length: f.textSpan.length,
-            rank: MATCH_RANK.get(f.matchKind) ?? MATCH_RANK.size,
-            caseSensitive: f.isCaseSensitive === true,
-          });
-        }
+        const batch = read.attempt(p, () => {
+          const items = p.getLanguageService().getNavigateToItems(query, SEARCH_FETCH_LIMIT, undefined, excludeDeclarations, excludeDeclarations) ?? [];
+          const found: Found[] = [];
+          for (const f of items) {
+            if (kinds && !kinds.has(f.kind)) continue;
+            found.push({
+              project: p,
+              name: f.name,
+              kind: f.kind,
+              ...(f.containerName ? { container: f.containerName } : {}),
+              file: normalizePath(f.fileName),
+              start: f.textSpan.start,
+              length: f.textSpan.length,
+              rank: MATCH_RANK.get(f.matchKind) ?? MATCH_RANK.size,
+              caseSensitive: f.isCaseSensitive === true,
+            });
+          }
+          return { found, fetchLimited: items.length >= SEARCH_FETCH_LIMIT };
+        });
+        if (batch.ok) batches.set(p, batch.value);
       }
-      // Each project ranks only its own hits; rank the merged list (stable: ties keep project order)
-      // BEFORE dedup (so the best-ranked sighting of a symbol wins) and cap (so it never cuts an exact
-      // match while fuzzy ones survive). Lines/sources are built only for the survivors.
-      found.sort((a, b) => a.rank - b.rank || Number(b.caseSensitive) - Number(a.caseSensitive));
-      const capped = capList(dedupSymbols(found), (req.cap as number | undefined) ?? USAGE_DEFAULT_CAP);
-      const survivors: SymbolItem[] = capped.items.map((f) => {
-        const h = mk(f.project, f.file, f.start, f.length);
+      // A late renderer failure removes its entire host, including rank and fetch-limit state.
+      // Each new projection reselects capped survivors; compiler extraction is never retried.
+      for (;;) {
+        read.assertAnswered(batches.size);
+        const found = [...batches.values()].flatMap(b => b.found);
+        found.sort((a, b) => a.rank - b.rank || Number(b.caseSensitive) - Number(a.caseSensitive));
+        const capped = capList(dedupSymbols(found), (req.cap as number | undefined) ?? USAGE_DEFAULT_CAP);
+        const renderers = new Map<ProjectHost, ReturnType<typeof hitFactory>>();
+        const survivors: SymbolItem[] = [];
+        let removed = false;
+        for (const f of capped.items) {
+          const result = read.attempt(f.project, () => {
+            let mk = renderers.get(f.project);
+            if (!mk) { mk = hitFactory(); renderers.set(f.project, mk); }
+            const h = mk(f.project, f.file, f.start, f.length);
+            return {
+              name: f.name,
+              kind: f.kind,
+              ...(f.container ? { container: f.container } : {}),
+              file: h.file,
+              start: h.start,
+              line: h.line,
+              ...(h.occ ? { occ: h.occ } : {}),
+            };
+          });
+          if (!result.ok) {
+            batches.delete(f.project);
+            removed = true;
+            break;
+          }
+          survivors.push(result.value);
+        }
+        if (removed) continue;
+        const fetchLimited = [...batches.values()].some(b => b.fetchLimited);
+        const failed = read.failed;
         return {
-          name: f.name,
-          kind: f.kind,
-          ...(f.container ? { container: f.container } : {}),
-          file: h.file,
-          start: h.start,
-          line: h.line,
-          ...(h.occ ? { occ: h.occ } : {}),
+          items: survivors,
+          total: capped.total,
+          omitted: capped.omitted,
+          truncated: capped.truncated || fetchLimited,
+          ...(fetchLimited ? { fetchLimited: true as const } : {}),
+          ...(failed.length > 0 ? { failed } : {}),
         };
-      });
-      const failed = failedOf(state);
-      return {
-        items: survivors,
-        total: capped.total,
-        omitted: capped.omitted,
-        truncated: capped.truncated || fetchLimited,
-        ...(fetchLimited ? { fetchLimited: true as const } : {}),
-        ...(failed.length > 0 ? { failed } : {}),
-      };
+      }
     },
   ],
 ]);

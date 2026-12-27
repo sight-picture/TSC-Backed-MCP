@@ -1,14 +1,13 @@
 import type { ProjectHost } from '../../compiler/project.js';
-import { projectsSeeing } from '../../compiler/project.js';
 import type { TsDocSpan } from '../../compiler/ts-types.js';
 import { normalizePath, parentDir, pathKey } from '../../core/paths.js';
 import { capHits, type FailedProject, type RawHit } from '../../core/results.js';
 import {
-  failedOf,
   healthy,
   hitFactory,
   locate,
   readerOf,
+  readFanout,
   refreshProjects,
   resolveReader,
   type WorkerRequest,
@@ -69,23 +68,32 @@ export function usageQuery(
   opts: QueryOpts = {},
 ): UsageRaw {
   let file = normalizePath(String(req.file));
-  const { projects: all } = refreshProjects(state);
-  const owner = resolveReader(state, all, file);
+  const { projects: all, failed: initial } = refreshProjects(state);
+  const read = readFanout(all, initial);
+  const owner = resolveReader(state, all, file, read.discover);
   file = owner.sourceFile(file).fileName;
   const loc = locate(owner, file, req);
-  const seeing = projectsSeeing(healthy(state, all), file);
-  const mk = hitFactory();
+  const seeing = read.seeing(healthy(state, all), file);
+  const completed: ProjectHost[] = [];
   const hits: RawHit[] = [];
   for (const p of seeing) {
-    const member = p.sourceFile(file).fileName;
-    collect(p, ask(p, member, loc.position), member, loc.position, mk, opts, hits);
+    const batch = read.attempt(p, () => {
+      const member = p.sourceFile(file).fileName;
+      const local: RawHit[] = [];
+      collect(p, ask(p, member, loc.position), member, loc.position, hitFactory(), opts, local);
+      return local;
+    });
+    if (!batch.ok) continue;
+    completed.push(p);
+    for (const hit of batch.value) hits.push(hit);
   }
-  const failed = failedOf(state);
+  read.assertAnswered(completed.length);
+  const failed = read.failed;
   return {
     ...capHits(hits, req.cap as number | undefined, parentDir(state.tsconfigPath)),
     at: loc.at,
     ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
-    projects: seeing.map((p) => p.node.path),
+    projects: completed.map((p) => p.node.path),
     ...(failed.length > 0 ? { failed } : {}),
   };
 }
