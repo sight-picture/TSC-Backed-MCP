@@ -1,6 +1,6 @@
 # catalog-s3-format-edits
 
-**row:** `catalog-s3-format-edits` · **pri:** `Medium` · **size:** `L` · **deps:** `catalog-s3-preview-builder`
+**row:** `catalog-s3-format-edits` · **pri:** `Medium` · **size:** `L`
 
 ## Anchors
 

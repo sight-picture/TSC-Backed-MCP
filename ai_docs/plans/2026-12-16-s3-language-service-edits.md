@@ -47,7 +47,7 @@ Verification proposals: operation-specific expected edits and no-op/refusal case
 
 | Row | Dependencies | Deliverable |
 |---|---|---|
-| [catalog-s3-preview-builder](../items/catalog-s3-preview-builder.md) | None | Shared FileTextChanges preview construction extracted from compiler/edits.ts:123–145; rename behavior unchanged and second LS edit uses exact snapshot/hash/diff/diagnostics/pin path |
+| [catalog-s3-preview-builder](https://github.com/sight-picture/TSC-Backed-MCP/pull/283) | None | Shipped the shared FileTextChanges preview builder and worker pin path. Verified rename and a real TS2552 spelling edit on all three compilers. See [tool surface](../tool-surface.md). |
 | [catalog-s3-import-cleanup](../items/catalog-s3-import-cleanup.md) | catalog-s3-preview-builder | organize_imports/remove_unused_imports pairs use compiler import-organization modes; expected imports changed without unrelated formatting, stale apply refuses. Actual modes must be proved across matrix |
 | [catalog-s3-diagnostic-fixes](../items/catalog-s3-diagnostic-fixes.md) | catalog-s3-preview-builder | code_fix/fix_all pairs share diagnostic-fix discovery/selection; diagnostic_details identity selects exact expected correction and stale/unsupported actions refuse |
 | [catalog-s3-add-import](../items/catalog-s3-add-import.md) | catalog-s3-diagnostic-fixes | add_import pair selects the decided import candidate through verified compiler fixes; imports the intended module/symbol and refuses ambiguous or unavailable candidate. Public candidate identity must be decided before implementation |
