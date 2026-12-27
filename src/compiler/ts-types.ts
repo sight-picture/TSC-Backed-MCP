@@ -218,6 +218,11 @@ export type TsLanguageService = {
     formatOptions: object,
     preferences: object,
   ): readonly TsCodeFix[];
+  organizeImports(
+    args: { type: 'file'; fileName: string; skipDestructiveCodeActions?: boolean; mode?: 'All' | 'SortAndCombine' | 'RemoveUnused' },
+    formatOptions: { newLineCharacter?: string; insertSpaceAfterOpeningAndBeforeClosingNonemptyBraces?: boolean; insertSpaceAfterCommaDelimiter?: boolean },
+    preferences: object,
+  ): readonly TsFileTextChanges[];
   getRenameInfo(fileName: string, position: number, preferences: { allowRenameOfImportPath?: boolean }): TsRenameInfo;
   findRenameLocations(
     fileName: string,

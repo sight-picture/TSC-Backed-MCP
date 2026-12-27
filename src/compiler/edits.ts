@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createTwoFilesPatch } from 'diff';
 import { applyChanges } from '../core/splice.js';
 import { hashContent } from '../core/hash.js';
-import { normalizePath } from '../core/paths.js';
+import { normalizePath, pathKey } from '../core/paths.js';
 import { InvalidArgumentError, SourceUnreadableError } from '../core/request-errors.js';
 import type { Diagnostic, EditPreview, FileChange, TextChange } from '../core/types.js';
 import type { TsCodeFix, TsLanguageService, TsRenameLocation } from './ts-types.js';
@@ -180,4 +180,25 @@ export async function buildFileTextPreview(
     preconditions,
     diagnosticsBefore,
   };
+}
+
+/** One owned Program snapshot and its owner's LanguageService, with a fixed host-selected mode. */
+export function buildImportCleanupPreview(
+  ls: Pick<TsLanguageService, 'organizeImports'>,
+  workspaceId: string,
+  source: { fileName: string; text: string },
+  mode: 'All' | 'RemoveUnused',
+  diagnosticsOf: (fileNames: string[]) => Promise<Diagnostic[]>,
+): Promise<EditPreview> {
+  const changes = ls.organizeImports(
+    { type: 'file', fileName: source.fileName, mode },
+    { newLineCharacter: source.text.includes('\r\n') ? '\r\n' : '\n', insertSpaceAfterOpeningAndBeforeClosingNonemptyBraces: true, insertSpaceAfterCommaDelimiter: true },
+    {},
+  );
+  for (const change of changes) {
+    if (pathKey(change.fileName) !== pathKey(source.fileName)) {
+      throw new InvalidArgumentError('Import cleanup may only change the selected owned file: ' + change.fileName);
+    }
+  }
+  return buildFileTextPreview(workspaceId, { changes }, name => pathKey(name) === pathKey(source.fileName) ? source.text : undefined, diagnosticsOf);
 }

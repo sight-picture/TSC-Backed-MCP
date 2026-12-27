@@ -2,7 +2,7 @@
 
 An MCP server that answers TypeScript questions — symbols, references, definitions — and performs safe refactors, using the TypeScript compiler **your project already has installed**. It never bundles its own compiler, so its answers match what `tsc` says in your repo, on the TypeScript version your repo actually uses.
 
-The server offers thirty-seven tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols, duplicate code, type coverage and static test references), and a preview → apply → undo rename that refuses to touch files that changed underneath it.
+The server offers forty-one tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols, duplicate code, type coverage and static test references), and preview → apply → undo for rename and import cleanup that refuses to touch files that changed underneath it.
 
 ## What it does
 
@@ -32,7 +32,9 @@ The server offers thirty-seven tools for workspace loading, compiler-backed read
 | `get_syntax_tree` | Bounded syntax tree of a file or line region with canonical kind names |
 | `rename_preview` | Compute a rename without writing. Returns an `editId` and a bounded summary (true totals, capped file list and diff); the full edit stays staged in the server (25 most recent previews per workspace) |
 | `rename_apply` | Apply exactly what was previewed, or refuse if a guarded file changed. Returns a `diagnosticsDelta`: errors the rename added or removed, each file checked by its owning project |
-| `apply_with_verify` | Apply a previewed rename, then verify: a new compiler diagnostic auto-reverts the edit and reports a no-op |
+| `organize_imports_preview`, `organize_imports_apply` | Preview and apply compiler import cleanup for one owned file: remove unused bindings and sort/combine imports and re-exports |
+| `remove_unused_imports_preview`, `remove_unused_imports_apply` | Preview and apply compiler unused-import removal for one owned file, preserving surviving import order |
+| `apply_with_verify` | Apply any previewed edit, then verify: a new compiler diagnostic auto-reverts the edit and reports a no-op |
 | `revert_last_apply`, `revert_apply_by_sequence` | Undo an apply, refusing if a file has changed since it |
 
 Positions are `file` + `line` + `text` (the identifier on that line), not a character offset; every hit carries the line and text to chain into the next call. `type_hierarchy` is the exception in shape: `supers` and `subs` are flat lists whose `name` is that text, and `subsTotal`, `subsOmitted` and `truncated` are always present. It answers for a class, interface, type alias or constructible value and refuses other targets; use `find_implementations` for members.
@@ -68,6 +70,14 @@ The denominator includes named variables, parameters, properties and each callab
 Call `find_unused_imports` with `{"files":["src/use.ts"]}` or omit filters to scan the workspace. Each row locates a local binding by name and span. For `import { run, stop } from './jobs'` with only `run` referenced, the tool reports `stop` with `usage: "partial"`. If neither is referenced, both rows have `usage: "whole"`.
 
 Type references, local re-exports and JSX factories count as uses. JavaScript files also include JSDoc `@import` bindings and attached JSDoc type references. Bare and empty imports have no bindings to report. A whole declaration can still load a module with side effects.
+
+## Clean up imports
+
+Call `organize_imports_preview` with `{"file":"src/use.ts"}` to let your workspace compiler remove unused imports and sort/combine imports and re-exports. Use `remove_unused_imports_preview` to remove unused bindings while preserving the surviving import order. Both select one file listed by a tsconfig, inside the loaded workspace root. The first project listing the file owns the operation. A broken owner refuses the request even if another project can see the file.
+
+Preview returns the same bounded summary as rename: `cap` defaults to 50 files and `diffLimit` to 20,000 UTF-16 characters. Inspect the diff, then pass explicit `workspaceId` and `editId` to the matching apply tool or to `apply_with_verify`. A different paired apply refuses before consuming the ID. All operations share the 25-preview limit, hash guards, diagnostics policy and undo history. A no-effect cleanup refuses without staging.
+
+The compiler may rewrite import or re-export syntax; bytes outside its edit spans stay unchanged. These tools do not run a general formatter.
 
 ## Find unused symbols
 

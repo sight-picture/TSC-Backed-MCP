@@ -1,9 +1,9 @@
-import { buildRenamePreview, type RenameLanguageService } from '../../compiler/edits.js';
+import { buildImportCleanupPreview, buildRenamePreview, type RenameLanguageService } from '../../compiler/edits.js';
 import { physicalSourceLookup, projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import type { Diagnostic, EditPreview } from '../../core/types.js';
 import type { TsRenameLocation } from '../../compiler/ts-types.js';
 import { InvalidArgumentError } from '../../core/request-errors.js';
-import { normalizePath } from '../../core/paths.js';
+import { normalizePath, pathKey } from '../../core/paths.js';
 import {
   assertOwnerHealthy,
   diagnosticsByOwner,
@@ -60,7 +60,26 @@ export async function previewAndPin(
   return preview;
 }
 
+async function importCleanupPreview(state: WorkerState, req: Parameters<Handler>[1], mode: 'All' | 'RemoveUnused'): Promise<EditPreview> {
+  if (!isPositiveSequence(req.previewSequence)) {
+    throw new InvalidArgumentError('Import cleanup requires a positive safe integer previewSequence');
+  }
+  const file = normalizePath(String(req.file));
+  const { projects } = refreshProjects(state);
+  const owner = resolveIn(projects, file);
+  assertOwnerHealthy(state, owner);
+  const source = owner.sourceFile(file);
+  if (pathKey(source.fileName) !== pathKey(file)) {
+    throw new InvalidArgumentError('Import cleanup requires the configured owned Program filename: ' + file);
+  }
+  return previewAndPin(state, [owner], req.previewSequence, (workspaceId, diagnosticsOf) =>
+    buildImportCleanupPreview(owner.getLanguageService(), workspaceId, source, mode, diagnosticsOf),
+  );
+}
+
 export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
+  ['organizeImportsPreview', (state, req) => importCleanupPreview(state, req, 'All')],
+  ['removeUnusedImportsPreview', (state, req) => importCleanupPreview(state, req, 'RemoveUnused')],
   [
     'renamePreview',
     async (state, req) => {

@@ -3,8 +3,9 @@ import { MAX_CAP, MAX_DIFF_LIMIT, capList } from '../core/caps.js';
 import { InvalidArgumentError } from '../core/request-errors.js';
 import type { Relativizer } from '../core/results.js';
 import { cutUnits } from '../core/text.js';
+import type { Runtime } from '../host/runtime.js';
 import type { EditPreview } from '../core/types.js';
-import { editIdField, positionFields, workspaceIdField, writerWorkspaceIdField } from './schema.js';
+import { editIdField, renameEditIdField, previewBounds, positionFields, workspaceIdField, writerWorkspaceIdField } from './schema.js';
 import { relativizer, writerResult } from './shape.js';
 import type { ToolDescriptor } from './types.js';
 
@@ -94,6 +95,11 @@ export function summarizePreview(
   };
 }
 
+/** Resolve the producing ID after pin synchronization, including implicit-workspace previews. */
+export function summarizeProducedPreview(rt: Runtime, preview: EditPreview, bounds: { cap?: number; diffLimit?: number }): RenamePreviewSummary {
+  return summarizePreview(preview, { ...bounds, rel: relativizer(rt.registry.resolve(preview.workspaceId, { mutating: false }).rootDir) });
+}
+
 export const renamePreviewTool = {
   name: 'rename_preview',
   readOnly: true,
@@ -104,13 +110,12 @@ export const renamePreviewTool = {
     workspaceId: workspaceIdField,
     ...positionFields,
     newName: z.string().describe('The new identifier.'),
-    cap: z.number().int().min(1).max(MAX_CAP).optional().describe('Maximum files listed in the summary (default 50). Does not limit what apply writes.'),
-    diffLimit: z.number().int().min(0).max(MAX_DIFF_LIMIT).optional().describe('Maximum diff characters returned (default 20000).'),
+    ...previewBounds,
   },
   run: async (rt, args: { workspaceId?: string; cap?: number; diffLimit?: number } & RenameArgs) => {
     const { cap, diffLimit, ...rename } = args;
     const preview = await rt.renamePreview(rename);
-    return summarizePreview(preview, { cap, diffLimit, rel: relativizer(rt.registry.resolve(preview.workspaceId, { mutating: false }).rootDir) });
+    return summarizeProducedPreview(rt, preview, { cap, diffLimit });
   },
 } satisfies ToolDescriptor & { workerKind: string };
 
@@ -122,7 +127,7 @@ export const renameApplyTool = {
     'Apply a previewed rename by editId, or refuse cleanly if a guarded file changed; a failed write restores all. files: workspace-relative, out-of-root in external; diagnosticsDelta {added, removed} items are {file, line, character, code, message} for diagnostic_details.',
   inputSchema: {
     workspaceId: writerWorkspaceIdField,
-    editId: editIdField,
+    editId: renameEditIdField,
   },
   run: async (rt, args: { workspaceId?: string; editId: string }) => {
     const r = await rt.renameApply(args);
@@ -135,7 +140,7 @@ export const applyWithVerifyTool = {
   name: 'apply_with_verify',
   readOnly: false,
   description:
-    'rename_apply, then revert if it added a diagnostic (reverted:true + addedDiagnostics); else reverted:false (+ warning if unverifiable). files and diagnostics as in rename_apply (relative paths; line/character).',
+    'Apply any staged edit by editId, then revert if it added a diagnostic (reverted:true + addedDiagnostics); else reverted:false (+ warning if unverifiable). files and diagnostics use relative paths and line/character.',
   inputSchema: {
     workspaceId: writerWorkspaceIdField,
     editId: editIdField,

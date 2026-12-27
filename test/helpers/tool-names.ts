@@ -20,6 +20,10 @@ export const EXPECTED_TOOLS = [
   'goto_definition',
   'goto_type_definition',
   'module_dependencies',
+  'organize_imports_apply',
+  'organize_imports_preview',
+  'remove_unused_imports_apply',
+  'remove_unused_imports_preview',
   'project_diagnostics',
   'project_graph',
   'rename_apply',
@@ -40,4 +44,4 @@ export const EXPECTED_TOOLS = [
   'workspace_status',
 ].sort();
 
-export const WRITERS = ['apply_with_verify', 'rename_apply', 'revert_apply_by_sequence', 'revert_last_apply'];
+export const WRITERS = ['apply_with_verify', 'organize_imports_apply', 'remove_unused_imports_apply', 'rename_apply', 'revert_apply_by_sequence', 'revert_last_apply'];

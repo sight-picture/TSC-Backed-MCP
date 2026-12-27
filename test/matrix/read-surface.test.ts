@@ -1,8 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { symlinkSync, unlinkSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { rawDiagnostics } from '../../src/compiler/diagnostics.js';
-import { buildFileTextPreview } from '../../src/compiler/edits.js';
+import { applyChanges } from '../../src/core/splice.js';
+import type { EditPreview } from '../../src/core/types.js';
+import type { TsFileTextChanges } from '../../src/compiler/ts-types.js';
+import { buildImportCleanupPreview, buildFileTextPreview } from '../../src/compiler/edits.js';
 import { beginRequest, endRequest } from '../../src/compiler/project.js';
 import { normalizePath, pathKey } from '../../src/core/paths.js';
 import { initState, ownerOf } from '../../src/worker/context.js';
@@ -12,6 +15,8 @@ import { resolveTypeScript } from '../../src/compiler/resolve-typescript.js';
 import { sourcePositions } from '../../src/compiler/source-positions.js';
 import { scanCodeIdentifiers, codeIdentifiers, describeSpan, resolveToken } from '../../src/core/position.js';
 import { buildKindNamer } from '../../src/core/syntax-kind-names.js';
+import { gate } from '../helpers/gate.js';
+import { EditStore, MAX_STAGED_PREVIEWS } from '../../src/host/edit-store.js';
 import { Runtime } from '../../src/host/runtime.js';
 import { Supervisor } from '../../src/host/supervisor.js';
 import { createApplyIo } from '../../src/tools/apply-io.js';
@@ -31,6 +36,10 @@ const NOT_TABLE_DRIVEN: Readonly<Record<string, string>> = {
   workspace_load: 'session setup: the per-version runner loads the workspace itself (asserted via loaded.version)',
   workspace_list: 'lists sessions, no compiler answer to pin',
   workspace_close: 'session teardown: the runner disposes the runtime',
+  organize_imports_preview: 'stateful compiler-mode round trips in import cleanup on TypeScript below',
+  organize_imports_apply: 'stateful compiler-mode round trips in import cleanup on TypeScript below',
+  remove_unused_imports_preview: 'stateful compiler-mode round trips in import cleanup on TypeScript below',
+  remove_unused_imports_apply: 'stateful compiler-mode round trips in import cleanup on TypeScript below',
   rename_apply: 'writer: staged-edit round trip is covered by test/matrix/versions.test.ts',
   apply_with_verify: 'writer: covered by test/apply-*.test.ts',
   revert_last_apply: 'writer: revert byte-for-byte covered by test/matrix/versions.test.ts',
@@ -437,4 +446,350 @@ describe.each(VERSIONS)('source spelling and JSX selection on TypeScript %s', ve
     const starts = ['f(hidden)', '${hidden}', '{hidden}</Box>', '.test(hidden)'].map(needle => text.indexOf(needle) + needle.indexOf('hidden'));
     expect(tokens.filter(t => t.text === 'hidden').map(t => t.start)).toEqual(starts);
   });
+});
+
+
+const CLEANUP_CASES = [
+  ['organize_imports', 'All', 'organizeImportsPreview'],
+  ['remove_unused_imports', 'RemoveUnused', 'removeUnusedImportsPreview'],
+] as const;
+const IMPORT_BODY = 'export const answer  = zed + alpha + beta;\r\n';
+const IMPORT_SEED = 'import { unused, zed, alpha } from "./z";\r\nimport { beta } from "./a";\r\n\r\n' + IMPORT_BODY;
+const IMPORT_EXPECTED = {
+  All: 'import { beta } from "./a";\r\nimport { alpha, zed } from "./z";\r\n\r\n' + IMPORT_BODY,
+  RemoveUnused: 'import { zed, alpha } from "./z";\r\nimport { beta } from "./a";\r\n\r\n' + IMPORT_BODY,
+};
+function seedImports(dir: string): string {
+  writeFileSync(join(dir, 'src/z.ts'), 'export const zed = 1; export const alpha = 2; export const unused = 3;\n');
+  writeFileSync(join(dir, 'src/a.ts'), 'export const beta = 4;\n');
+  const file = join(dir, 'src/imports.ts'); writeFileSync(file, '\uFEFF' + IMPORT_SEED); return file;
+}
+
+describe.each(VERSIONS)('import cleanup on TypeScript %s', version => {
+  it.each(CLEANUP_CASES)('%s uses its compiler mode and reverts exact BOM/CRLF bytes', async (name, mode, kind) => {
+    const tool = SPINE_TOOLS.find(t => t.name === name + '_preview');
+    const applyTool = SPINE_TOOLS.find(t => t.name === name + '_apply');
+    expect(tool, name + '_preview is registered').toBeDefined();
+    expect(applyTool, name + '_apply is registered').toBeDefined();
+    const dir = matrixCopy(version, 'oop', scratch, '.rs-import-');
+    const file = seedImports(dir); const original = readFileSync(file);
+    const other = readFileSync(join(dir, 'src/z.ts'));
+    const state = initState(join(dir, 'tsconfig.json'), 'ws_oracle');
+    let oracle: readonly TsFileTextChanges[];
+    beginRequest();
+    try {
+      const owner = ownerOf(state, normalizePath(file));
+      const source = owner.sourceFile(normalizePath(file));
+      const ls = owner.getLanguageService() as { organizeImports(args: { type: 'file'; fileName: string; mode: string }, format: object, preferences: object): readonly TsFileTextChanges[] };
+      oracle = ls.organizeImports({ type: 'file', fileName: source.fileName, mode }, { newLineCharacter: '\r\n', insertSpaceAfterOpeningAndBeforeClosingNonemptyBraces: true, insertSpaceAfterCommaDelimiter: true }, {});
+      expect(oracle).toHaveLength(1);
+      expect(applyChanges(source.text, oracle[0]!.textChanges)).toBe(IMPORT_EXPECTED[mode]);
+    } finally { endRequest(); for (const p of state.projects ?? []) p.evict(); }
+    const rt = new Runtime(createApplyIo);
+    try {
+      const loaded = await rt.load(join(dir, 'tsconfig.json')); expect(loaded.version).toBe(version);
+      const preview = await rt.supervisor.request<EditPreview>(loaded.workspaceId, { kind, file, previewSequence: 1 });
+      expect(preview.fileChanges).toEqual(oracle!.map(group => ({ fileName: normalizePath(group.fileName), textChanges: group.textChanges })));
+      expect(preview.affectedFiles).toEqual([normalizePath(file)]);
+      const summary = await tool!.run(rt, { workspaceId: loaded.workspaceId, file: 'src/imports.ts' }) as { editId: string; totalFiles: number };
+      expect(summary.totalFiles).toBe(1); expect(readFileSync(file)).toEqual(original);
+      const applied = await applyTool!.run(rt, { workspaceId: loaded.workspaceId, editId: summary.editId }) as { sequence: number; files: string[]; diagnosticsDelta: { added: unknown[] }; warnings: unknown[] };
+      expect(applied.files).toEqual(['src/imports.ts']); expect(applied.warnings).toEqual([]); expect(applied.diagnosticsDelta.added).toEqual([]);
+      expect(readFileSync(file, 'utf8')).toBe('\uFEFF' + IMPORT_EXPECTED[mode]); expect(readFileSync(join(dir, 'src/z.ts'))).toEqual(other);
+      await rt.revertBySequence({ workspaceId: loaded.workspaceId, sequence: applied.sequence }); expect(readFileSync(file)).toEqual(original);
+    } finally { rt.dispose(); }
+  }, 60_000);
+});
+
+
+type ImportOperation = 'rename' | 'organize_imports' | 'remove_unused_imports';
+const IMPORT_OPERATIONS: readonly ImportOperation[] = ['rename', 'organize_imports', 'remove_unused_imports'];
+function importPreview(rt: Runtime, workspaceId: string | undefined, file: string, operation: ImportOperation): Promise<EditPreview> {
+  if (operation === 'rename') return rt.renamePreview({ workspaceId, file, line: 4, text: 'answer', newName: 'renamedAnswer' });
+  if (operation === 'organize_imports') return rt.organizeImportsPreview({ workspaceId, file });
+  return rt.removeUnusedImportsPreview({ workspaceId, file });
+}
+function importApply(rt: Runtime, workspaceId: string | undefined, editId: string, operation: ImportOperation) {
+  if (operation === 'rename') return rt.renameApply({ workspaceId, editId });
+  if (operation === 'organize_imports') return rt.organizeImportsApply({ workspaceId, editId });
+  return rt.removeUnusedImportsApply({ workspaceId, editId });
+}
+async function withImportWorkspace(version: string, factory: ConstructorParameters<typeof Runtime>[0], run: (rt: Runtime, workspaceId: string, file: string, dir: string) => Promise<void>): Promise<void> {
+  const dir = matrixCopy(version, 'oop', scratch, '.rs-import-state-'); const file = seedImports(dir);
+  const rt = new Runtime(factory);
+  try { const loaded = await rt.load(join(dir, 'tsconfig.json')); expect(loaded.version).toBe(version); await run(rt, loaded.workspaceId, file, dir); }
+  finally { rt.dispose(); }
+}
+
+describe.each(VERSIONS)('import cleanup on TypeScript %s lifecycle', version => {
+  // All six directed edges are independently reachable paired-apply authorization boundaries.
+  it.each(IMPORT_OPERATIONS.flatMap(producer => IMPORT_OPERATIONS.filter(consumer => consumer !== producer).map(consumer => [producer, consumer] as const)))
+  ('%s edit refuses %s_apply before reads/consumption, then its matching apply succeeds', async (producer, consumer) => {
+    const reads: string[] = [];
+    await withImportWorkspace(version, root => { const io = createApplyIo(root); return { ...io, read: file => { reads.push(file); return io.read(file); } }; }, async (rt, workspaceId, file) => {
+      const original = readFileSync(file); const request = vi.spyOn(rt.supervisor, 'request');
+      const preview = await importPreview(rt, workspaceId, file, producer);
+      await expect(importApply(rt, workspaceId, preview.editId, consumer)).rejects.toThrow(producer + '_apply');
+      expect(reads).toEqual([]);
+      expect(readFileSync(file)).toEqual(original);
+      expect(request.mock.calls.filter(([, req]) => req.kind === 'retainEdits').at(-1)?.[1].editIds).toEqual([preview.editId]);
+      const result = await importApply(rt, workspaceId, preview.editId, producer);
+      expect(readFileSync(file)).not.toEqual(original);
+      await expect(importApply(rt, workspaceId, preview.editId, producer)).rejects.toThrow(/consumed/);
+      await rt.revertBySequence({ workspaceId, sequence: result.sequence }); expect(readFileSync(file)).toEqual(original);
+      request.mockRestore();
+    });
+  }, 60_000);
+
+  it.each(IMPORT_OPERATIONS)('generic apply_with_verify applies and undoes %s', async operation => {
+    await withImportWorkspace(version, createApplyIo, async (rt, workspaceId, file) => {
+      const before = readFileSync(file); const preview = await importPreview(rt, workspaceId, file, operation);
+      const verify = SPINE_TOOLS.find(t => t.name === 'apply_with_verify')!;
+      const result = await verify.run(rt, { workspaceId, editId: preview.editId }) as { sequence: number; reverted: boolean; diagnosticsDelta: { added: unknown[] }; warnings: unknown[] };
+      expect(result.reverted).toBe(false); expect(result.diagnosticsDelta.added).toEqual([]); expect(result.warnings).toEqual([]);
+      expect(readFileSync(file)).not.toEqual(before); await rt.revertLast({ workspaceId }); expect(readFileSync(file)).toEqual(before);
+    });
+  }, 60_000);
+
+  it.each(CLEANUP_CASES)('%s retains read-only IDs and rejects same-length stale/deleted/unreadable bytes without writes', async (name) => {
+    let unreadable = false;
+    await withImportWorkspace(version, root => { const io = createApplyIo(root); return { ...io, read: file => { if (unreadable) throw new Error('injected unreadable source'); return io.read(file); } }; }, async (rt, workspaceId, file) => {
+      const original = readFileSync(file); const saved = process.env.TS_MCP_READONLY;
+      try {
+        const preview = await importPreview(rt, workspaceId, file, name);
+        process.env.TS_MCP_READONLY = '1';
+        await expect(importApply(rt, workspaceId, preview.editId, name)).rejects.toThrow(/TS_MCP_READONLY/); expect(readFileSync(file)).toEqual(original);
+        if (saved === undefined) delete process.env.TS_MCP_READONLY; else process.env.TS_MCP_READONLY = saved;
+        const applied = await importApply(rt, workspaceId, preview.editId, name); await rt.revertBySequence({ workspaceId, sequence: applied.sequence });
+        for (const failure of ['stale', 'deleted', 'unreadable'] as const) {
+          const next = await importPreview(rt, workspaceId, file, name);
+          if (failure === 'stale') writeFileSync(file, original.toString('utf8').replace('answer', 'answex')); else if (failure === 'deleted') unlinkSync(file); else unreadable = true;
+          await expect(importApply(rt, workspaceId, next.editId, name)).rejects.toThrow(/changed or unreadable since preview/);
+          expect(existsSync(file)).toBe(failure !== 'deleted'); if (failure === 'stale') expect(readFileSync(file, 'utf8')).toContain('answex'); if (failure === 'unreadable') expect(readFileSync(file)).toEqual(original);
+          await expect(importApply(rt, workspaceId, next.editId, name)).rejects.toThrow(/consumed/);
+          unreadable = false; writeFileSync(file, original); await rt.supervisor.request(workspaceId, { kind: 'invalidate', fileNames: [file] });
+        }
+      } finally { if (saved === undefined) delete process.env.TS_MCP_READONLY; else process.env.TS_MCP_READONLY = saved; writeFileSync(file, original); }
+    });
+  }, 60_000);
+
+  it.each(CLEANUP_CASES)('%s enforces explicit writer and exact producing workspace while implicit previews require one workspace', async name => {
+    await withImportWorkspace(version, createApplyIo, async (rt, workspaceId, file) => {
+      const preview = await importPreview(rt, undefined, file, name);
+      await expect(importApply(rt, undefined, preview.editId, name)).rejects.toThrow(/workspaceId/);
+      const sibling = matrixCopy(version, 'oop', scratch, '.rs-import-sibling-'); seedImports(sibling);
+      const other = await rt.load(join(sibling, 'tsconfig.json'));
+      await expect(importPreview(rt, undefined, file, name)).rejects.toThrow(/workspaceId/);
+      await expect(importApply(rt, other.workspaceId, preview.editId, name)).rejects.toThrow(/unknown editId:/);
+      const applied = await importApply(rt, workspaceId, preview.editId, name); await rt.revertBySequence({ workspaceId, sequence: applied.sequence });
+    });
+  }, 60_000);
+
+  it.each(CLEANUP_CASES)('%s restores a failed write and consumes the preview', async name => {
+    let fail = false;
+    await withImportWorkspace(version, root => { const io = createApplyIo(root); return { ...io, write: (file, text) => { io.write(file, text); if (fail) { fail = false; throw new Error('injected cleanup write failure'); } } }; }, async (rt, workspaceId, file) => {
+      const before = readFileSync(file); const preview = await importPreview(rt, workspaceId, file, name); fail = true;
+      await expect(importApply(rt, workspaceId, preview.editId, name)).rejects.toThrow(/injected cleanup write failure/); expect(readFileSync(file)).toEqual(before);
+      await expect(importApply(rt, workspaceId, preview.editId, name)).rejects.toThrow(/consumed/);
+    });
+  }, 60_000);
+
+  it.each(CLEANUP_CASES)('%s rejects missing/directory/unowned/outside-root inputs without staging', async (name, _mode, kind) => {
+    await withImportWorkspace(version, createApplyIo, async (rt, workspaceId, file, dir) => {
+      const unowned = join(dir, 'unowned.ts'); writeFileSync(unowned, 'export {};'); writeFileSync(join(dir, 'src/import-only.ts'), 'import "../unowned";');
+      const stage = vi.spyOn(EditStore.prototype, 'stage');
+      try {
+        for (const [input, error] of [[join(dir, 'src/missing.ts'), /not found|does not exist|cannot read/i], [join(dir, 'src'), /directory|regular file/i], [unowned, /No registered project owns/i], [join(dir, '../external.ts'), /outside|escape/i]] as const) {
+          await expect(importPreview(rt, workspaceId, input, name)).rejects.toThrow(error);
+        }
+        expect(stage).not.toHaveBeenCalled();
+        for (const previewSequence of [undefined, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) await expect(rt.supervisor.request(workspaceId, { kind, file, previewSequence })).rejects.toThrow(/previewSequence/);
+      } finally { stage.mockRestore(); }
+    });
+  }, 60_000);
+
+  it.each(CLEANUP_CASES)('%s refuses no-effect actions and distinguishes sort-only changes', async (name, mode) => {
+    await withImportWorkspace(version, createApplyIo, async (rt, workspaceId, file) => {
+      const text = IMPORT_SEED.replace('unused, ', ''); writeFileSync(file, text);
+      await rt.supervisor.request(workspaceId, { kind: 'invalidate', fileNames: [file] });
+      const stage = vi.spyOn(EditStore.prototype, 'stage');
+      try {
+        if (mode === 'All') { const p = await importPreview(rt, workspaceId, file, name); const r = await importApply(rt, workspaceId, p.editId, name); expect(readFileSync(file, 'utf8')).toBe(IMPORT_EXPECTED.All); await rt.revertBySequence({ workspaceId, sequence: r.sequence }); }
+        else { await expect(importPreview(rt, workspaceId, file, name)).rejects.toThrow(/no text changes/); expect(stage).not.toHaveBeenCalled(); }
+        writeFileSync(file, IMPORT_EXPECTED.All); await rt.supervisor.request(workspaceId, { kind: 'invalidate', fileNames: [file] }); stage.mockClear();
+        await expect(importPreview(rt, workspaceId, file, name)).rejects.toThrow(/no text changes/); expect(stage).not.toHaveBeenCalled();
+      } finally { stage.mockRestore(); }
+    });
+  }, 60_000);
+
+  it('refuses foreign/new-file/invalid compiler output before diagnostics or pinning and accepts same-key spelling', async () => {
+    const dir = matrixCopy(version, 'oop', scratch, '.rs-import-refusal-'); const file = seedImports(dir);
+    const state = initState(join(dir, 'tsconfig.json'), 'ws_refusal'); beginRequest();
+    try {
+      const owner = ownerOf(state, normalizePath(file)); const source = owner.sourceFile(normalizePath(file));
+      const diagnostics = vi.fn(async () => []);
+      for (const change of [
+        { fileName: join(dir, 'src/a.ts'), textChanges: [{ span: { start: 0, length: 0 }, newText: 'x' }] },
+        { fileName: source.fileName, isNewFile: true, textChanges: [] },
+        { fileName: source.fileName, textChanges: [{ span: { start: source.text.length + 1, length: 1 }, newText: '' }] },
+      ]) {
+        const build = () => buildImportCleanupPreview({ organizeImports: () => [change] }, state.workspaceId, source, 'All', diagnostics);
+        await expect(previewAndPin(state, [owner], 1, build)).rejects.toThrow(); expect(diagnostics).not.toHaveBeenCalled(); expect(state.pins.size).toBe(0);
+      }
+      const spelling = process.platform === 'win32' ? source.fileName.toUpperCase().replaceAll('/', '\\') : source.fileName;
+      const good = await buildImportCleanupPreview({ organizeImports: () => [{ fileName: spelling, textChanges: [{ span: { start: 0, length: 0 }, newText: '// owned\n' }] }] }, state.workspaceId, source, 'All', diagnostics);
+      expect(good.affectedFiles).toEqual([normalizePath(spelling)]); expect(diagnostics).toHaveBeenCalledOnce();
+      const sameKey = process.platform === 'win32' ? file.toUpperCase().replaceAll('/', '\\') : file;
+      const sameSource = await handle(state, { kind: 'removeUnusedImportsPreview', file: sameKey, previewSequence: 2 }) as EditPreview;
+      expect(sameSource.affectedFiles.map(pathKey)).toEqual([pathKey(file)]);
+      const pinnedBeforeRefusal = new Map(state.pins);
+      const spy = vi.spyOn(owner, 'sourceFile').mockReturnValue({ ...source, fileName: join(dir, 'src/a.ts') });
+      try { await expect(handle(state, { kind: 'organizeImportsPreview', file, previewSequence: 3 })).rejects.toThrow(/configured owned Program filename/); expect(state.pins).toEqual(pinnedBeforeRefusal); } finally { spy.mockRestore(); }
+    } finally { endRequest(); for (const p of state.projects ?? []) p.evict(); }
+  }, 60_000);
+
+  it('generic verification auto-reverts real compiler removal that creates a global diagnostic', async () => {
+    await withImportWorkspace(version, createApplyIo, async (rt, workspaceId, file, dir) => {
+      const seed = 'import { unused } from "./z";\nconst collision = 1;\n';
+      writeFileSync(file, seed); writeFileSync(join(dir, 'src/global.ts'), 'const collision = 2;\n');
+      await rt.supervisor.request(workspaceId, { kind: 'invalidate', fileNames: [file] });
+      const preview = await rt.removeUnusedImportsPreview({ workspaceId, file });
+      const result = await rt.renameApplyWithVerify({ workspaceId, editId: preview.editId });
+      expect(result.reverted).toBe(true); expect(result.addedDiagnostics?.some(d => d.code === 2451)).toBe(true); expect(readFileSync(file, 'utf8')).toBe(seed);
+    });
+  }, 60_000);
+});
+
+
+describe.each(VERSIONS)('import cleanup on TypeScript %s overlapping lifecycle', version => {
+  it.each(CLEANUP_CASES)('%s keeps pending and staged pins scoped across mixed-operation replies', async (name, _mode, kind) => {
+    await withImportWorkspace(version, createApplyIo, async (rt, workspaceId, file, dir) => {
+      const otherFile = join(dir, 'src/other.ts'); writeFileSync(otherFile, '\uFEFF' + IMPORT_SEED);
+      const renameFile = join(dir, 'src/rename.ts'); writeFileSync(renameFile, 'export const marker = 1;\n');
+      const ready = gate(); const release = gate(); const dispatch = rt.supervisor.request.bind(rt.supervisor);
+      const snapshots: { editIds: string[]; pendingSequences: number[]; issuedThrough: number; syncSequence: number; pinned: number }[] = [];
+      const request = vi.spyOn(rt.supervisor, 'request').mockImplementation(async (id, req) => {
+        if (req.kind === kind && req.file === normalizePath(file)) {
+          const preview = await dispatch<EditPreview>(id, req); ready.open(); await release.wait;
+          return { ...preview, operation: 'rename' }; // Worker metadata cannot change host operation authority.
+        }
+        const result = await dispatch(id, req);
+        if (req.kind === 'retainEdits') snapshots.push({ ...req, pinned: (result as { pinned: number }).pinned } as typeof snapshots[number]);
+        return result;
+      });
+      const pending = importPreview(rt, workspaceId, file, name);
+      try {
+        await ready.reached(pending);
+        const rename = await rt.renamePreview({ workspaceId, file: renameFile, line: 1, text: 'marker', newName: 'renamedMarker' });
+        expect(snapshots.at(-1)).toMatchObject({ editIds: [rename.editId], pendingSequences: [1], issuedThrough: 2, pinned: 2 });
+        const otherOperation = name === 'organize_imports' ? 'remove_unused_imports' : 'organize_imports';
+        const other = await importPreview(rt, workspaceId, otherFile, otherOperation);
+        expect(snapshots.at(-1)).toMatchObject({ editIds: [rename.editId, other.editId], pendingSequences: [1], issuedThrough: 3, pinned: 3 });
+        release.open(); const preview = await pending;
+        expect(snapshots.at(-1)).toMatchObject({ editIds: [rename.editId, other.editId, preview.editId], pendingSequences: [], pinned: 3 });
+        await expect(rt.renameApply({ workspaceId, editId: preview.editId })).rejects.toThrow(name + '_apply'); expect(snapshots.at(-1)?.pinned).toBe(3);
+        await importApply(rt, workspaceId, preview.editId, name); expect(snapshots.at(-1)?.pinned).toBe(2);
+        await rt.renameApply({ workspaceId, editId: rename.editId }); expect(snapshots.at(-1)?.pinned).toBe(1);
+        await importApply(rt, workspaceId, other.editId, otherOperation); expect(snapshots.at(-1)?.pinned).toBe(0);
+        expect(snapshots.map(snapshot => snapshot.syncSequence)).toEqual(snapshots.map((_, i) => i + 1));
+        expect(request.mock.calls.find(([, req]) => req.kind === kind)?.[1]).toMatchObject({ kind, previewSequence: 1 });
+      } finally { release.open(); await Promise.allSettled([pending]); request.mockRestore(); }
+    });
+  }, 60_000);
+
+  it.each(CLEANUP_CASES.flatMap(operation => (['sibling', 'closed', 'replaced'] as const).map(scenario => [operation[0], scenario] as const)))
+  ('%s summary retains its producer after awaited pin sync (%s)', async (name, scenario) => {
+    await withImportWorkspace(version, createApplyIo, async (rt, workspaceId, file, dir) => {
+      const ready = gate(); const release = gate(); const dispatch = rt.supervisor.request.bind(rt.supervisor);
+      let held = false;
+      const request = vi.spyOn(rt.supervisor, 'request').mockImplementation(async (id, req) => {
+        const result = await dispatch(id, req);
+        if (id === workspaceId && req.kind === 'retainEdits' && !held) { held = true; ready.open(); await release.wait; }
+        return result;
+      });
+      const tool = SPINE_TOOLS.find(t => t.name === name + '_preview')!;
+      const pending = Promise.resolve(tool.run(rt, { file, cap: 1 }));
+      try {
+        await ready.reached(pending);
+        const sibling = matrixCopy(version, 'oop', scratch, '.rs-import-summary-'); seedImports(sibling); await rt.load(join(sibling, 'tsconfig.json'));
+        if (scenario !== 'sibling') { rt.close(workspaceId); if (scenario === 'replaced') await rt.load(join(dir, 'tsconfig.json')); }
+        release.open();
+        if (scenario === 'sibling') {
+          const summary = await pending as { workspaceId: string; files: { fileName: string }[]; diff: string };
+          expect(summary.workspaceId).toBe(workspaceId); expect(summary.files[0]!.fileName).toBe('src/imports.ts'); expect(summary.diff).toContain('Index: src/imports.ts'); expect(summary.diff).not.toContain(normalizePath(dir));
+        } else await expect(pending).rejects.toMatchObject({ code: 'UnknownWorkspace', workspaceId });
+      } finally { release.open(); await Promise.allSettled([pending]); request.mockRestore(); }
+    });
+  }, 60_000);
+
+  it.each(CLEANUP_CASES)('%s uses the first configured healthy owner and refuses a broken owner despite a healthy sibling', async (_name, _mode, kind) => {
+    const dir = matrixCopy(version, 'solution', scratch, '.rs-import-owners-'); const file = seedImports(dir);
+    const nodeConfig = join(dir, 'tsconfig.node.json');
+    writeFileSync(nodeConfig, JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler' }, include: ['src', 'vite.config.ts'] }));
+    const state = initState(join(dir, 'tsconfig.json'), 'ws_owner'); beginRequest();
+    try {
+      const owner = ownerOf(state, normalizePath(file)); expect(owner.node.path).toBe(normalizePath(join(dir, 'tsconfig.app.json')));
+      const sibling = state.projects!.find(project => project.node.path === normalizePath(nodeConfig))!;
+      const siblingLs = vi.spyOn(sibling, 'getLanguageService').mockImplementation(() => { throw new Error('cleanup must not query sibling'); });
+      try {
+        const first = await handle(state, { kind, file, previewSequence: 1 }) as EditPreview;
+        expect(state.pins.get(first.editId)?.projectKeys).toEqual(new Set([pathKey(owner.node.path)])); expect(siblingLs).not.toHaveBeenCalled();
+        writeFileSync(nodeConfig, '{ broken sibling');
+        const healthy = await handle(state, { kind, file, previewSequence: 2 }) as EditPreview; expect(healthy.affectedFiles).toEqual([normalizePath(file)]);
+        writeFileSync(nodeConfig, JSON.stringify({ compilerOptions: { target: 'ES2022' }, include: ['src', 'vite.config.ts'] }));
+        writeFileSync(join(dir, 'tsconfig.app.json'), '{ broken owner');
+        await expect(handle(state, { kind, file, previewSequence: 3 })).rejects.toThrow(/tsconfig.app.json/);
+        expect(state.pins.size).toBe(2);
+      } finally { siblingLs.mockRestore(); }
+    } finally { endRequest(); for (const project of state.projects ?? []) project.evict(); }
+  }, 60_000);
+
+  it('matches compiler re-export organization and preserves ambient body bytes', async () => {
+    await withImportWorkspace(version, createApplyIo, async (rt, workspaceId, file, dir) => {
+      const body = 'declare global { interface CleanupAmbient { field: string } }\n';
+      const seed = 'export { zed, alpha } from "./z";\nexport { beta } from "./a";\n' + body; writeFileSync(file, seed); await rt.supervisor.request(workspaceId, { kind: 'invalidate', fileNames: [file] });
+      const p = await rt.organizeImportsPreview({ workspaceId, file });
+      expect(applyChanges(seed, p.fileChanges[0]!.textChanges)).toBe('export { beta } from "./a";\nexport { alpha, zed } from "./z";\n' + body);
+      const r = await rt.organizeImportsApply({ workspaceId, editId: p.editId }); expect(r.diagnosticsDelta?.added).toEqual([]); expect(readFileSync(file, 'utf8').endsWith(body)).toBe(true);
+      await rt.revertBySequence({ workspaceId, sequence: r.sequence }); expect(readFileSync(file, 'utf8')).toBe(seed);
+    });
+  }, 60_000);
+});
+
+describe('import cleanup on TypeScript 5.9.3 shared staged authority', () => {
+  it('mixed 26-preview FIFO eviction retains authority and tombstones in the existing store', async () => {
+    await withImportWorkspace('5.9.3', createApplyIo, async (rt, workspaceId, file) => {
+      const dispatch = rt.supervisor.request.bind(rt.supervisor); const pins: number[] = [];
+      const request = vi.spyOn(rt.supervisor, 'request').mockImplementation(async (id, req) => { const result = await dispatch(id, req); if (req.kind === 'retainEdits') pins.push((result as { pinned: number }).pinned); return result; });
+      try {
+        const previews: { id: string; operation: ImportOperation }[] = [];
+        for (let index = 0; index <= MAX_STAGED_PREVIEWS; index++) { const operation = IMPORT_OPERATIONS[index % 3]!; previews.push({ id: (await importPreview(rt, workspaceId, file, operation)).editId, operation }); }
+        expect(pins.at(-1)).toBe(25);
+        await expect(importApply(rt, workspaceId, previews[0]!.id, previews[0]!.operation)).rejects.toThrow(/evicted/);
+        const next = previews[1]!; await expect(rt.renameApply({ workspaceId, editId: next.id })).rejects.toThrow(next.operation + '_apply');
+        const applied = await importApply(rt, workspaceId, next.id, next.operation); expect(pins.at(-1)).toBe(24); await rt.revertBySequence({ workspaceId, sequence: applied.sequence });
+        const raw = new EditStore(workspaceId);
+        const preview = await importPreview(rt, workspaceId, file, 'organize_imports'); expect(preview).not.toHaveProperty('operation'); raw.stage(preview);
+        expect(() => raw.requireOperation(preview.editId, 'organize_imports')).toThrow(/no trusted producing operation/); expect(raw.liveEditIds()).toEqual([preview.editId]);
+      } finally { request.mockRestore(); }
+    });
+  }, 60_000);
+});
+
+
+describe.each(VERSIONS)('import cleanup on TypeScript %s owned alias selection', version => {
+  it.each(CLEANUP_CASES)('%s refuses unowned physical aliases and canonical names that lose configured ownership', async (_name, _mode, kind) => {
+    const dir = matrixCopy(version, 'oop', scratch, '.rs-import-alias-'); const file = seedImports(dir);
+    const alias = join(dir, 'alias'); symlinkSync(join(dir, 'src'), alias, 'junction');
+    const aliasFile = join(alias, 'imports.ts');
+    const state = initState(join(dir, 'tsconfig.json'), 'ws_alias'); beginRequest();
+    try {
+      await expect(handle(state, { kind, file: aliasFile, previewSequence: 1 })).rejects.toThrow(/No registered project owns/); expect(state.pins.size).toBe(0);
+    } finally { endRequest(); for (const project of state.projects ?? []) project.evict(); }
+    writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler' }, files: ['alias/imports.ts'] }));
+    const aliasState = initState(join(dir, 'tsconfig.json'), 'ws_canonical'); beginRequest();
+    try {
+      await expect(handle(aliasState, { kind, file, previewSequence: 1 })).rejects.toThrow(/No registered project owns/); expect(aliasState.pins.size).toBe(0);
+    } finally { endRequest(); for (const project of aliasState.projects ?? []) project.evict(); }
+  }, 60_000);
 });
