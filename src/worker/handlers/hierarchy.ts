@@ -1,16 +1,17 @@
-import { physicalSourceLookup, programSource, projectsSeeing, type ProjectHost } from '../../compiler/project.js';
+import { physical, programSource, type ProjectHost } from '../../compiler/project.js';
 import type { TsCallItem, TsChecker, TsModule, TsNode, TsProgram, TsSpan, TsSymbol, TsTypeDecl } from '../../compiler/ts-types.js';
 import { nodeAt, symbolAt } from '../../compiler/reference-roles.js';
 import { normalizePath, parentDir, pathKey } from '../../core/paths.js';
 import { InvalidArgumentError, NotCallableError, echo } from '../../core/request-errors.js';
 import { capHits, pickDirections, type RawHit, type SuperRef } from '../../core/results.js';
 import {
-  failedOf,
+  readFanout,
   healthy,
   hitFactory,
   locate,
   refreshProjects,
   resolveReader,
+  strictDiscovery,
   type Handler,
 } from '../context.js';
 import { isDeclarationName } from './navigation.js';
@@ -49,19 +50,15 @@ function heritage(ts: TsModule, checker: TsChecker, decl: TsTypeDecl): { decl: T
   }));
 }
 
-// Canonicalize across the consulted Programs, including preserveSymlinks duplicate spellings.
-// Offsets identify physical declarations; semantic edges still come from each Program separately.
-function declarationKey(programs: TsProgram[], sources: Map<TsProgram, ReturnType<typeof physicalSourceLookup>>): (decl: TsTypeDecl) => string {
+// Physical paths and offsets identify declarations across Programs without consulting a sibling.
+function declarationKey(): (decl: TsTypeDecl) => string {
   const files = new Map<string, string>();
   return decl => {
     const sf = decl.getSourceFile();
     const file = pathKey(sf.fileName);
     let canonical = files.get(file);
     if (!canonical) {
-      const program = programs.find(p => p.getSourceFile(sf.fileName) || sources.get(p)!(sf.fileName).length > 0);
-      const members = program ? sources.get(program)!(sf.fileName) : [];
-      canonical = pathKey(members[0]?.fileName ?? sf.fileName);
-      for (const member of members) files.set(pathKey(member.fileName), canonical);
+      canonical = pathKey(physical(sf.fileName) ?? sf.fileName);
       files.set(file, canonical);
     }
     return canonical + ':' + decl.getStart(sf);
@@ -148,8 +145,9 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
     (state, req) => {
       const ts = state.ts;
       let file = normalizePath(String(req.file));
-      const { projects: all } = refreshProjects(state);
-      const owner = resolveReader(state, all, file);
+      const { projects: all, failed: initial } = refreshProjects(state);
+      const read = readFanout(all, initial);
+      const owner = resolveReader(state, all, file, read.discover);
       file = owner.sourceFile(file).fileName;
       const loc = locate(owner, file, req);
       const program = owner.getProgram();
@@ -165,13 +163,9 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       }
       const roots = hierarchyRoots(ts, checker, node!, sym);
       const mk = hitFactory();
-      // Owned by this synchronous hierarchy operation, shared by supers and subs.
-      const seeing = projectsSeeing(healthy(state, all), file);
-      const seeingPrograms = seeing.map(p => p.getProgram());
-      const sources = new Map([...new Set([program, ...seeingPrograms])].map(p => [p, physicalSourceLookup(p)]));
 
       // supers: transitive heritage walk, owner-scoped (the answer does not depend on who asks)
-      const found = walkSupers(ts, checker, roots, declarationKey([program], sources));
+      const found = walkSupers(ts, checker, roots, declarationKey());
       const supers: SuperRef[] = found.map(({ decl, rel, depth }) => {
         const name = decl.name!;
         const start = name.getStart(decl.getSourceFile());
@@ -185,45 +179,59 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
 
       // subs: everything that derives from / implements it, across every project that sees the file
       const subHits: RawHit[] = [];
-      const subKey = declarationKey(seeingPrograms, sources);
+      const completed: ProjectHost[] = [];
       const emitted = new Set<string>();
-      for (const p of seeing) {
-        const projectProgram = p.getProgram();
-        const projectChecker = projectProgram.getTypeChecker();
-        if (roots.length) {
-          for (const decl of descendants(ts, projectProgram, roots, subKey)) {
-            const id = subKey(decl);
-            if (emitted.has(id)) continue;
-            emitted.add(id);
-            const anchor = subtypeAnchor(ts, projectChecker, decl);
-            const source = decl.getSourceFile();
-            const start = anchor.getStart(source);
-            subHits.push({ ...mk(p, source.fileName, start, anchor.end - start), kind: ts.isClassLike(decl) ? 'class' : 'interface' });
+      for (const p of read.seeing(healthy(state, all), file)) {
+        const batch = read.attempt(p, () => {
+          const local: { id?: string; hit: RawHit }[] = [];
+          const mk = hitFactory();
+          const subKey = declarationKey();
+          const projectProgram = p.getProgram();
+          const projectChecker = projectProgram.getTypeChecker();
+          if (roots.length) {
+            for (const decl of descendants(ts, projectProgram, roots, subKey)) {
+              const id = subKey(decl);
+              const anchor = subtypeAnchor(ts, projectChecker, decl);
+              const source = decl.getSourceFile();
+              const start = anchor.getStart(source);
+              local.push({ id, hit: { ...mk(p, source.fileName, start, anchor.end - start), kind: ts.isClassLike(decl) ? 'class' : 'interface' } });
+            }
+          } else {
+            // Accepted structural aliases and rootless constructor signatures retain LS semantics.
+            const member = p.sourceFile(file).fileName;
+            const hits: RawHit[] = [];
+            collect(p, p.getLanguageService().getImplementationAtPosition(member, loc.position) ?? [], member, loc.position, mk, {
+              skipSelf: true,
+              keep: span => {
+                const source = projectProgram.getSourceFile(span.fileName);
+                if (!source) return false;
+                const target = nodeAt(ts, source, span.textSpan.start);
+                const direct = target ? projectChecker.getSymbolAtLocation(target) : undefined;
+                if (direct && (direct.flags & ts.SymbolFlags.Alias) !== 0) return false;
+                return !!target && (isTypeDecl(ts, target) || isDeclarationName(ts, source, span.textSpan.start));
+              },
+            }, hits);
+            for (const hit of hits) local.push({ hit });
           }
-        } else {
-          // Accepted structural aliases and rootless constructor signatures retain LS semantics.
-          const member = p.sourceFile(file).fileName;
-          collect(p, p.getLanguageService().getImplementationAtPosition(member, loc.position) ?? [], member, loc.position, mk, {
-            skipSelf: true,
-            keep: span => {
-              const source = projectProgram.getSourceFile(span.fileName);
-              if (!source) return false;
-              const target = nodeAt(ts, source, span.textSpan.start);
-              const direct = target ? projectChecker.getSymbolAtLocation(target) : undefined;
-              if (direct && (direct.flags & ts.SymbolFlags.Alias) !== 0) return false;
-              return !!target && (isTypeDecl(ts, target) || isDeclarationName(ts, source, span.textSpan.start));
-            },
-          }, subHits);
+          return local;
+        });
+        if (!batch.ok) continue;
+        completed.push(p);
+        for (const { id, hit } of batch.value) {
+          if (id !== undefined && emitted.has(id)) continue;
+          if (id !== undefined) emitted.add(id);
+          subHits.push(hit);
         }
       }
-      const failed = failedOf(state);
+      read.assertAnswered(completed.length);
+      const failed = read.failed;
       return {
         at: loc.at,
         ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
         supers,
         subs: capHits(subHits, req.cap as number | undefined, parentDir(state.tsconfigPath)),
         project: owner.node.path,
-        projects: seeing.map((p) => p.node.path),
+        projects: completed.map((p) => p.node.path),
         ...(failed.length > 0 ? { failed } : {}),
       };
     },
@@ -236,8 +244,9 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
         throw new InvalidArgumentError(`direction must be "callers", "callees" or "both"; got ${JSON.stringify(direction)}`);
       }
       let file = normalizePath(String(req.file));
-      const { projects: all } = refreshProjects(state);
-      const owner = resolveReader(state, all, file);
+      const { projects: all, failed: initial } = refreshProjects(state);
+      const read = readFanout(all, initial);
+      const owner = resolveReader(state, all, file, direction === 'callees' ? strictDiscovery : read.discover);
       file = owner.sourceFile(file).fileName;
       const loc = locate(owner, file, req);
       const prepared = owner.getLanguageService().prepareCallHierarchy(file, loc.position);
@@ -248,40 +257,47 @@ export const HIERARCHY_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
       // Every item becomes a hit, including ones with no name to chain from (a module-level caller
       // has an empty span; an anonymous function's span is not an identifier): the compiler's `kind`
       // says what it is, so the agent can tell them apart instead of losing them.
-      const asHit = (p: ProjectHost, c: TsCallItem, span: TsSpan = c.selectionSpan): RawHit => ({
+      const asHit = (mk: ReturnType<typeof hitFactory>, p: ProjectHost, c: TsCallItem, span: TsSpan = c.selectionSpan): RawHit => ({
         ...mk(p, c.file, span.start, span.length),
         ...(c.kind ? { kind: c.kind } : {}),
       });
       // A module-level caller's `from` span is empty at offset 0, so it would report line 1 of the
       // file (usually an import). Anchor it at the first call site instead: a zero-length span there
       // keeps `text` empty (still nothing to chain from) while `line`/`src` show the actual call.
-      const callerHit = (p: ProjectHost, c: { from: TsCallItem; fromSpans?: TsSpan[] }): RawHit => {
+      const callerHit = (mk: ReturnType<typeof hitFactory>, p: ProjectHost, c: { from: TsCallItem; fromSpans?: TsSpan[] }): RawHit => {
         const site = c.fromSpans?.[0];
-        return c.from.selectionSpan.length === 0 && site ? asHit(p, c.from, { start: site.start, length: 0 }) : asHit(p, c.from);
+        return c.from.selectionSpan.length === 0 && site ? asHit(mk, p, c.from, { start: site.start, length: 0 }) : asHit(mk, p, c.from);
       };
       // Only the callers side is gathered across projects; callees come from the owner alone.
-      const seeing = direction !== 'callees' ? projectsSeeing(healthy(state, all), file) : [owner];
+      const completed: ProjectHost[] = direction === 'callees' ? [owner] : [];
       const callerHits: RawHit[] = [];
       if (direction !== 'callees') {
-        for (const p of seeing) {
-          const incoming = p.getLanguageService().provideCallHierarchyIncomingCalls(p.sourceFile(file).fileName, loc.position) ?? [];
-          for (const c of incoming) callerHits.push(callerHit(p, c));
+        for (const p of read.seeing(healthy(state, all), file)) {
+          const batch = read.attempt(p, () => {
+            const mk = hitFactory();
+            const incoming = p.getLanguageService().provideCallHierarchyIncomingCalls(p.sourceFile(file).fileName, loc.position) ?? [];
+            return incoming.map(c => callerHit(mk, p, c));
+          });
+          if (!batch.ok) continue;
+          completed.push(p);
+          for (const hit of batch.value) callerHits.push(hit);
         }
+        read.assertAnswered(completed.length);
       }
       const calleeHits: RawHit[] = [];
       if (direction !== 'callers') {
         const outgoing = owner.getLanguageService().provideCallHierarchyOutgoingCalls(file, loc.position) ?? [];
-        for (const c of outgoing) calleeHits.push(asHit(owner, c.to));
+        for (const c of outgoing) calleeHits.push(asHit(mk, owner, c.to));
       }
       const cap = req.cap as number | undefined;
       const rootDir = parentDir(state.tsconfigPath);
       const sides = pickDirections(direction, capHits(callerHits, cap, rootDir), capHits(calleeHits, cap, rootDir));
-      const failed = failedOf(state);
+      const failed = read.failed;
       return {
         at: loc.at,
         ...(loc.occurrences ? { occurrences: loc.occurrences } : {}),
         ...sides,
-        projects: seeing.map((p) => p.node.path),
+        projects: completed.map((p) => p.node.path),
         ...(failed.length > 0 ? { failed } : {}),
       };
     },

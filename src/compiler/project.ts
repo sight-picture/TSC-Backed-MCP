@@ -1730,7 +1730,7 @@ export function programSource(program: TsProgram, file: string): TsSourceFile | 
   return physicalProgramSources(program, real)[0];
 }
 
-function physical(name: string): string | undefined {
+export function physical(name: string): string | undefined {
   try {
     return fs.realpathSync.native(name);
   } catch (error) {
