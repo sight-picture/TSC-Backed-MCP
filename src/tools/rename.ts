@@ -110,7 +110,7 @@ export const renamePreviewTool = {
   run: async (rt, args: { workspaceId?: string; cap?: number; diffLimit?: number } & RenameArgs) => {
     const { cap, diffLimit, ...rename } = args;
     const preview = await rt.renamePreview(rename);
-    return summarizePreview(preview, { cap, diffLimit, rel: relativizer(rt.registry.resolve(args.workspaceId, { mutating: false }).rootDir) });
+    return summarizePreview(preview, { cap, diffLimit, rel: relativizer(rt.registry.resolve(preview.workspaceId, { mutating: false }).rootDir) });
   },
 } satisfies ToolDescriptor & { workerKind: string };
 

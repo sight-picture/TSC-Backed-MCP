@@ -1,11 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Runtime } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { renamePreviewTool, summarizePreview } from '../src/tools/rename.js';
 import { normalizePath } from '../src/core/paths.js';
 import { InvalidArgumentError } from '../src/core/request-errors.js';
+import { UnknownWorkspaceError } from '../src/core/workspace-registry.js';
+import { gate } from './helpers/gate.js';
 
 // I2: the rename_preview TOOL result is a summary (bounded); the full edit stays staged server-side.
 let root: string;
@@ -20,9 +23,12 @@ async function preview(extra: { cap?: number; diffLimit?: number } = {}): Promis
   return renamePreviewTool.run(rt, { workspaceId: ws, file: idx(), line: 1, text: 'greet', newName: 'salute', ...extra });
 }
 
-beforeEach(async () => {
+beforeEach(async ({ onTestFinished }) => {
   root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-sm-'));
   cpSync(resolve('test/fixtures/flat'), root, { recursive: true });
+  const stateDir = mkdtempSync(join(tmpdir(), 'tsc-mcp-undo-sm-'));
+  onTestFinished(() => rmSync(stateDir, { recursive: true, force: true }));
+  process.env.TS_MCP_STATE_DIR = stateDir;
   for (let i = 0; i < N; i++) {
     writeFileSync(user(i), `import { greet } from './index';\nexport const v${i}: string = greet('x${i}');\n`);
   }
@@ -33,9 +39,67 @@ beforeEach(async () => {
 afterEach(() => {
   rt.dispose();
   rmSync(root, { recursive: true, force: true });
+  delete process.env.TS_MCP_STATE_DIR;
 });
 
 describe('rename_preview tool result is a summary (I2)', () => {
+  it.each(['sibling added', 'origin replaced'] as const)(
+    'binds an implicit preview summary to its producing workspace when %s changes during pin sync',
+    async (scenario) => {
+      const sibling = join(root, 'sibling');
+      cpSync(resolve('test/fixtures/flat'), sibling, { recursive: true });
+      const siblingIndex = join(sibling, 'src/index.ts');
+      const siblingBefore = readFileSync(siblingIndex);
+      const dispatch = rt.supervisor.request.bind(rt.supervisor);
+      const ready = gate();
+      const release = gate();
+      let held = false;
+      const request = vi.spyOn(rt.supervisor, 'request').mockImplementation(async (id, req) => {
+        if (id !== ws || req.kind !== 'retainEdits' || held) return dispatch(id, req);
+        held = true;
+        const result = await dispatch(id, req);
+        ready.open();
+        await release.wait;
+        return result;
+      });
+      const operation = renamePreviewTool.run(rt, {
+        file: 'src/index.ts', line: 1, text: 'greet', newName: 'salute',
+      });
+      try {
+        await ready.reached(operation);
+        if (scenario === 'origin replaced') rt.close(ws);
+        const replacement = await rt.load(join(sibling, 'tsconfig.json'));
+        expect(replacement.workspaceId).not.toBe(ws);
+        release.open();
+        if (scenario === 'origin replaced') {
+          await expect(operation).rejects.toBeInstanceOf(UnknownWorkspaceError);
+          await expect(operation).rejects.toMatchObject({
+            code: 'UnknownWorkspace', workspaceId: ws, loaded: [replacement.workspaceId],
+            message: expect.stringContaining(`Unknown workspaceId: ${ws}.`),
+          });
+          expect(rt.list()).toEqual([
+            expect.objectContaining({ workspaceId: replacement.workspaceId, running: true }),
+          ]);
+        } else {
+          const summary = await operation;
+          expect(summary.workspaceId).toBe(ws);
+          expect(summary.files).toHaveLength(N + 1);
+          expect(summary.files.every(({ fileName }) => fileName.startsWith('src/'))).toBe(true);
+          expect(summary.diff).toContain('Index: src/index.ts\n');
+          expect(summary.diff).not.toContain(normalizePath(root));
+          const applied = await rt.renameApply({ workspaceId: summary.workspaceId, editId: summary.editId });
+          expect(applied.files).toHaveLength(N + 1);
+          expect(readFileSync(idx(), 'utf8')).toContain('export function salute(');
+        }
+        expect(readFileSync(siblingIndex)).toEqual(siblingBefore);
+      } finally {
+        release.open();
+        await Promise.allSettled([operation]);
+        request.mockRestore();
+      }
+    },
+  );
+
   it('reports true totals and truncated=true beyond the cap, yet rename_apply on that editId applies EVERY file', async () => {
     const s = await preview({ cap: 3 });
     expect(s.totalFiles).toBe(N + 1); // index.ts + the users
