@@ -32,15 +32,16 @@ let tsconfig: string;
 const idx = () => join(root, 'src/index.ts');
 const pos = (needle: string) => readFileSync(idx(), 'utf8').indexOf(needle);
 
-beforeEach(() => {
+beforeEach(({ onTestFinished }) => {
   root = mkdtempSync(join(resolve('test/fixtures'), '.tmp-rt-'));
   cpSync(resolve('test/fixtures/flat'), root, { recursive: true });
   tsconfig = join(root, 'tsconfig.json');
   rt = new Runtime(createApplyIo);
   delete process.env.TS_MCP_READONLY;
-  // Read lazily on every save/load (host/undo-store.ts:13), so a leaked value would silently
-  // redirect every later test in this file.
-  delete process.env.TS_MCP_STATE_DIR;
+  // Applies persist undo records outside the workspace, even when a later pin sync fails.
+  const stateDir = mkdtempSync(join(tmpdir(), 'tsc-mcp-undo-rt-'));
+  onTestFinished(() => rmSync(stateDir, { recursive: true, force: true }));
+  process.env.TS_MCP_STATE_DIR = stateDir;
 });
 afterEach(() => {
   rt.dispose();
@@ -489,10 +490,7 @@ describe('Runtime apply lifecycle', () => {
     await expect(rt.renameApply({ workspaceId, editId: p2.editId })).rejects.toThrowError(/Unknown workspaceId/);
   });
 
-  it('keeps both worker pins while B awaits staging and allows B to apply after A is consumed', async ({ onTestFinished }) => {
-    const stateDir = mkdtempSync(join(tmpdir(), 'tsc-mcp-undo-rt-'));
-    onTestFinished(() => rmSync(stateDir, { recursive: true, force: true }));
-    vi.stubEnv('TS_MCP_STATE_DIR', stateDir);
+  it('keeps both worker pins while B awaits staging and allows B to apply after A is consumed', async () => {
     const solution = join(root, 'solution');
     cpSync(resolve('test/fixtures/solution'), solution, { recursive: true });
     vi.stubEnv('TS_MCP_MAX_MATERIALIZED_PROJECTS', '1');
