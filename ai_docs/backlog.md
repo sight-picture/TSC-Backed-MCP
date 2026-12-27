@@ -64,12 +64,11 @@
 | `mcp-cancel-ignored` | Medium | — | **BLOCKED: V3/D6 cancellation contract and scope approval pending.** Propagate explicit cancellation with safe worker cleanup; reviewed plan needs cooperative granularity and 12 files. [type: defect] [source: remediation-plan-review-20261210] | M | items/mcp-cancel-ignored.md |
 | `mcp-cancel-falsy-request-id` | Medium | — | **BLOCKED: awaiting upstream SDK backport (typescript-sdk PR 3044), else operator choice.** Cancel falsy request IDs. [type: defect] [source: remediation-20261214] | M | items/mcp-cancel-falsy-request-id.md |
 | `catalog-s2-semantic-grep` | Medium | — | **s2 semantic grep** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-semantic-grep.md |
-| `catalog-s3-preview-builder` | Medium | — | **s3 preview builder** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-preview-builder.md |
-| `catalog-s3-import-cleanup` | Medium | catalog-s3-preview-builder | **s3 import cleanup** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-import-cleanup.md |
-| `catalog-s3-diagnostic-fixes` | Medium | catalog-s3-preview-builder | **s3 diagnostic fixes** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-diagnostic-fixes.md |
+| `catalog-s3-import-cleanup` | Medium | — | **s3 import cleanup** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-import-cleanup.md |
+| `catalog-s3-diagnostic-fixes` | Medium | — | **s3 diagnostic fixes** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-diagnostic-fixes.md |
 | `catalog-s3-add-import` | Medium | catalog-s3-diagnostic-fixes | **s3 add import** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-add-import.md |
-| `catalog-s3-refactor-edits` | Medium | catalog-s3-preview-builder | **s3 refactor edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-refactor-edits.md |
-| `catalog-s3-format-edits` | Medium | catalog-s3-preview-builder | **s3 format edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-format-edits.md |
+| `catalog-s3-refactor-edits` | Medium | — | **s3 refactor edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-refactor-edits.md |
+| `catalog-s3-format-edits` | Medium | — | **s3 format edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-format-edits.md |
 | `catalog-s4-operation-transaction` | Medium | — | **s4 operation transaction** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-operation-transaction.md |
 | `catalog-s4-move-file` | Medium | catalog-s4-operation-transaction | **s4 move file** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-move-file.md |
 | `catalog-s4-caller-edits` | Medium | catalog-s4-operation-transaction | **s4 caller edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-caller-edits.md |
