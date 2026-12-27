@@ -55,7 +55,7 @@
 | `ts7-version-dispatch` | High | ts7-read-tools, ts7-rename-pipeline | **Route TypeScript >= 7 workspaces to the LSP backend** — replace the >= 7 refusal with dispatch, return a coded unsupported error for tools with no LSP handler, and prove this repo's own workspace loads. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-version-dispatch.md |
 | `ts7-matrix-tree` | High | ts7-version-dispatch | **Run the version-matrix suites on a TypeScript 7 tree** — add 7.x to the single `VERSIONS` list, give every contract-table row a TS 7 expectation, and move the suites' JS-API calls to backend-neutral checks. [type: test] [source: ts7-lsp-spike-20260924] | L | items/ts7-matrix-tree.md |
 | `ts7-lsp-client` | High | — | BLOCKED: native RC graceful shutdown unverified — **Build the TS 7 LSP client** — re-derive pinned lifecycle and ship only with exact-head green proof. [type: feature] [source: ts7-lsp-spike-20260924] | M | items/ts7-lsp-client.md |
-| `full-validation-timeouts` | High | — | **Diagnose and fix required full-suite timeouts** [type: defect] [source: remediation-20261227] | M | items/full-validation-timeouts.md |
+| `full-validation-timeouts` | High | — | **BLOCKED: causal fix unverified after bounded diagnostic.** Investigate required full-suite timeouts; preserve original failures. [type: defect] [source: remediation-20261227] | M | items/full-validation-timeouts.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Medium
@@ -75,7 +75,6 @@
 | `catalog-s4-caller-edits` | Medium | catalog-s4-operation-transaction | **s4 caller edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-caller-edits.md |
 | `read-fanout-project-failures` | Medium | — | **Isolate project read failures** — Keep healthy sibling results and report failing projects when compiler calls throw. [type: defect] [source: catalog-s2-module-graph-review-20261226] | L | items/read-fanout-project-failures.md |
 | `large-result-argument-spread` | Medium | — | **Avoid argument limits when collecting results** — Append unbounded arrays without spreading them into a call. [type: defect] [source: catalog-s2-import-cycles-20261226] | L | items/large-result-argument-spread.md |
-| `preview-summary-workspace` | Medium | — | **Bind staged preview summaries to the producing workspace** [type: defect] [source: remediation-20261227] | M | items/preview-summary-workspace.md |
 | `diagnostics-retired-host-invalidation` | Medium | — | **Preserve invalidation across yielding diagnostic host replacement** [type: defect] [source: remediation-20261227] | M | items/diagnostics-retired-host-invalidation.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
