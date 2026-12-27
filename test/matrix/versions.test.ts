@@ -316,6 +316,21 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     }
   }, 60_000);
 
+  it('projects a symbol index to the nested member without inventing an outer declaration', async () => {
+    const { rt, write, load } = solution();
+    write(production, 'export declare const k: unique symbol; interface C { [k]: number } export declare const rows: Record<symbol, C>;');
+    const source = "import { rows, k } from './p';\nconst { [k]: { [k]: value } = { [k]: 0 } } = rows;";
+    write(test, source);
+    await load();
+    const outer = source.indexOf('[k]') + 1;
+    const inner = source.indexOf('[k]', outer) + 1;
+    const fallback = source.lastIndexOf('[k]') + 1;
+    await checkPair(rt, source, [
+      [outer, 'k', 'k'], [inner, 'k', '[k]', 2], [inner, 'k', 'k', 2], [fallback, 'k', 'k', 3],
+      [source.lastIndexOf('rows'), 'rows', 'rows'],
+    ], { incomplete: true });
+  });
+
   it('resolves pattern keys, aliases, defaults and namespace uses without counting local reads or specifiers', async () => {
     const { rt, write, load } = solution();
     write(production, "export const v = 1, k = 'v' as const; export default function Named() {}");
@@ -2053,6 +2068,64 @@ interface I { [x: string]: any; new(p: any): any; cb: (q: any) => any; }`, 8, 5,
     expect(await names({ entryPoints: ['main.ts'], files: ['effects.ts'] })).toEqual(['Side', 'Dead', 'Derived', 'E', 'dead', 'default', 'peer', 'ignored']);
   });
 
+  const distinctValues = [
+    ['symbol and peer', '{ [k]: used, peer }', '{ [k]: () => usedDep(), peer: () => peerDep() }'],
+    ['distinct symbols', '{ [alias]: used, [other]: peer }', '{ [other]: () => peerDep(), [k]: () => usedDep() }'],
+    ['nested symbol', '{ box: { [k]: used, peer } }', '{ box: { [k]: () => usedDep(), peer: () => peerDep() } }'],
+    ['numeric spelling', '{ "1": used, "01": peer }', '{ "01": () => peerDep(), 1: () => usedDep() }'],
+  ] as const;
+  const sharedValues = [
+    ['symbol', '{ [k]: used, [k]: peer, third }', '{ [k]: () => dep(), third: () => other() }'],
+    ['ordinary', '{ x: used, x: peer, third }', '{ x: () => dep(), third: () => other() }'],
+    ['numeric', '{ 1: used, "1": peer, third }', '{ 1: () => dep(), third: () => other() }'],
+    ['object to array', '{ x: [used], x: [peer], third }', '{ x: [() => dep()], third: () => other() }'],
+    ['array to object', '[{ x: used, x: peer }, third]', '[{ x: () => dep() }, () => other()]'],
+  ] as const;
+
+  async function checkBindingValues(pattern: string, value: string, dependencies: string[],
+    roots: [string, string, string[], string[]][]) {
+    const { write, load, configure, names } = unusedFixture();
+    configure(['main.ts'], { target: 'es2015' });
+    write('lib.ts', dependencies.map((name) => 'export function ' + name + '() { return 1 }').join('\n'));
+    write('effects.ts', [
+      "import { " + dependencies.join(', ') + " } from './lib';",
+      ...(value.includes('[k]') ? ['const k = Symbol("key");'] : []),
+      ...(pattern.includes('[alias]') ? ['const alias: typeof k = k; const other = Symbol("key");'] : []),
+      'export const ' + pattern + ' = ' + value + ';',
+    ].join('\n'));
+    for (const [binding, call, leaves, unused] of roots) {
+      write('main.ts', "import { " + binding + " } from './effects'; " + call);
+      await load();
+      const entryPoints = ['main.ts'];
+      expect.soft(await names({ entryPoints, files: ['effects.ts'] }), call).toEqual(leaves);
+      expect.soft(await names({ entryPoints, files: ['lib.ts'] }), call).toEqual(unused);
+    }
+  }
+
+  it.each(distinctValues)('find_unused_symbols isolates distinct values for %s', async (_name, pattern, value) => {
+    await checkBindingValues(pattern, value, ['usedDep', 'peerDep'], [
+      ['used', 'used()', ['peer'], ['peerDep']],
+      ['peer', 'peer()', ['used'], ['usedDep']],
+    ]);
+  });
+
+  it.each(sharedValues)('find_unused_symbols preserves each consumer of a shared %s value', async (_name, pattern, value) => {
+    await checkBindingValues(pattern, value, ['dep', 'other'], [
+      ['used', 'used()', ['peer', 'third'], ['other']],
+      ['peer', 'peer()', ['used', 'third'], ['other']],
+      ['third', 'third()', ['used', 'peer'], ['dep']],
+    ]);
+  });
+
+  it('find_unused_symbols reaches nested values from their whole object without activating siblings', async () => {
+    await checkBindingValues('{ x: used, x: { f: peer, g: spare }, third }',
+      '{ x: { f: () => dep(), g: () => extra() }, third: () => other() }', ['dep', 'extra', 'other'], [
+        ['used', 'used.f()', ['peer', 'spare', 'third'], ['other']],
+        ['peer', 'peer()', ['used', 'spare', 'third'], ['extra', 'other']],
+        ['third', 'third()', ['used', 'peer', 'spare'], ['dep', 'extra']],
+      ]);
+  });
+
   it('find_unused_symbols keeps declaration and type-only barrels separate from runtime execution', async () => {
     const { write, load, configure, names } = unusedFixture();
     configure(['api.d.ts', 'types.ts', 'runtime.ts']);
@@ -2254,6 +2327,44 @@ interface I { [x: string]: any; new(p: any): any; cb: (q: any) => any; }`, 8, 5,
         { name: 'Numeric', ...pairs(1, 1) },
         { name: 'Distinct', ...pairs(0, 1) },
         { name: 'Excluded', ...pairs(0, 1) },
+      ],
+    });
+  });
+
+  it('get_cohesion_metrics matches only shared unique-symbol instance roots', async () => {
+    const { write, load, rt } = solution();
+    const cases = [
+      ['Alias', 'a() { return this[alias] }', 1],
+      ['Write', 'a() { this[k] = 1 }', 1],
+      ['Binding', 'a() { const { [k]: v } = this; return v }', 1],
+      ['Assignment', 'a() { let v = 0; ({ [k]: v } = this) }', 1],
+      ['NestedBinding', 'a(rows: Box<NestedBinding>) { const { [outer]: { [k]: v } = { [k]: 0 } } = rows }', 1],
+      ['NestedAssignment', 'a(rows: Box<NestedAssignment>) { let v = 0; ({ [outer]: { [k]: v } = { [k]: 0 } } = rows) }', 1],
+      ['IndexBinding', 'a(rows: Record<symbol, IndexBinding>) { const { [outer]: { [k]: v } = { [k]: 0 } } = rows }', 1],
+      ['IndexAssignment', 'a(rows: Record<symbol, IndexAssignment>) { let v = 0; ({ [outer]: { [k]: v } = { [k]: 0 } } = rows) }', 1],
+      ['Union', 'a(c: Union | (Union & { extra: number })) { return c[k] }', 1],
+      ['Mixed', 'a(c: Mixed | Record<symbol, number>) { return c[k] }', 0],
+      ['Distinct', 'a() { return this[other] }', 0],
+      ['Spelling', 'a() { return this["k"] }', 0],
+      ['Broad', 'a(s: symbol) { return this[s] }', 0],
+      ['TypeOnly', 'a() { type T = typeof this[k] }', 0],
+    ] as const;
+    write(root, { files: ['a.ts'], compilerOptions: { strict: true, target: 'ES2020' } });
+    write('a.ts', [
+      'const k = Symbol("k"), other = Symbol("k"), outer = Symbol("outer"); const alias: typeof k = k;',
+      'interface Box<T> { [outer]: T }',
+      ...cases.map(([name, method]) =>
+        'class ' + name + ' { [k] = 0; [other] = 1; k = 2; ' + method + ' b() { return this[k] } }'),
+      'class Static { static [k] = 0; a() { return Static[k] } b() { return Static[k] } }',
+      'class Accessor { get [k]() { return 0 } a() { return this[k] } b() { return this[k] } }',
+    ].join('\n'));
+    await load();
+    expect(await cohesion(rt)()).toMatchObject({
+      total: cases.length + 2,
+      results: [
+        ...cases.map(([name, , numerator]) => ({ name, ...pairs(numerator, 1) })),
+        { name: 'Static', ...pairs(0, 1) },
+        { name: 'Accessor', ...pairs(0, 1) },
       ],
     });
   });

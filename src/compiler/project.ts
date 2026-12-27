@@ -641,8 +641,7 @@ function coverageSite(ts: TsModule, checker: TsChecker, source: TsSourceFile, no
   const declared = ts.isPropertyDeclaration(node) || ts.isPropertySignature(node);
   if (!declared && (target || (!ts.isPropertyAssignment(node) && !ts.isShorthandPropertyAssignment(node)))) return;
   const name = node.name;
-  if (ts.isComputedPropertyName(name) && namedKey(ts, checker, name) === undefined &&
-      !(checker.getTypeAtLocation(name.expression).flags & ts.TypeFlags.UniqueESSymbol)) return;
+  if (ts.isComputedPropertyName(name) && memberKeyForName(ts, checker, name) === undefined) return;
   const annotation = declared ? node.type : undefined;
   const type = checker.getTypeAtLocation(ts.isComputedPropertyName(name) ? node : name);
   return record('property', name, type, annotation ?? (js ? ts.getJSDocType(node) : undefined));
@@ -663,13 +662,12 @@ function scanTypeCoverage(ts: TsModule, checker: TsChecker, source: TsSourceFile
   return sites;
 }
 
-type FieldKey = string | number;
-
-type MemberKey = FieldKey | { escapedName: unknown };
+type MemberKey = string | number | TsUniqueSymbolType;
+type LookupKey = MemberKey | TsSymbol;
 
 function typeKey(ts: TsModule, type: TsType): MemberKey | undefined {
   if (type.isStringLiteral() || type.isNumberLiteral()) return type.value;
-  if (type.flags & ts.TypeFlags.UniqueESSymbol) return { escapedName: (type as TsUniqueSymbolType).escapedName };
+  if (type.flags & ts.TypeFlags.UniqueESSymbol) return type as TsUniqueSymbolType;
 }
 
 function memberKey(ts: TsModule, checker: TsChecker, key: TsNode) {
@@ -679,19 +677,9 @@ function memberKey(ts: TsModule, checker: TsChecker, key: TsNode) {
   return typeKey(ts, checker.getTypeAtLocation(key));
 }
 
-function fieldKey(ts: TsModule, checker: TsChecker, key: TsNode) {
-  const result = memberKey(ts, checker, key);
-  return typeof result === 'object' ? undefined : result;
-}
-
 function memberKeyForName(ts: TsModule, checker: TsChecker, name: TsNode) {
   if (ts.isIdentifier(name)) return name.text;
   return memberKey(ts, checker, ts.isComputedPropertyName(name) ? name.expression : name);
-}
-
-function namedKey(ts: TsModule, checker: TsChecker, name: TsNode) {
-  const result = memberKeyForName(ts, checker, name);
-  return typeof result === 'object' ? undefined : result;
 }
 
 // A missing alternative invalidates the whole projection. Never let a known
@@ -746,7 +734,7 @@ function tupleRemainder(ts: TsModule, checker: TsChecker, source: TsType, positi
   return values;
 }
 
-function lookupProperty(checker: TsChecker, source: TsType, key: MemberKey) {
+function lookupProperty(checker: TsChecker, source: TsType, key: LookupKey) {
   // getPropertyOfType escapes its input. Unique symbols and private names already carry compiler identity.
   return typeof key === 'object'
     ? checker.getPropertiesOfType(source).find((property) => property.escapedName === key.escapedName)
@@ -756,7 +744,11 @@ function lookupProperty(checker: TsChecker, source: TsType, key: MemberKey) {
 function propertyValues(ts: TsModule, checker: TsChecker, source: TsType, key: MemberKey) {
   const property = lookupProperty(checker, source, key);
   if (property) return [checker.getTypeOfSymbol(property)];
-  if (typeof key === 'object') return [];
+  if (typeof key === 'object') {
+    return checker.getIndexInfosOfType(source)
+      .filter(({ keyType }) => checker.isTypeAssignableTo(key, keyType))
+      .map(({ type }) => type);
+  }
   const text = String(key);
   const numeric = String(Number(text)) === text;
   if (numeric && checker.isTupleType(source)) return tupleRemainder(ts, checker, source, Number(text));
@@ -828,7 +820,7 @@ function arrayProjection(ts: TsModule, checker: TsChecker, sources: Sources) {
 }
 
 function sharedProperty(
-  checker: TsChecker, sources: Sources, key: MemberKey, resolve: (property: TsSymbol | undefined) => TsSymbol | undefined,
+  checker: TsChecker, sources: Sources, key: LookupKey, resolve: (property: TsSymbol | undefined) => TsSymbol | undefined,
 ) {
   // Root symbols alone omit union arms with no declared property.
   let result: TsSymbol | undefined;
@@ -840,7 +832,7 @@ function sharedProperty(
   return result;
 }
 
-function sharedField(ts: TsModule, checker: TsChecker, sources: Sources, key: MemberKey) {
+function sharedField(ts: TsModule, checker: TsChecker, sources: Sources, key: LookupKey) {
   return sharedProperty(checker, sources, key, (property) => instanceField(ts, checker, property));
 }
 
@@ -850,7 +842,7 @@ type PatternVisitor = (name: TsNode, sources: Sources, key: MemberKey | undefine
 // initializer into a binding. Carry the enclosing source past that boundary.
 function patternFields(
   ts: TsModule, checker: TsChecker, target: TsNode, defaults: Set<TsNode>,
-  resolve: typeof memberKeyForName, visit: PatternVisitor,
+  visit: PatternVisitor,
 ) {
   // Undefined delegates to the checker. An empty set is unresolved and stays so.
   const stack: { pattern: TsNode; sources?: Sources; offset: number }[] = [{ pattern: target, offset: 0 }];
@@ -897,7 +889,7 @@ function patternFields(
         const name = element ? element.propertyName ?? element.name
           : ts.isShorthandPropertyAssignment(child) || ts.isPropertyAssignment(child) ? child.name : undefined;
         if (!name) return;
-        const key = resolve(ts, checker, name);
+        const key = memberKeyForName(ts, checker, name);
         if (key !== undefined || ts.isComputedPropertyName(name)) visit(name, source(), key);
         const nested = element?.name ?? (ts.isPropertyAssignment(child) ? child.initializer : undefined);
         if (nested) {
@@ -911,14 +903,14 @@ function patternFields(
 
 function visitPattern(
   ts: TsModule, checker: TsChecker, node: TsNode, defaults: Set<TsNode>,
-  resolve: typeof memberKeyForName, visit: PatternVisitor,
+  visit: PatternVisitor,
 ) {
   if ((ts.isObjectBindingPattern(node) || ts.isArrayBindingPattern(node)) && !ts.isBindingElement(node.parent)) {
-    patternFields(ts, checker, node, defaults, resolve, visit);
+    patternFields(ts, checker, node, defaults, visit);
   } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && !defaults.has(node)) {
-    patternFields(ts, checker, node.left, defaults, resolve, visit);
+    patternFields(ts, checker, node.left, defaults, visit);
   } else if (ts.isForOfStatement(node)) {
-    patternFields(ts, checker, node.initializer, defaults, resolve, visit);
+    patternFields(ts, checker, node.initializer, defaults, visit);
   }
 }
 
@@ -936,15 +928,15 @@ function methodFields(ts: TsModule, checker: TsChecker, method: TsSignatureDecla
     if (ts.isTypeNode(node) || node.kind === ts.SyntaxKind.Decorator || ts.isClassLike(node)) continue;
     if (ts.isFunctionLike(node) && node.kind !== ts.SyntaxKind.ArrowFunction) continue;
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
-      const key = ts.isElementAccessExpression(node) ? fieldKey(ts, checker, node.argumentExpression)
+      const key = ts.isElementAccessExpression(node) ? memberKey(ts, checker, node.argumentExpression)
         : ts.isPrivateIdentifier(node.name) ? checker.getSymbolAtLocation(node.name)
-        : namedKey(ts, checker, node.name);
+        : memberKeyForName(ts, checker, node.name);
       if (key !== undefined) {
         const sources = alternatives(ts, checker, [checker.getTypeAtLocation(node.expression)]);
         add(sharedField(ts, checker, sources, key));
       }
     } else {
-      visitPattern(ts, checker, node, defaults, namedKey, (_name, sources, key) => {
+      visitPattern(ts, checker, node, defaults, (_name, sources, key) => {
         if (key !== undefined) add(sharedField(ts, checker, sources, key));
       });
     }
@@ -1178,7 +1170,7 @@ function scanReferences(
     const start = anchor.getStart(source);
     references.push({ test: source.fileName, start, length: anchor.end - start, kind: 'reference', ...target });
   };
-  const member: PatternVisitor = (anchor, sources, key) => {
+  const member = (anchor: TsNode, sources: Sources, key: LookupKey | undefined) => {
     if (key === undefined) {
       for (const source of sources) {
         if (source.symbol?.declarations?.some((node) => node === node.getSourceFile() || ts.isModuleDeclaration(node))) {
@@ -1214,7 +1206,7 @@ function scanReferences(
     } else if (ts.isIndexedAccessTypeNode(node)) {
       indexedMembers(ts, checker, node.objectType, node.indexType, member);
     } else {
-      visitPattern(ts, checker, node, defaults, memberKeyForName, (name, sources, key) => {
+      visitPattern(ts, checker, node, defaults, (name, sources, key) => {
         if (!ts.isComputedPropertyName(name) && !ts.isShorthandPropertyAssignment(name.parent)) ignored.add(name);
         member(ts.isComputedPropertyName(name) ? name.expression : name, sources, key);
       });
@@ -1418,7 +1410,7 @@ function scanUnused(
         const parent = node.parent;
         if (ts.isImportTypeNode(node) && node.qualifier) return;
         const key = ts.isPropertyAccessExpression(parent) && ts.isIdentifier(parent.name) ? parent.name.text
-          : ts.isElementAccessExpression(parent) ? fieldKey(ts, checker, parent.argumentExpression) : undefined;
+          : ts.isElementAccessExpression(parent) ? memberKey(ts, checker, parent.argumentExpression) : undefined;
         if (typeof key === 'string') {
           const slot = slots.get(target)!.get(key);
           if (slot) context.edges.add(slot);
@@ -1440,18 +1432,28 @@ function scanUnused(
         const { pattern, value } = pairs.pop()!;
         if (ts.isIdentifier(pattern)) {
           const symbol = checker.getSymbolAtLocation(pattern);
-          if (symbol) literalValues.set(value, binding(symbol));
+          if (!symbol) continue;
+          let owner = literalValues.get(value);
+          if (!owner) {
+            owner = fresh();
+            literalValues.set(value, owner);
+          }
+          binding(symbol).edges.add(owner);
         } else if (ts.isObjectBindingPattern(pattern) && ts.isObjectLiteralExpression(value)) {
-          const properties = new Map<string, TsNode>();
+          const ordinary = new Map<string, TsNode>();
+          const unique = new Map<unknown, TsNode>();
           ts.forEachChild(value, (property) => {
             if (!ts.isPropertyAssignment(property) && !ts.isShorthandPropertyAssignment(property)) return;
-            const key = namedKey(ts, checker, property.name);
-            if (typeof key === 'string') properties.set(key, property);
+            const key = memberKeyForName(ts, checker, property.name);
+            if (key === undefined) return;
+            if (typeof key === 'object') unique.set(key.escapedName, property);
+            else ordinary.set(String(key), property);
           });
           for (const element of pattern.elements) {
             if (!ts.isBindingElement(element) || element.dotDotDotToken) continue;
-            const key = namedKey(ts, checker, element.propertyName ?? element.name);
-            const property = typeof key === 'string' ? properties.get(key) : undefined;
+            const key = memberKeyForName(ts, checker, element.propertyName ?? element.name);
+            if (key === undefined) continue;
+            const property = typeof key === 'object' ? unique.get(key.escapedName) : ordinary.get(String(key));
             if (!property) continue;
             pairs.push({ pattern: element.name, value: ts.isPropertyAssignment(property) ? property.initializer : property });
           }
@@ -1465,10 +1467,15 @@ function scanUnused(
     };
     // An initializer's value can be dead while its calls still execute. Track the
     // surrounding execution context separately, stopping at deferred callable bodies.
-    const pending: { node: TsNode; context: Binding; eager?: Binding }[] = [{ node: source, context: entry.execution }];
+    const pending: { node: TsNode; context: Binding; eager?: Binding; enclosingValue?: Binding }[] = [
+      { node: source, context: entry.execution },
+    ];
     while (pending.length) {
-      const { node, context, eager } = pending.pop()!;
-      let owner = literalValues.get(node) ?? context;
+      const { node, context, eager, enclosingValue } = pending.pop()!;
+      const value = literalValues.get(node);
+      // A whole literal depends on its projected descendants, independently of their consumers.
+      if (value) enclosingValue?.edges.add(value);
+      let owner = value ?? context;
       if (eager && (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isJsxElement(node) ||
           ts.isJsxSelfClosingElement(node) || node.kind === ts.SyntaxKind.TaggedTemplateExpression)) {
         const effect = fresh();
@@ -1541,8 +1548,8 @@ function scanUnused(
         }
       }
       if (ts.isElementAccessExpression(node)) {
-        const key = fieldKey(ts, checker, node.argumentExpression);
-        const symbol = typeof key === 'string' ? checker.getPropertyOfType(checker.getTypeAtLocation(node.expression), key) : undefined;
+        const key = memberKey(ts, checker, node.argumentExpression);
+        const symbol = key === undefined ? undefined : lookupProperty(checker, checker.getTypeAtLocation(node.expression), key);
         if (symbol) owner.edges.add(binding(symbol));
         else {
           const namespace = moduleBindings.get(checker.getTypeAtLocation(node.expression).symbol);
@@ -1566,7 +1573,12 @@ function scanUnused(
                    (ts.isPropertyDeclaration(node) && !(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Static))) {
           execution = undefined;
         }
-        pending.push({ node: child, context: owner, ...(execution ? { eager: execution } : {}) });
+        const nestedValue = ts.isObjectLiteralExpression(node) || ts.isArrayLiteralExpression(node) ||
+          ts.isPropertyAssignment(node) ? value ?? enclosingValue : undefined;
+        pending.push({
+          node: child, context: owner, ...(execution ? { eager: execution } : {}),
+          ...(nestedValue ? { enclosingValue: nestedValue } : {}),
+        });
       });
     }
     if (source.isDeclarationFile) continue;
