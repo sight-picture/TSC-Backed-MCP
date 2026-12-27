@@ -23,3 +23,7 @@ At d9e7dec7e7c926fb67bbf750bda553ae353f7ce1, src/tools/catalog.ts:22–47 regist
 semantic_grep with real enforceable execution bound and compiler-based excluded ranges; comments/literals excluded, expression hits retained, adversarial regex cannot hang host. S1 Out of scope/deferred and review record
 
 Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Operator approved the linked plan on 2026-12-26. Re-derive scope and mechanisms before cold implementation planning.
+
+## Notes
+
+At 008eca7 source inspection and compiler probes produced a conditional 20-file plan. MCP SDK 1.32.2 drops cancellation IDs 0 and empty string, upstream PR 3044 still open when checked. Operator D5/V3 prerequisite and D8 semantics questions pending. No implementation. Report .worktrees/s2-semantic-grep.report.md. Resume by re-deriving live SDK and lane state.
