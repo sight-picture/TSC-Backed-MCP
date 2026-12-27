@@ -2,11 +2,13 @@ import { buildRenamePreview, type RenameLanguageService } from '../../compiler/e
 import { physicalSourceLookup, projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import type { Diagnostic, EditPreview } from '../../core/types.js';
 import type { TsRenameLocation } from '../../compiler/ts-types.js';
+import { InvalidArgumentError } from '../../core/request-errors.js';
 import { normalizePath } from '../../core/paths.js';
 import {
   assertOwnerHealthy,
   diagnosticsByOwner,
   healthy,
+  isPositiveSequence,
   locate,
   pinEdit,
   refreshProjects,
@@ -50,10 +52,11 @@ function mergedRenameLs(owner: ProjectHost, sources: Map<ProjectHost, ReturnType
 export async function previewAndPin(
   state: WorkerState,
   projects: ProjectHost[],
+  previewSequence: number,
   build: (workspaceId: string, diagnosticsOf: (files: string[]) => Promise<Diagnostic[]>) => Promise<EditPreview>,
 ): Promise<EditPreview> {
   const preview = await build(state.workspaceId, async (files) => (await diagnosticsByOwner(state, files)).diagnostics);
-  pinEdit(state, preview.editId, projects);
+  pinEdit(state, preview.editId, previewSequence, projects);
   return preview;
 }
 
@@ -66,11 +69,14 @@ export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Hand
       const owner = resolveIn(all, file); // owner first: locate takes its text from it
       assertOwnerHealthy(state, owner);
       const loc = locate(owner, file, req);
+      if (!isPositiveSequence(req.previewSequence)) {
+        throw new InvalidArgumentError('renamePreview requires a positive safe integer previewSequence');
+      }
       const seeing = projectsSeeing(healthy(state, all), file);
       // Spans, canonical names and snapshot text are all resolved before diagnostics yields.
       const programs = new Map([...new Set(seeing.map(p => p.getProgram()))].map(p => [p, physicalSourceLookup(p)]));
       const sources = new Map(seeing.map(p => [p, programs.get(p.getProgram())!]));
-      return previewAndPin(state, [owner, ...seeing], (workspaceId, diagnosticsOf) =>
+      return previewAndPin(state, [owner, ...seeing], req.previewSequence, (workspaceId, diagnosticsOf) =>
         buildRenamePreview(
           mergedRenameLs(owner, sources),
           workspaceId,

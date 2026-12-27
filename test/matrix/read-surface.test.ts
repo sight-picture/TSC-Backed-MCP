@@ -142,9 +142,9 @@ describe.each(VERSIONS)('read surface on TypeScript %s', (version) => {
       const textChanges = [{ span, newText: 'greeting' }];
       expect(change.textChanges).toEqual(textChanges);
 
-      const build: Parameters<typeof previewAndPin>[2] = (workspaceId, diagnosticsOf) =>
+      const build: Parameters<typeof previewAndPin>[3] = (workspaceId, diagnosticsOf) =>
         buildFileTextPreview(workspaceId, action, name => name === fileName ? source.text : undefined, diagnosticsOf);
-      const preview = await previewAndPin(state, [owner], build);
+      const preview = await previewAndPin(state, [owner], 1, build);
       expect(preview).toEqual({
         editId: expect.stringMatching(/^[0-9a-f-]{36}$/),
         workspaceId: 'ws_spelling',
@@ -154,12 +154,13 @@ describe.each(VERSIONS)('read surface on TypeScript %s', (version) => {
         diff: expect.stringContaining('-export const y = /* 😀 */ greetin;\r\n+export const y = /* 😀 */ greeting;\r\n'),
         diagnosticsBefore: [expect.objectContaining({ file: fileName, code: 2552, start: span.start })],
       });
-      expect(state.pins).toEqual(new Map([[preview.editId, new Set([pathKey(owner.node.path)])]]));
-      const another = await previewAndPin(state, [owner], build);
+      expect(state.pins).toEqual(new Map([[preview.editId, { previewSequence: 1, projectKeys: new Set([pathKey(owner.node.path)]) }]]));
+      const another = await previewAndPin(state, [owner], 2, build);
       expect(another.editId).not.toBe(preview.editId);
-      await handle(state, { kind: 'retainEdits', editIds: [preview.editId] });
+      const snapshot = { kind: 'retainEdits', issuedThrough: 2, pendingSequences: [] };
+      await handle(state, { ...snapshot, editIds: [preview.editId], syncSequence: 1 });
       expect([...state.pins.keys()]).toEqual([preview.editId]);
-      await handle(state, { kind: 'retainEdits', editIds: [] });
+      await handle(state, { ...snapshot, editIds: [], syncSequence: 2 });
       expect(state.pins.size).toBe(0);
       expect(readFileSync(file, 'utf8')).toBe(disk);
     } finally {

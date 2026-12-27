@@ -87,7 +87,7 @@ describe('worker position by line+text', () => {
     await sup.spawn('ws_1', flat);
     const def = (await sup.request('ws_1', { kind: 'gotoDefinition', ...at(idx, "greet('world')") })) as { items: Hit[] };
     expect(def.items.map((i) => i.line)).toEqual([1]);
-    const preview = (await sup.request('ws_1', { kind: 'renamePreview', ...at(idx, 'greet'), newName: 'salute' })) as {
+    const preview = (await sup.request('ws_1', { kind: 'renamePreview', ...at(idx, 'greet'), newName: 'salute', previewSequence: 1 })) as {
       affectedFiles: string[];
     };
     expect(preview.affectedFiles).toHaveLength(1);

@@ -160,7 +160,7 @@ describe('buildFileTextPreview', () => {
   ] as const)('refuses %s before diagnostics or pinning', async (_, action, error) => {
     const state = initState('test/fixtures/oop/tsconfig.json', 'ws_1');
     const diagnosticsOf = vi.fn(async () => []);
-    const result = previewAndPin(state, [], workspaceId =>
+    const result = previewAndPin(state, [], 1, workspaceId =>
       buildFileTextPreview(workspaceId, action, name => name === b ? undefined : 'a', diagnosticsOf),
     );
     await expect(result).rejects.toThrowError(error);
@@ -171,7 +171,7 @@ describe('buildFileTextPreview', () => {
   it('does not pin when diagnostics reject', async () => {
     const state = initState('test/fixtures/oop/tsconfig.json', 'ws_1');
     const failure = new Error('diagnostics failed');
-    const result = previewAndPin(state, [], workspaceId =>
+    const result = previewAndPin(state, [], 1, workspaceId =>
       buildFileTextPreview(workspaceId, { changes: [first] }, () => 'a', async () => { throw failure; }),
     );
     await expect(result).rejects.toBe(failure);
