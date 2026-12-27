@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { at } from './helpers/at.js';
+import { gate } from './helpers/gate.js';
 import { Runtime, WorkspaceLoadError } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { WorkspaceIdRequiredError } from '../src/core/workspace-registry.js';
@@ -12,20 +13,6 @@ import { echo } from '../src/core/request-errors.js';
 import { createRefusedWorkspace, REFUSED_TS_VERSION } from './helpers/refused-workspace.js';
 
 vi.mock('node:fs', { spy: true });
-
-function gate() {
-  let open!: () => void;
-  const wait = new Promise<void>(resolve => { open = resolve; });
-  return {
-    wait,
-    open,
-    // Surface an early request failure instead of waiting forever for a signal it cannot send.
-    reached: (request: Promise<unknown>) => Promise.race([
-      wait,
-      request.then(() => { throw new Error('Request finished before reaching the gate'); }),
-    ]),
-  };
-}
 
 function observePins() {
   const dispatch = rt.supervisor.request.bind(rt.supervisor);

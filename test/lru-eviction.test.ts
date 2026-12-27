@@ -15,20 +15,7 @@ import { Runtime } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { InvalidArgumentError } from '../src/core/request-errors.js';
 import { at } from './helpers/at.js';
-
-function gate() {
-  let open!: () => void;
-  const wait = new Promise<void>(resolve => { open = resolve; });
-  return {
-    wait,
-    open,
-    // Surface an early request failure instead of waiting forever for a signal it cannot send.
-    reached: (request: Promise<unknown>) => Promise.race([
-      wait,
-      request.then(() => { throw new Error('Request finished before reaching the gate'); }),
-    ]),
-  };
-}
+import { gate } from './helpers/gate.js';
 
 function inProcessRuntime() {
   const runtime = new Runtime(createApplyIo);
