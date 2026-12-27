@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_CAP } from '../core/caps.js';
+import { MAX_CAP, MAX_DIFF_LIMIT } from '../core/caps.js';
 
 // zod fragments shared by every agent-facing position tool, so the schema an agent pays for in
 // tools/list is stated once and identically.
@@ -10,8 +10,13 @@ export const workspaceIdField = z.string().optional().describe('Omit only when e
 // enforces that every mutating tool's workspaceId is required.
 export const writerWorkspaceIdField = z.string().describe('Required: mutating tools never guess the workspace.');
 
-// Shared by rename_apply and apply_with_verify.
-export const editIdField = z.string().describe('From rename_preview.');
+// Generic verify accepts an ID from any preview.
+export const editIdField = z.string().describe('From any edit preview.');
+export const renameEditIdField = z.string().describe('From rename_preview.');
+export const previewBounds = {
+  cap: z.number().int().min(1).max(MAX_CAP).optional().describe('Maximum files listed in the summary (default 50). Does not limit what apply writes.'),
+  diffLimit: z.number().int().min(0).max(MAX_DIFF_LIMIT).optional().describe('Maximum diff characters returned (default 20000).'),
+};
 
 // The `sequence` every apply/revert result reports; revert_apply_by_sequence takes it back.
 export const sequenceField = z.number().int().min(1).describe('An apply result\'s `sequence`.');

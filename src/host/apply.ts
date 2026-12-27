@@ -140,7 +140,7 @@ async function revertWith(deps: ApplyDeps, files: string[], run: () => number): 
 export type VerifyResult = ApplyResult & { reverted: boolean; addedDiagnostics?: Diagnostic[] };
 
 /**
- * Commits an edit, then checks the diagnosticsDelta `commitEdit` already computes: a `null` delta
+ * Commits any producing operation, then checks the diagnosticsDelta `commitEdit` already computes: a `null` delta
  * (the after-diagnostics could not be trusted — see `deltaAgainst`/`invalidate` above) is never
  * auto-reverted ("no delta beats a wrong one"), so verification is skipped and the edit stays
  * applied. A delta with `added.length > 0` reverts the just-applied edit by its sequence (reusing

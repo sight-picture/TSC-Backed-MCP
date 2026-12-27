@@ -16,7 +16,7 @@ import {
   type ApplyResult,
   type VerifyResult,
 } from './apply.js';
-import { EditStore, type EditIo } from './edit-store.js';
+import { EditStore, type EditIo, type EditOperation, type StagedEditPreview } from './edit-store.js';
 import { Supervisor } from './supervisor.js';
 import { loadUndoState } from './undo-store.js';
 
@@ -262,24 +262,43 @@ export class Runtime {
     text?: string;
     occurrence?: number;
   }): Promise<EditPreview> {
+    return this.#preview('rename', args);
+  }
+
+  async organizeImportsPreview(args: { workspaceId?: string; file: string }): Promise<EditPreview> {
+    return this.#preview('organize_imports', args);
+  }
+
+  async removeUnusedImportsPreview(args: { workspaceId?: string; file: string }): Promise<EditPreview> {
+    return this.#preview('remove_unused_imports', args);
+  }
+
+  async #preview(operation: EditOperation, args: { workspaceId?: string; file: string }): Promise<EditPreview> {
     const { workspaceId, ...rest } = args;
     const entry = this.registry.resolve(workspaceId, { mutating: false });
     this.#requireRunning(entry);
     // `file` may be workspace-relative (agent input); the worker only ever sees absolute paths.
     const file = normalizePath(isAbsolute(rest.file) ? rest.file : resolve(entry.rootDir, rest.file));
+    if (operation !== 'rename') assertWithinRoot(file, entry.rootDir);
+    const kinds = { rename: 'renamePreview', organize_imports: 'organizeImportsPreview', remove_unused_imports: 'removeUnusedImportsPreview' } as const;
     const edits = this.#stores.get(entry.id)!;
     const previewSequence = ++edits.issuedThrough;
     edits.pendingSequences.add(previewSequence);
     try {
       const preview = await this.supervisor.request<EditPreview>(entry.id, {
-        ...rest, file, kind: 'renamePreview', previewSequence,
+        ...rest, file, kind: kinds[operation], previewSequence,
       });
       // Close can discard the store during dispatch. Recheck the original ID even for implicit routing.
       this.registry.resolve(entry.id, { mutating: false });
       // An editId that apply can never honour is worse than an error now: check BEFORE staging anything.
       const outside = preview.affectedFiles.filter((f) => this.#isOutsideRoot(f, entry.rootDir));
-      if (outside.length > 0) throw new RenameOutsideRootError(outside, entry.rootDir);
-      return stagePreview(this.#deps(entry), preview);
+      if (outside.length > 0) {
+        if (operation === 'rename') throw new RenameOutsideRootError(outside, entry.rootDir);
+        throw new PathEscapeError(outside.join(', '), entry.rootDir);
+      }
+      const staged: StagedEditPreview = { ...preview, operation };
+      stagePreview(this.#deps(entry), staged);
+      return preview;
     } finally {
       // Staging or refusal and removal from pending are synchronous. A snapshot can see
       // this preview pending or see the final staging decision, never a gap between them.
@@ -289,14 +308,28 @@ export class Runtime {
   }
 
   async renameApply(args: { workspaceId?: string; editId: string }): Promise<ApplyResult> {
+    return this.#pairedApply(args, 'rename');
+  }
+
+  async organizeImportsApply(args: { workspaceId?: string; editId: string }): Promise<ApplyResult> {
+    return this.#pairedApply(args, 'organize_imports');
+  }
+
+  async removeUnusedImportsApply(args: { workspaceId?: string; editId: string }): Promise<ApplyResult> {
+    return this.#pairedApply(args, 'remove_unused_imports');
+  }
+
+  async #pairedApply(args: { workspaceId?: string; editId: string }, operation: EditOperation): Promise<ApplyResult> {
     const deps = this.#mutating(args.workspaceId);
     try {
+      deps.store.requireOperation(args.editId, operation);
       return await commitEdit(deps, args.editId);
     } finally {
       await this.#syncPins(deps.workspaceId); // Read-only refusal leaves the edit staged.
     }
   }
 
+  /** Generic verification of every staged operation, preserving the internal caller name. */
   async renameApplyWithVerify(args: { workspaceId?: string; editId: string }): Promise<VerifyResult> {
     const deps = this.#mutating(args.workspaceId);
     try {

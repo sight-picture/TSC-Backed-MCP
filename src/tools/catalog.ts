@@ -1,3 +1,4 @@
+import { organizeImportsPreviewTool, organizeImportsApplyTool, removeUnusedImportsPreviewTool, removeUnusedImportsApplyTool } from './import-cleanup.js';
 import { isReadOnlyEnv } from '../core/read-only.js';
 import { callersCalleesTool } from './callers-callees.js';
 import { checkLayerViolationsTool } from './check-layer-violations.js';
@@ -65,6 +66,10 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   getComplexityMetricsTool,
   getCouplingMetricsTool,
   workspaceDiagnosticsTool,
+  organizeImportsPreviewTool,
+  organizeImportsApplyTool,
+  removeUnusedImportsPreviewTool,
+  removeUnusedImportsApplyTool,
   renamePreviewTool,
   renameApplyTool,
   applyWithVerifyTool,

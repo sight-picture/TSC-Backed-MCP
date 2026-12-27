@@ -1,3 +1,4 @@
+import { InvalidArgumentError } from '../core/request-errors.js';
 import { applyChanges } from '../core/splice.js';
 import { hashContent } from '../core/hash.js';
 import { PathEscapeError } from '../core/paths.js';
@@ -128,7 +129,7 @@ export class UnknownEditIdError extends Error {
     readonly reason: UnknownEditIdReason,
   ) {
     // Keep the `unknown editId: <id>` prefix: callers and tests match on it.
-    super(`unknown editId: ${editId} (${unknownEditIdDetail(reason)}). Re-run rename_preview for a fresh editId.`);
+    super(`unknown editId: ${editId} (${unknownEditIdDetail(reason)}). Re-run the producing preview (rename_preview for renames) for a fresh editId.`);
     this.name = 'UnknownEditIdError';
   }
 }
@@ -153,6 +154,9 @@ export const MAX_UNDO_BYTES = 20 * 1024 * 1024; // 20 MB of before+after text, s
 function recordBytes(r: UndoRecord): number {
   return r.files.reduce((sum, f) => sum + f.before.length + f.after.length, 0);
 }
+
+export type EditOperation = 'rename' | 'organize_imports' | 'remove_unused_imports';
+export type StagedEditPreview = EditPreview & { operation: EditOperation };
 
 export class EditStore {
   #staged = new Map<string, EditPreview>();
@@ -215,12 +219,29 @@ export class EditStore {
     this.#staged.delete(p.editId); // re-staging refreshes recency instead of counting twice
     this.#tombstones.delete(p.editId); // a re-staged id is live again
     this.#staged.set(p.editId, structuredClone(p));
-    // rename_preview is read-only-callable, so abandoned previews would otherwise pile up: keep the newest.
+    // Previews are read-only-callable, so abandoned previews would otherwise pile up: keep the newest.
     while (this.#staged.size > MAX_STAGED_PREVIEWS) {
       const oldest = this.#staged.keys().next().value;
       if (oldest === undefined) break; // never true while size > 0, but keeps this loop provably terminating
       this.#staged.delete(oldest);
       this.#tombstone(oldest, 'evicted');
+    }
+  }
+
+  #requirePreview(editId: string): EditPreview {
+    const preview = this.#staged.get(editId);
+    if (!preview) throw new UnknownEditIdError(editId, this.#tombstones.get(editId) ?? 'unknown');
+    return preview;
+  }
+
+  /** A paired apply checks authority synchronously, before commit consumes or reads the edit. */
+  requireOperation(editId: string, expected: EditOperation): void {
+    const preview = this.#requirePreview(editId);
+    if (!('operation' in preview) || (preview.operation !== 'rename' && preview.operation !== 'organize_imports' && preview.operation !== 'remove_unused_imports')) {
+      throw new InvalidArgumentError('The edit has no trusted producing operation; use its producing preview again');
+    }
+    if (preview.operation !== expected) {
+      throw new InvalidArgumentError('This edit requires ' + preview.operation + '_apply or apply_with_verify');
     }
   }
 
@@ -253,8 +274,7 @@ export class EditStore {
     editId: string,
     io: EditIo,
   ): { sequence: number; files: string[]; diagnosticsBefore: Diagnostic[]; evicted: number } {
-    const p = this.#staged.get(editId);
-    if (!p) throw new UnknownEditIdError(editId, this.#tombstones.get(editId) ?? 'unknown');
+    const p = this.#requirePreview(editId);
     // Every outcome below consumes the editId: a preview that no longer describes reality must not be retried.
     this.#staged.delete(editId);
     this.#tombstone(editId, 'consumed');

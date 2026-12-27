@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
@@ -41,7 +43,8 @@ const DESCRIPTION_LIMIT = 400;
 // S2 duplicate code approval. find_duplicated_code adds 1052 bytes (30672 -> 31724).
 // S2 type coverage approval. type_coverage adds 1013 bytes (31724 -> 32737).
 // S2 test references approval. Both projections add 2461 bytes (32737 -> 35198).
-const TOOLS_LIST_BYTES_CEILING = 35198;
+// S3 import cleanup approval, 2026-12-26. Four tools and generic verification add exactly 3429 bytes (35198 -> 38627), measured through the real SDK.
+const TOOLS_LIST_BYTES_CEILING = 38627;
 
 // Measured through the real server and SDK client, not a reconstruction: server.ts builds each
 // entry (schema conversion + annotations) and the SDK serializes it, so a mirror silently misses
@@ -95,7 +98,9 @@ describe('structural: tool descriptions are budgeted', () => {
   it('the serialized tools/list, as a client receives it, stays under the ceiling', async () => {
     const tools = await listedTools();
     expect(tools.length, 'measured a partial surface').toBe(SPINE_TOOLS.length);
-    expect(Buffer.byteLength(JSON.stringify(tools), 'utf8')).toBeLessThanOrEqual(TOOLS_LIST_BYTES_CEILING);
+    const measured = Buffer.byteLength(JSON.stringify(tools), 'utf8');
+    console.log(JSON.stringify({ toolsListBytes: measured, count: tools.length }));
+    expect(measured).toBeLessThanOrEqual(TOOLS_LIST_BYTES_CEILING);
   });
 
   it('every tool input property on the wire carries a non-empty description', async () => {
@@ -140,6 +145,10 @@ describe('structural: tool descriptions are budgeted', () => {
       'module_dependencies.cap': 500,
       'project_diagnostics.cap': 500,
       'project_graph.cap': 500,
+      'organize_imports_preview.cap': 500,
+      'organize_imports_preview.diffLimit': 100_000,
+      'remove_unused_imports_preview.cap': 500,
+      'remove_unused_imports_preview.diffLimit': 100_000,
       'rename_preview.cap': 500,
       'rename_preview.diffLimit': 100_000,
       'symbol_search.cap': 500,
@@ -240,5 +249,75 @@ describe('structural: request-path modules throw named errors only', () => {
 
   it('no request-path module throws or rejects with a bare Error', () => {
     expect(bareThrowViolations(files)).toEqual([]);
+  });
+});
+
+
+async function withCleanupClient(readOnly: boolean, run: (client: Client, runtime: Runtime, dir: string) => Promise<void>): Promise<void> {
+  const saved = process.env.TS_MCP_READONLY;
+  if (readOnly) process.env.TS_MCP_READONLY = '1'; else delete process.env.TS_MCP_READONLY;
+  const dir = mkdtempSync(join(resolve('test/fixtures'), '.tmp-cleanup-sdk-'));
+  cpSync(resolve('test/fixtures/oop'), dir, { recursive: true });
+  writeFileSync(join(dir, 'src/z.ts'), 'export const zed = 1; export const alpha = 2; export const unused = 3;\n');
+  writeFileSync(join(dir, 'src/a.ts'), 'export const beta = 4;\n');
+  writeFileSync(join(dir, 'src/imports.ts'), 'import { unused, zed, alpha } from "./z";\nimport { beta } from "./a";\nexport const answer  = zed + alpha + beta;\n');
+  const runtime = new Runtime(createApplyIo); const server = createServer(runtime); const client = new Client({ name: 'import-cleanup-sdk', version: '0.0.0' });
+  try {
+    const [serverSide, clientSide] = InMemoryTransport.createLinkedPair(); await server.connect(serverSide); await client.connect(clientSide); await run(client, runtime, dir);
+  } finally {
+    await client.close(); await server.close(); runtime.dispose(); rmSync(dir, { recursive: true, force: true });
+    if (saved === undefined) delete process.env.TS_MCP_READONLY; else process.env.TS_MCP_READONLY = saved;
+  }
+}
+
+describe('structural: import cleanup SDK contract', () => {
+  it('advertises file-only bounded previews and required operation-specific applies', async () => {
+    const tools = await listedTools(); expect(tools).toHaveLength(41);
+    for (const name of ['organize_imports', 'remove_unused_imports']) {
+      const preview = tools.find(t => t.name === name + '_preview')!; const apply = tools.find(t => t.name === name + '_apply')!;
+      expect(Object.keys(preview.inputSchema.properties!).sort()).toEqual(['cap', 'diffLimit', 'file', 'workspaceId']); expect(preview.inputSchema.required).toEqual(['file']);
+      expect(preview.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+      expect(Object.keys(apply.inputSchema.properties!).sort()).toEqual(['editId', 'workspaceId']); expect(apply.inputSchema.required).toEqual(['workspaceId', 'editId']);
+      expect(apply.inputSchema.properties?.editId).toHaveProperty('description', 'From ' + name + '_preview.');
+      expect(apply.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    }
+  });
+
+  it.each(['organize_imports', 'remove_unused_imports'])('%s rejects untrusted selectors before dispatch and exercises bounded preview/matching apply', async name => {
+    await withCleanupClient(false, async (client, rt, dir) => {
+      const loaded = await rt.load(join(dir, 'tsconfig.json'));
+      const request = vi.spyOn(rt.supervisor, 'request');
+      const file = join(dir, 'src/imports.ts'); const original = readFileSync(file);
+      try {
+        for (const selector of ['mode', 'kind', 'operation', 'extra']) {
+          const result = await client.callTool({ name: name + '_preview', arguments: { workspaceId: loaded.workspaceId, file, [selector]: 'All' } });
+          expect(result.isError).toBe(true); expect(JSON.stringify(result)).toContain('unknown argument');
+        }
+        for (const invalid of [{ cap: 501 }, { cap: 0 }, { diffLimit: 100001 }, { diffLimit: -1 }]) {
+          const result = await client.callTool({ name: name + '_preview', arguments: { file, ...invalid } }); expect(result.isError).toBe(true);
+        }
+        expect(request).not.toHaveBeenCalled();
+        const response = await client.callTool({ name: name + '_preview', arguments: { workspaceId: loaded.workspaceId, file, cap: 1, diffLimit: 0 } });
+        expect(response.isError).not.toBe(true);
+        const summary = JSON.parse((response.content as { text: string }[])[0]!.text) as { editId: string; files: { fileName: string }[]; diff: string; diffTruncated: boolean; totalFiles: number };
+        expect(Object.keys(summary).sort()).toEqual(['diagnosticsBeforeCount', 'diff', 'diffChars', 'diffTruncated', 'editId', 'files', 'totalFiles', 'totalLocations', 'truncated', 'workspaceId']);
+        expect(summary).toMatchObject({ totalFiles: 1, files: [{ fileName: 'src/imports.ts', changes: expect.any(Number) }], diff: '', diffTruncated: true });
+        expect(readFileSync(file)).toEqual(original);
+        const badApply = await client.callTool({ name: name + '_apply', arguments: { editId: summary.editId } }); expect(badApply.isError).toBe(true);
+        const other = name === 'organize_imports' ? 'remove_unused_imports' : 'organize_imports';
+        const wrong = await client.callTool({ name: other + '_apply', arguments: { workspaceId: loaded.workspaceId, editId: summary.editId } }); expect(wrong.isError).toBe(true); expect(JSON.stringify(wrong)).toContain(name + '_apply');
+        const applied = await client.callTool({ name: name + '_apply', arguments: { workspaceId: loaded.workspaceId, editId: summary.editId } }); expect(applied.isError).not.toBe(true);
+        expect(readFileSync(file, 'utf8')).not.toContain('unused');
+        await rt.revertLast({ workspaceId: loaded.workspaceId }); expect(readFileSync(file)).toEqual(original);
+      } finally { request.mockRestore(); }
+    });
+  }, 60_000);
+
+  it('startup read-only hides both cleanup applies while keeping previews', async () => {
+    await withCleanupClient(true, async client => {
+      const names = (await client.listTools()).tools.map(tool => tool.name);
+      for (const operation of ['organize_imports', 'remove_unused_imports']) { expect(names).toContain(operation + '_preview'); expect(names).not.toContain(operation + '_apply'); }
+      expect(names).not.toContain('apply_with_verify');
+    });
   });
 });
