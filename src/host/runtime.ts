@@ -274,6 +274,8 @@ export class Runtime {
       const preview = await this.supervisor.request<EditPreview>(entry.id, {
         ...rest, file, kind: 'renamePreview', previewSequence,
       });
+      // Close can discard the store during dispatch. Recheck the original ID even for implicit routing.
+      this.registry.resolve(entry.id, { mutating: false });
       // An editId that apply can never honour is worse than an error now: check BEFORE staging anything.
       const outside = preview.affectedFiles.filter((f) => this.#isOutsideRoot(f, entry.rootDir));
       if (outside.length > 0) throw new RenameOutsideRootError(outside, entry.rootDir);
