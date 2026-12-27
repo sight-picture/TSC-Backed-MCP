@@ -7,8 +7,9 @@ import { at } from './helpers/at.js';
 import { gate } from './helpers/gate.js';
 import { Runtime, WorkspaceLoadError } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
-import { WorkspaceIdRequiredError } from '../src/core/workspace-registry.js';
-import { EditStore, MAX_STAGED_PREVIEWS, PreconditionDriftError } from '../src/host/edit-store.js';
+import type { EditPreview } from '../src/core/types.js';
+import { UnknownWorkspaceError, WorkspaceIdRequiredError } from '../src/core/workspace-registry.js';
+import { EditStore, MAX_STAGED_PREVIEWS, PreconditionDriftError, UnknownEditIdError } from '../src/host/edit-store.js';
 import { echo } from '../src/core/request-errors.js';
 import { createRefusedWorkspace, REFUSED_TS_VERSION } from './helpers/refused-workspace.js';
 
@@ -605,31 +606,82 @@ describe('Runtime apply lifecycle', () => {
     expect(counts.at(-1)).toBe(MAX_STAGED_PREVIEWS - 1);
   });
 
-  it.each(['reply', 'sync'] as const)('closing during a held %s leaves no workspace or later sync', async phase => {
+  it.each([
+    ['reply', 'close alone'],
+    ['reply', 'close and reload with a sibling'],
+    ['sync', 'close alone'],
+  ] as const)('closing during a held %s leaves no old workspace or later sync (%s)', async (phase, scenario) => {
     const { workspaceId } = await rt.load(tsconfig);
+    const reload = scenario === 'close and reload with a sibling';
     const dispatch = rt.supervisor.request.bind(rt.supervisor);
     const ready = gate();
     const release = gate();
+    let heldEditId: string | undefined;
+    const stage = vi.spyOn(EditStore.prototype, 'stage');
     const request = vi.spyOn(rt.supervisor, 'request').mockImplementation(async (id, req) => {
-      const result = await dispatch(id, req);
-      if (req.kind === (phase === 'reply' ? 'renamePreview' : 'retainEdits')) {
-        ready.open();
-        await release.wait;
+      if (id !== workspaceId || req.kind !== (phase === 'reply' ? 'renamePreview' : 'retainEdits')) {
+        return dispatch(id, req);
       }
+      const result = await dispatch<EditPreview | { pinned: number }>(id, req);
+      if ('editId' in result) heldEditId = result.editId;
+      ready.open();
+      await release.wait;
       return result;
     });
-    const preview = rt.renamePreview({ workspaceId, file: idx(), position: pos('greet'), newName: 'salute' });
+    const syncs = () => request.mock.calls.filter(([, req]) => req.kind === 'retainEdits');
+    const rename = { file: idx(), position: pos('greet'), newName: 'salute' };
+    const preview = rt.renamePreview(reload ? rename : { ...rename, workspaceId });
+    let other: string | undefined;
+    let sibling: EditPreview | undefined;
     try {
       await ready.reached(preview);
+      if (reload) {
+        other = mkdtempSync(join(resolve('test/fixtures'), '.tmp-rt-'));
+        cpSync(resolve('test/fixtures/flat'), other, { recursive: true });
+        const loaded = await rt.load(join(other, 'tsconfig.json'));
+        sibling = await rt.renamePreview({
+          workspaceId: loaded.workspaceId, ...at(join(other, 'src/index.ts'), 'greet'), newName: 'hello',
+        });
+      }
       rt.close(workspaceId);
+      const replacement = reload ? await rt.load(tsconfig) : undefined;
+      const loaded = sibling && replacement ? [sibling.workspaceId, replacement.workspaceId] : [];
+      const stagedBefore = stage.mock.calls.length;
+      const syncedBefore = syncs().length;
       release.open();
-      await Promise.allSettled([preview]);
-      expect(rt.list()).toEqual([]);
+      if (phase === 'reply') {
+        await expect(preview).rejects.toBeInstanceOf(UnknownWorkspaceError);
+        await expect(preview).rejects.toMatchObject({ code: 'UnknownWorkspace', workspaceId, loaded });
+        expect(heldEditId).toEqual(expect.any(String));
+        expect(stagedBefore).toBe(reload ? 1 : 0);
+      } else {
+        await Promise.allSettled([preview]);
+      }
+      expect(rt.list()).toEqual(loaded.map(id => expect.objectContaining({ workspaceId: id, running: true })));
       expect(rt.supervisor.has(workspaceId)).toBe(false);
-      expect(request.mock.calls.filter(([, req]) => req.kind === 'retainEdits')).toHaveLength(phase === 'reply' ? 0 : 1);
+      expect(syncs().filter(([id]) => id === workspaceId)).toHaveLength(phase === 'reply' ? 0 : 1);
+      expect(syncs()).toHaveLength(syncedBefore);
+      expect(stage.mock.calls).toHaveLength(stagedBefore);
+
+      if (sibling && replacement && other) {
+        expect(replacement.workspaceId).not.toBe(workspaceId);
+        const apply = rt.renameApply({ workspaceId: replacement.workspaceId, editId: heldEditId! });
+        await expect(apply).rejects.toBeInstanceOf(UnknownEditIdError);
+        await expect(apply).rejects.toMatchObject({ reason: 'unknown', editId: heldEditId });
+        const fresh = await rt.renamePreview({ ...rename, workspaceId: replacement.workspaceId });
+        expect(syncs().at(-1)).toEqual([replacement.workspaceId, expect.objectContaining({ editIds: [fresh.editId] })]);
+        await rt.renameApply({ workspaceId: sibling.workspaceId, editId: sibling.editId });
+        expect(readFileSync(join(other, 'src/index.ts'), 'utf8')).toContain('function hello(');
+      }
     } finally {
       release.open();
       await Promise.allSettled([preview]);
+      stage.mockRestore();
+      request.mockRestore();
+      if (other) {
+        rt.dispose();
+        rmSync(other, { recursive: true, force: true });
+      }
     }
   });
 
