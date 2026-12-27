@@ -1,6 +1,6 @@
 # preview-summary-workspace — Bind preview summaries to the producing workspace
 
-**row:** `preview-summary-workspace` · **pri:** `Medium` · **size:** `M` · **verified:** `0a6538fad598e474a7ebf25b63085ab5b45512df` · **deps:** `preview-reply-after-close`
+**row:** `preview-summary-workspace` · **pri:** `Medium` · **size:** `M` · **verified:** `0a6538fad598e474a7ebf25b63085ab5b45512df`
 
 ## Anchors
 
