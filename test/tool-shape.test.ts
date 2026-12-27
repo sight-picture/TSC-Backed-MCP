@@ -24,6 +24,7 @@ import {
   symbolSearchResult,
   symbolsResult,
   typeCoverageResult,
+  testReferencesResult,
   unusedImportsResult,
   unusedSymbolsResult,
   usageResult,
@@ -36,6 +37,29 @@ import type { ModuleFact } from '../src/compiler/project.js';
 const root = resolve('test/fixtures/flat');
 const inside = normalizePath(resolve('test/fixtures/flat/src/index.ts'));
 const outside = normalizePath(resolve('test/fixtures/solution/src/app.ts'));
+
+it('groups both test projections safely under hostile keys and tracks both external endpoints', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tsc-reference-shape-'));
+  try {
+    for (const key of ['__proto__', 'constructor']) {
+      const file = join(dir, key);
+      writeFileSync(file, 'x');
+      for (const endpoint of ['test', 'production'] as const) {
+        const pair = endpoint === 'test' ? { test: file, production: outside } : { test: outside, production: file };
+        const result = testReferencesResult({
+          items: [{ ...pair, project: inside, kind: 'reference', symbol: 'x', start: 0, length: 1, text: 'x', line: 1, character: 1, src: 'x' }],
+          total: 1, omitted: 0, truncated: false, cap: 100, failed: [], projects: [inside], incomplete: true, incompleteProjects: [inside],
+        }, dir, endpoint);
+        expect(Object.getPrototypeOf(result.results)).toBeNull();
+        expect(result.results[key]).toMatchObject([endpoint === 'test' ? { production: outside } : { test: outside }]);
+        expect(result.external).toEqual([outside, inside]);
+        expect(result.incompleteProjects).toEqual([inside]);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 const rawHit = (file: string): RawHit => ({ file, start: 0, length: 5, line: 1, character: 1, text: 'greet', src: 'x' });
 const degraded = ['Write classification is unavailable.', 'Symbol kinds may be coarser.'];

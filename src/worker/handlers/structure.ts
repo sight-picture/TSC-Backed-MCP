@@ -1,13 +1,14 @@
 import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { withReadHandle } from '../../core/read-handle.js';
-import { relative, resolve } from 'node:path';
+import { normalizeTestGlob } from '../../tools/schema.js';
+import { isAbsolute, posix, relative, resolve } from 'node:path';
 import { typeCoverage as summarizeCoverage } from '../../analysis/type-coverage.js';
 import { duplicateCode } from '../../analysis/duplicate-code.js';
 import { importCycles } from '../../analysis/import-cycles.js';
 import { packageEntries, reachable, type Root, type CoverageGap, type Binding } from '../../analysis/unused-symbols.js';
 import { coupling } from '../../analysis/coupling.js';
 import { compileLayerRules, violatesLayerOrder } from '../../analysis/layer-rules.js';
-import { physicalRootLookup, type ModuleFact, type ModuleGraph, type ProjectHost } from '../../compiler/project.js';
+import { physicalRootLookup, type ModuleFact, type ModuleGraph, type ProjectHost, type TestReference } from '../../compiler/project.js';
 import { errorCodeOf } from '../../core/error-codes.js';
 import { ownerMap, NoOwnerError } from '../../core/ownership.js';
 import { USAGE_DEFAULT_CAP } from '../../core/results.js';
@@ -18,7 +19,7 @@ import { echo, InvalidArgumentError, InvalidTsconfigError, LineOutOfRangeError }
 import { buildKindNamer, type KindNamer } from '../../core/syntax-kind-names.js';
 import type { TsModule, TsNode } from '../../compiler/ts-types.js';
 import {
-  assertIsFile, assertOwnerHealthy, healthy, readerOf, refreshProjects, sourceOf,
+  assertIsFile, assertOwnerHealthy, healthy, hitFactory, readerOf, refreshProjects, sourceOf,
   type Handler, type WorkerRequest, type WorkerState,
 } from '../context.js';
 
@@ -124,10 +125,14 @@ function externalLookup(state: WorkerState) {
 
 function inRootFirst<T>(state: WorkerState, rows: T[], path: (row: T, isExternal: (file: string) => boolean) => string): T[] {
   const isExternal = externalLookup(state);
+  return partitionByContainment(rows, (row) => isExternal(path(row, isExternal)));
+}
+
+function partitionByContainment<T>(rows: T[], outsideRoot: (row: T) => boolean): T[] {
   const inside: T[] = [];
   const outside: T[] = [];
   for (const row of rows) {
-    (isExternal(path(row, isExternal)) ? outside : inside).push(row);
+    (outsideRoot(row) ? outside : inside).push(row);
   }
   return [...inside, ...outside];
 }
@@ -431,6 +436,133 @@ function getCouplingMetrics(state: WorkerState, req: WorkerRequest) {
 
 type Sources = { sources: Map<string, string>; aliases(file: string): string[] };
 
+function selectFiles(
+  request: SourceRequest & { graphs: Map<string, Sources> }, eligible: { has(key: string): boolean },
+  acceptsAlias: (key: string, project: string) => boolean,
+) {
+  const selected = new Set<string>();
+  for (const [key, file] of request.files) {
+    if (eligible.has(key)) {
+      selected.add(key);
+      continue;
+    }
+    const aliases: string[] = [];
+    for (const [name, graph] of request.graphs) {
+      for (const alias of graph.aliases(file)) {
+        if (acceptsAlias(pathKey(alias), name)) aliases.push(alias);
+      }
+    }
+    const match = uniqueAlias(file, distinctAliases(aliases));
+    if (!match) throw request.missingOwner(file);
+    selected.add(pathKey(match));
+  }
+  return selected;
+}
+
+type Endpoint = 'test' | 'production';
+
+function testClassifier(state: WorkerState, raw: unknown) {
+  if (raw === undefined) {
+    return (file: string) => {
+      const parts = normalizePath(file).split('/');
+      const leaf = parts.pop()!;
+      return parts.includes('__tests__') || leaf.includes('.test.') || leaf.includes('.spec.');
+    };
+  }
+  if (!Array.isArray(raw) || !raw.length) throw new InvalidArgumentError('testGlobs must be a nonempty array');
+  const patterns = new Set<string>();
+  for (const item of raw) {
+    const pattern = typeof item === 'string' ? normalizeTestGlob(item) : undefined;
+    if (!pattern) throw new InvalidArgumentError('testGlobs accepts only positive relative patterns with *, ? and whole-component **');
+    patterns.add(pattern);
+  }
+  const root = parentDir(state.tsconfigPath);
+  return (file: string) => {
+    const spelling = normalizePath(relative(root, file));
+    if (isAbsolute(spelling)) return false;
+    for (const pattern of patterns) if (posix.matchesGlob(spelling, pattern)) return true;
+    return false;
+  };
+}
+
+function compareText(a: string, b: string) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function compareReferences(a: TestReference, b: TestReference) {
+  return compareText(pathKey(a.test), pathKey(b.test)) || a.start - b.start || a.length - b.length ||
+    compareText(pathKey(a.production), pathKey(b.production)) || compareText(a.kind, b.kind) ||
+    compareText(a.symbol ?? '', b.symbol ?? '') || compareText(a.identity, b.identity);
+}
+
+function testRelation(host: ProjectHost, isTest: (file: string) => boolean, isExternal: (file: string) => boolean) {
+  const graph = host.testReferences(isTest);
+  const pairs = new Set<string>();
+  for (const fact of graph.references) pairs.add(JSON.stringify([pathKey(fact.test), pathKey(fact.production)]));
+  for (const site of graph.facts) {
+    markUnknownEdges(graph, site);
+    if (site.resolution !== 'file') continue;
+    const target = resolveTarget(graph, site.target);
+    if (target.kind !== 'member') continue;
+    const production = graph.sources.get(target.key)!;
+    if (isTest(production) || pairs.has(JSON.stringify([pathKey(site.source), target.key]))) continue;
+    graph.references.push({
+      test: site.source, production, start: site.start, length: site.length,
+      kind: 'import-only', symbol: null, identity: '',
+    });
+  }
+  graph.references.sort(compareReferences);
+  const external = new Set<string>();
+  for (const fact of graph.references) if (isExternal(fact.test)) external.add(fact.test);
+  return { ...graph, host, external };
+}
+
+function testReferences(state: WorkerState, req: WorkerRequest, endpoint: Endpoint) {
+  const isTest = testClassifier(state, req.testGlobs);
+  const request = sourceRequest(state, req, (host) => testRelation(host, isTest, externalLookup(state)));
+  for (;;) {
+    for (const file of request.files.values()) checkOwners(request, file);
+    assertSourceCoverage(request);
+    const eligible = new Set<string>();
+    for (const graph of request.graphs.values()) for (const key of graph.sources.keys()) eligible.add(key);
+    const selected = selectFiles(request, eligible, (key) => eligible.has(key));
+    const seen = new Set<string>();
+    const rows: (TestReference & { project: string })[] = [];
+    for (const [project, graph] of request.graphs) {
+      if (request.project && request.project !== project) continue;
+      for (const fact of graph.references) {
+        if (selected.size && !selected.has(pathKey(fact[endpoint]))) continue;
+        const key = JSON.stringify([pathKey(fact.test), pathKey(fact.production), fact.start, fact.length, fact.kind, fact.identity]);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        rows.push({ ...fact, project });
+      }
+    }
+    const ordered = partitionByContainment(rows, (fact) => request.graphs.get(fact.project)!.external.has(fact.test));
+    const { items, ...counts } = capList(ordered, request.cap);
+    const renderers = new Map<string, ReturnType<typeof hitFactory>>();
+    const rendered = [];
+    for (const fact of items) {
+      const { test, production, project, kind, symbol } = fact;
+      const hit = request.collect(project, () => {
+        let render = renderers.get(project);
+        if (!render) {
+          render = hitFactory();
+          renderers.set(project, render);
+        }
+        const { file, ...location } = render(request.graphs.get(project)!.host, test, fact.start, fact.length);
+        return { test: file, production, project, kind, symbol, ...location };
+      });
+      if (!hit) break;
+      rendered.push(hit);
+    }
+    // A failed renderer removed its graph. Re-select before refilling the cap.
+    if (rendered.length === items.length) return { items: rendered, ...counts, ...moduleCoverage(request) };
+  }
+}
+
+export type RawTestReferences = ReturnType<typeof testReferences>;
+
 function propertySelection(request: SourceRequest & { graphs: Map<string, Sources> }, globalExact = false) {
   const { graphs, project, files, owners } = request;
   for (const file of files.values()) checkOwners(request, file);
@@ -450,23 +582,7 @@ function propertySelection(request: SourceRequest & { graphs: Map<string, Source
     }
   }
 
-  const selected = new Set<string>();
-  for (const [key, file] of files) {
-    if (eligible.has(key)) {
-      selected.add(key);
-      continue;
-    }
-    const aliases: string[] = [];
-    for (const [name, graph] of graphs) {
-      if (project && !globalExact && name !== project) continue;
-      for (const alias of graph.aliases(file)) {
-        if (eligible.get(pathKey(alias)) === name) aliases.push(alias);
-      }
-    }
-    const match = uniqueAlias(file, distinctAliases(aliases));
-    if (!match) throw request.missingOwner(file);
-    selected.add(pathKey(match));
-  }
+  const selected = selectFiles(request, eligible, (key, name) => eligible.get(key) === name);
 
   const allEligible = project && globalExact ? new Map(eligible) : eligible;
   if (project && globalExact) {
@@ -818,6 +934,8 @@ export const STRUCTURE_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, 
   ['getCouplingMetrics', getCouplingMetrics],
   ['findCircularImports', findCircularImports],
   ['findDuplicatedCode', findDuplicatedCode],
+  ['testReferenceMap', (state, req) => testReferences(state, req, 'test')],
+  ['testRelatedFiles', (state, req) => testReferences(state, req, 'production')],
   ['typeCoverage', typeCoverage],
   ['findUnusedImports', findUnusedImports],
   ['findUnusedSymbols', findUnusedSymbols],

@@ -192,6 +192,21 @@ export class ProjectHost {
     return { sources, aliases: eligibleAliases, facts, incomplete: facts.some((fact) => fact.incomplete) };
   }
 
+  testReferences(isTest: (file: string) => boolean) {
+    const { program, members, sources, aliases, eligibleAliases } = this.programMembers();
+    const graph: ModuleGraph = { sources, aliases: eligibleAliases, facts: [], incomplete: false };
+    const references: TestReference[] = [];
+    const checker = program.getTypeChecker();
+    for (const source of members.values()) {
+      if (!isTest(source.fileName)) continue;
+      const roots = attachedRoots(this.ts, source);
+      scanModules(this.ts, program, source, this.node.path, sources, aliases, graph.facts, roots);
+      scanReferences(this.ts, checker, source, roots, graph, isTest, references);
+    }
+    graph.incomplete ||= graph.facts.some((fact) => fact.incomplete);
+    return { ...graph, references };
+  }
+
   unusedSymbols() {
     const snapshot = this.programMembers();
     const facts = scanUnused(this.ts, this.getLanguageService(), snapshot.program, snapshot.members, this.modules(snapshot));
@@ -394,28 +409,30 @@ function markJsxUses(
   if (ts.isJsxOpeningFragment(node)) mark(node.parent);
 }
 
+function attachedRoots(ts: TsModule, source: TsSourceFile) {
+  if (!(source.flags & ts.NodeFlags.JavaScriptFile)) return [source];
+  const docs = new Set<TsNode>();
+  const stack: TsNode[] = [source];
+  while (stack.length) {
+    const node = stack.pop()!;
+    // Direct children include earlier comments and EOF attachments.
+    for (const child of node.getChildren(source)) {
+      if (child.kind === ts.SyntaxKind.JSDoc) docs.add(child);
+    }
+    ts.forEachChild(node, (child) => { stack.push(child); });
+  }
+  return [source, ...docs];
+}
+
 function scanUnusedImports(
   ts: TsModule, checker: TsChecker, options: object, source: TsSourceFile, facts: ImportFact[],
 ) {
   const groups: NonNullable<ReturnType<typeof importGroup>>[] = [];
   const used = new Set<TsSymbol>();
-  const docs = new Set<TsNode>();
-  const stack: TsNode[] = [source];
+  const stack = attachedRoots(ts, source);
   const visit = (node: TsNode) => { stack.push(node); };
-  // Join after the walk so even references preceding the declaration count.
-  let discoverDocs = !!(source.flags & ts.NodeFlags.JavaScriptFile);
-  while (stack.length || (discoverDocs && docs.size)) {
-    if (!stack.length) {
-      discoverDocs = false;
-      for (const root of docs) stack.push(root);
-    }
+  while (stack.length) {
     const node = stack.pop()!;
-    if (discoverDocs) {
-      // getJSDocTags filters earlier comments. Direct roots include them and EOF attachments.
-      for (const child of node.getChildren(source)) {
-        if (child.kind === ts.SyntaxKind.JSDoc) docs.add(child);
-      }
-    }
     ts.forEachChild(node, visit);
     if (ts.isImportDeclaration(node) || ts.isJSDocImportTag(node) || ts.isImportEqualsDeclaration(node)) {
       const group = importGroup(ts, checker, source, node);
@@ -648,18 +665,33 @@ function scanTypeCoverage(ts: TsModule, checker: TsChecker, source: TsSourceFile
 
 type FieldKey = string | number;
 
-function fieldKey(ts: TsModule, checker: TsChecker, key: TsNode): FieldKey | undefined {
-  // Literal names in patterns are declarations. Their location type can be the
-  // field's value type, so use the compiler's normalized literal text directly.
+type MemberKey = FieldKey | { escapedName: unknown };
+
+function typeKey(ts: TsModule, type: TsType): MemberKey | undefined {
+  if (type.isStringLiteral() || type.isNumberLiteral()) return type.value;
+  if (type.flags & ts.TypeFlags.UniqueESSymbol) return { escapedName: (type as TsUniqueSymbolType).escapedName };
+}
+
+function memberKey(ts: TsModule, checker: TsChecker, key: TsNode) {
+  // Pattern names can have the field's value type. Prefer the literal itself.
   if (ts.isStringLiteralLike(key)) return key.text;
   if (ts.isNumericLiteral(key)) return Number(key.text);
-  const literal = checker.getTypeAtLocation(key);
-  if (literal.isStringLiteral() || literal.isNumberLiteral()) return literal.value;
+  return typeKey(ts, checker.getTypeAtLocation(key));
+}
+
+function fieldKey(ts: TsModule, checker: TsChecker, key: TsNode) {
+  const result = memberKey(ts, checker, key);
+  return typeof result === 'object' ? undefined : result;
+}
+
+function memberKeyForName(ts: TsModule, checker: TsChecker, name: TsNode) {
+  if (ts.isIdentifier(name)) return name.text;
+  return memberKey(ts, checker, ts.isComputedPropertyName(name) ? name.expression : name);
 }
 
 function namedKey(ts: TsModule, checker: TsChecker, name: TsNode) {
-  if (ts.isIdentifier(name)) return name.text;
-  return fieldKey(ts, checker, ts.isComputedPropertyName(name) ? name.expression : name);
+  const result = memberKeyForName(ts, checker, name);
+  return typeof result === 'object' ? undefined : result;
 }
 
 // A missing alternative invalidates the whole projection. Never let a known
@@ -714,10 +746,18 @@ function tupleRemainder(ts: TsModule, checker: TsChecker, source: TsType, positi
   return values;
 }
 
-function propertyValues(ts: TsModule, checker: TsChecker, source: TsType, key: FieldKey) {
-  const text = String(key);
-  const property = checker.getPropertyOfType(source, text);
+function lookupProperty(checker: TsChecker, source: TsType, key: MemberKey) {
+  // getPropertyOfType escapes its input. Unique symbols and private names already carry compiler identity.
+  return typeof key === 'object'
+    ? checker.getPropertiesOfType(source).find((property) => property.escapedName === key.escapedName)
+    : checker.getPropertyOfType(source, String(key));
+}
+
+function propertyValues(ts: TsModule, checker: TsChecker, source: TsType, key: MemberKey) {
+  const property = lookupProperty(checker, source, key);
   if (property) return [checker.getTypeOfSymbol(property)];
+  if (typeof key === 'object') return [];
+  const text = String(key);
   const numeric = String(Number(text)) === text;
   if (numeric && checker.isTupleType(source)) return tupleRemainder(ts, checker, source, Number(text));
 
@@ -787,25 +827,30 @@ function arrayProjection(ts: TsModule, checker: TsChecker, sources: Sources) {
   });
 }
 
-function sharedField(ts: TsModule, checker: TsChecker, sources: Sources, key: FieldKey | TsSymbol) {
-  // getRootSymbols omits union arms with no declared property, including
-  // dictionaries. Resolve each arm first, preserving the private name's identity.
-  let field: TsSymbol | undefined;
+function sharedProperty(
+  checker: TsChecker, sources: Sources, key: MemberKey, resolve: (property: TsSymbol | undefined) => TsSymbol | undefined,
+) {
+  // Root symbols alone omit union arms with no declared property.
+  let result: TsSymbol | undefined;
   for (const source of sources) {
-    const property = typeof key === 'object'
-      ? checker.getPropertiesOfType(source).find((candidate) => candidate.escapedName === key.escapedName)
-      : checker.getPropertyOfType(source, String(key));
-    const root = instanceField(ts, checker, property);
-    if (!root || (field && root !== field)) return;
-    field = root;
+    const root = resolve(lookupProperty(checker, source, key));
+    if (!root || (result && root !== result)) return;
+    result = root;
   }
-  return field;
+  return result;
 }
+
+function sharedField(ts: TsModule, checker: TsChecker, sources: Sources, key: MemberKey) {
+  return sharedProperty(checker, sources, key, (property) => instanceField(ts, checker, property));
+}
+
+type PatternVisitor = (name: TsNode, sources: Sources, key: MemberKey | undefined) => void;
 
 // The checker treats a nested default as a new assignment or merges its
 // initializer into a binding. Carry the enclosing source past that boundary.
 function patternFields(
-  ts: TsModule, checker: TsChecker, target: TsNode, defaults: Set<TsNode>, add: (symbol: TsSymbol | undefined) => void,
+  ts: TsModule, checker: TsChecker, target: TsNode, defaults: Set<TsNode>,
+  resolve: typeof memberKeyForName, visit: PatternVisitor,
 ) {
   // Undefined delegates to the checker. An empty set is unresolved and stays so.
   const stack: { pattern: TsNode; sources?: Sources; offset: number }[] = [{ pattern: target, offset: 0 }];
@@ -852,8 +897,8 @@ function patternFields(
         const name = element ? element.propertyName ?? element.name
           : ts.isShorthandPropertyAssignment(child) || ts.isPropertyAssignment(child) ? child.name : undefined;
         if (!name) return;
-        const key = namedKey(ts, checker, name);
-        if (key !== undefined) add(sharedField(ts, checker, source(), key));
+        const key = resolve(ts, checker, name);
+        if (key !== undefined || ts.isComputedPropertyName(name)) visit(name, source(), key);
         const nested = element?.name ?? (ts.isPropertyAssignment(child) ? child.initializer : undefined);
         if (nested) {
           descend(nested, !!element?.initializer, () => key === undefined ? new Set()
@@ -861,6 +906,19 @@ function patternFields(
         }
       });
     }
+  }
+}
+
+function visitPattern(
+  ts: TsModule, checker: TsChecker, node: TsNode, defaults: Set<TsNode>,
+  resolve: typeof memberKeyForName, visit: PatternVisitor,
+) {
+  if ((ts.isObjectBindingPattern(node) || ts.isArrayBindingPattern(node)) && !ts.isBindingElement(node.parent)) {
+    patternFields(ts, checker, node, defaults, resolve, visit);
+  } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && !defaults.has(node)) {
+    patternFields(ts, checker, node.left, defaults, resolve, visit);
+  } else if (ts.isForOfStatement(node)) {
+    patternFields(ts, checker, node.initializer, defaults, resolve, visit);
   }
 }
 
@@ -885,12 +943,10 @@ function methodFields(ts: TsModule, checker: TsChecker, method: TsSignatureDecla
         const sources = alternatives(ts, checker, [checker.getTypeAtLocation(node.expression)]);
         add(sharedField(ts, checker, sources, key));
       }
-    } else if ((ts.isObjectBindingPattern(node) || ts.isArrayBindingPattern(node)) && !ts.isBindingElement(node.parent)) {
-      patternFields(ts, checker, node, defaults, add);
-    } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && !defaults.has(node)) {
-      patternFields(ts, checker, node.left, defaults, add);
-    } else if (ts.isForOfStatement(node)) {
-      patternFields(ts, checker, node.initializer, defaults, add);
+    } else {
+      visitPattern(ts, checker, node, defaults, namedKey, (_name, sources, key) => {
+        if (key !== undefined) add(sharedField(ts, checker, sources, key));
+      });
     }
     ts.forEachChild(node, (child) => { stack.push(child); });
   }
@@ -981,6 +1037,7 @@ function scanModules(
   sources: Map<string, string>,
   aliases: (file: string) => TsSourceFile[],
   facts: ModuleFact[],
+  roots?: TsNode[],
 ): void {
   const index = new LineIndex(source.text);
   const checker = program.getTypeChecker();
@@ -1012,15 +1069,172 @@ function scanModules(
       !aliases(target).some((member) => sources.has(pathKey(member.fileName)));
     facts.push({ ...site, resolution: 'file', specifier, target, externalLibrary, incomplete });
   };
-  const pending: TsNode[] = [source];
+  const pending = roots ? [...roots] : [source];
+  const seen = new Set<number>();
   while (pending.length) {
     const node = pending.pop()!;
-    const use = moduleUse(ts, checker, node);
-    if (use) record(use);
+    const use = roots && ts.isJSDocImportTag(node)
+      ? { kind: 'import' as const, typeOnly: true, argument: node.moduleSpecifier }
+      : moduleUse(ts, checker, node);
+    if (use && (!roots || (use.kind !== 'export' && !seen.has(use.argument.getStart(source))))) {
+      if (roots) seen.add(use.argument.getStart(source));
+      record(use);
+    }
     const children: TsNode[] = [];
     ts.forEachChild(node, (child) => { children.push(child); });
     for (let i = children.length - 1; i >= 0; i--) pending.push(children[i]!);
   }
+}
+
+function canonicalSymbol(ts: TsModule, checker: TsChecker, symbol: TsSymbol) {
+  return checker.getExportSymbolOfSymbol(
+    symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol,
+  );
+}
+
+export type TestReference = {
+  test: string;
+  production: string;
+  start: number;
+  length: number;
+  kind: 'reference' | 'import-only';
+  symbol: string | null;
+  identity: string;
+};
+
+function referenceRoot(ts: TsModule, checker: TsChecker, symbol: TsSymbol | undefined) {
+  if (!symbol) return;
+  const resolved = canonicalSymbol(ts, checker, symbol);
+  if ((symbol.flags & ts.SymbolFlags.Alias) && !resolved.declarations?.length) return;
+  const roots = checker.getRootSymbols(resolved);
+  const root = roots[0] && canonicalSymbol(ts, checker, roots[0]);
+  if (root && roots.every((item) => canonicalSymbol(ts, checker, item) === root)) return root;
+}
+
+function declarationName(ts: TsModule, checker: TsChecker, source: TsSourceFile, root: TsSymbol, declaration: TsNode) {
+  const name = ts.getNameOfDeclaration(declaration);
+  if (name && ts.isComputedPropertyName(name)) {
+    const key = memberKey(ts, checker, name.expression);
+    if (typeof key === 'string' || typeof key === 'number') return String(key);
+    return source.text.slice(name.getStart(source), name.end);
+  }
+  if (name && (ts.isIdentifier(name) || ts.isPrivateIdentifier(name) || ts.isStringLiteralLike(name) || ts.isNumericLiteral(name))) {
+    return name.text;
+  }
+  return root.name;
+}
+
+function indexedMembers(
+  ts: TsModule, checker: TsChecker, object: TsNode, index: TsNode,
+  member: PatternVisitor,
+) {
+  const sources = alternatives(ts, checker, [checker.getTypeFromTypeNode(object)]);
+  const pending = [index];
+  while (pending.length) {
+    const leaf = pending.pop()!;
+    if (ts.isParenthesizedTypeNode(leaf)) {
+      pending.push(leaf.type);
+    } else if (ts.isUnionTypeNode(leaf)) {
+      for (const type of leaf.types) pending.push(type);
+    } else {
+      const anchor = ts.isLiteralTypeNode(leaf) ? leaf.literal : ts.isTypeQueryNode(leaf) ? leaf.exprName : leaf;
+      const key = ts.isLiteralTypeNode(leaf)
+        ? memberKey(ts, checker, anchor)
+        : typeKey(ts, checker.getTypeFromTypeNode(leaf));
+      member(anchor, sources, key);
+    }
+  }
+}
+
+function scanReferences(
+  ts: TsModule, checker: TsChecker, source: TsSourceFile, roots: TsNode[], graph: ModuleGraph,
+  isTest: (file: string) => boolean, references: TestReference[],
+) {
+  const ignored = new Set<TsNode>();
+  const defaults = new Set<TsNode>();
+  const names = buildKindNamer(ts.SyntaxKind);
+  const origins = new Map<TsSymbol, { production: string; symbol: string; identity: string } | undefined>();
+  const origin = (root: TsSymbol) => {
+    const declarations = root.declarations?.filter((node) => {
+      const production = graph.sources.get(pathKey(node.getSourceFile().fileName));
+      return production !== undefined && !isTest(production) && node !== node.getSourceFile();
+    });
+    if (!declarations?.length) return;
+    const file = declarations[0]!.getSourceFile();
+    const production = graph.sources.get(pathKey(file.fileName))!;
+    if (declarations.some((node) => pathKey(node.getSourceFile().fileName) !== pathKey(file.fileName))) {
+      graph.incomplete = true;
+      return;
+    }
+    const sorted = [...declarations].sort((a, b) => a.getStart(file) - b.getStart(file) || a.end - b.end);
+    const symbol = declarationName(ts, checker, file, root, sorted[0]!);
+    const identity = JSON.stringify(sorted.map((node) => [node.getStart(file), node.end]));
+    return { production, symbol, identity };
+  };
+  const add = (anchor: TsNode, root: TsSymbol) => {
+    if (!origins.has(root)) origins.set(root, origin(root));
+    const target = origins.get(root);
+    if (!target) return;
+    const start = anchor.getStart(source);
+    references.push({ test: source.fileName, start, length: anchor.end - start, kind: 'reference', ...target });
+  };
+  const member: PatternVisitor = (anchor, sources, key) => {
+    if (key === undefined) {
+      for (const source of sources) {
+        if (source.symbol?.declarations?.some((node) => node === node.getSourceFile() || ts.isModuleDeclaration(node))) {
+          graph.incomplete = true;
+          break;
+        }
+      }
+      return;
+    }
+    const root = sharedProperty(checker, sources, key, (symbol) => referenceRoot(ts, checker, symbol));
+    if (!root) {
+      graph.incomplete = true;
+      return;
+    }
+    const location = ts.isLiteralTypeNode(anchor.parent) ? checker.getSymbolAtLocation(anchor) : undefined;
+    if (location && referenceRoot(ts, checker, location) !== root) {
+      graph.incomplete = true;
+      return;
+    }
+    add(anchor, root);
+  };
+  const visit = (node: TsNode) => {
+    if (ts.isImportDeclaration(node) || ts.isJSDocImportTag(node) || ts.isImportEqualsDeclaration(node) ||
+        ts.isExportDeclaration(node) || ts.isExportSpecifier(node)) return;
+    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+      const receiver = checker.getTypeAtLocation(node.expression);
+      const anchor = ts.isPropertyAccessExpression(node) ? node.name : node.argumentExpression;
+      const key = ts.isElementAccessExpression(node) ? memberKey(ts, checker, anchor)
+        : ts.isPrivateIdentifier(anchor) ? checker.getSymbolAtLocation(anchor)
+        : ts.isIdentifier(anchor) ? anchor.text : undefined;
+      member(anchor, alternatives(ts, checker, [receiver]), key);
+      if (ts.isPropertyAccessExpression(node)) ignored.add(anchor);
+    } else if (ts.isIndexedAccessTypeNode(node)) {
+      indexedMembers(ts, checker, node.objectType, node.indexType, member);
+    } else {
+      visitPattern(ts, checker, node, defaults, memberKeyForName, (name, sources, key) => {
+        if (!ts.isComputedPropertyName(name) && !ts.isShorthandPropertyAssignment(name.parent)) ignored.add(name);
+        member(ts.isComputedPropertyName(name) ? name.expression : name, sources, key);
+      });
+    }
+    if (ts.isIdentifier(node) && !ignored.has(node)) {
+      const parent = node.parent;
+      const role = names(parent.kind);
+      if (role !== 'LabeledStatement' && role !== 'BreakStatement' && role !== 'ContinueStatement' &&
+          role !== 'JsxAttribute' && (ts.isShorthandPropertyAssignment(parent) || ts.getNameOfDeclaration(parent) !== node)) {
+        const symbol = ts.isShorthandPropertyAssignment(parent)
+          ? checker.getShorthandAssignmentValueSymbol(parent) : symbolAt(ts, checker, node);
+        const root = referenceRoot(ts, checker, symbol);
+        if (root) add(node, root);
+        else if (symbol || (ts.isQualifiedName(parent) && parent.right === node)) graph.incomplete = true;
+      }
+    }
+    ts.forEachChild(node, (child) => { pending.push(child); });
+  };
+  const pending = [...roots];
+  while (pending.length) visit(pending.pop()!);
 }
 
 function outputSources(ts: TsModule, configFilePath: string, program: TsProgram, members: Map<string, TsSourceFile>) {
@@ -1068,9 +1282,7 @@ function scanUnused(
   const locals: (Site & { code: number })[] = [];
   const coverage: CoverageGap[] = [];
   const fresh = (): Binding => ({ edges: new Set() });
-  const canonical = (symbol: TsSymbol) => checker.getExportSymbolOfSymbol(
-    symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol,
-  );
+  const canonical = (symbol: TsSymbol) => canonicalSymbol(ts, checker, symbol);
   const assignmentOwners = new Map<TsNode, Binding>();
   const assignment = (node: TsNode) => {
     let target = assignmentOwners.get(node);

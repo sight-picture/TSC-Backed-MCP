@@ -6,6 +6,8 @@ import { documentSymbolsTool } from './document-symbols.js';
 import { enclosingSymbolTool } from './enclosing-symbol.js';
 import { findCircularImportsTool } from './find-circular-imports.js';
 import { findDuplicatedCodeTool } from './find-duplicated-code.js';
+import { testReferenceMapTool } from './test-reference-map.js';
+import { testRelatedFilesTool } from './test-related-files.js';
 import { typeCoverageTool } from './type-coverage.js';
 import { findUnusedImportsTool } from './find-unused-imports.js';
 import { findUnusedSymbolsTool } from './find-unused-symbols.js';
@@ -54,6 +56,8 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   findCircularImportsTool,
   findDuplicatedCodeTool,
   findUnusedImportsTool,
+  testReferenceMapTool,
+  testRelatedFilesTool,
   typeCoverageTool,
   findUnusedSymbolsTool,
   checkLayerViolationsTool,

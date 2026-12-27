@@ -1,7 +1,7 @@
 import { isAbsolute, relative, resolve } from 'node:path';
 import type {
   RawDuplicatedCode, RawCircularImports, RawCohesionMetrics, RawComplexityMetrics, RawCouplingMetrics, RawLayerViolations,
-  RawModuleDependencies, RawProjectGraph, RawUnusedImports, RawUnusedSymbols, RawTypeCoverage,
+  RawModuleDependencies, RawProjectGraph, RawUnusedImports, RawUnusedSymbols, RawTypeCoverage, RawTestReferences,
 } from '../worker/handlers/structure.js';
 import type { DiagnosticReport, Summary } from '../core/diagnostics-summary.js';
 import type { ChainLink } from '../core/enclosing.js';
@@ -103,6 +103,18 @@ export function projectGraphResult(raw: RawProjectGraph, rootDir: string) {
     ...row, project: path(row.project), references: row.references?.map(path) ?? null,
   }));
   return { results, ...envelope(raw) };
+}
+
+export function testReferencesResult(raw: RawTestReferences, rootDir: string, endpoint: 'test' | 'production') {
+  const { path, envelope } = graphPaths(rootDir);
+  const results: Record<string, object[]> = Object.create(null);
+  for (const { test, production, project, ...hit } of raw.items) {
+    const key = path(endpoint === 'test' ? test : production);
+    const counterpart = endpoint === 'test' ? { production: path(production) } : { test: path(test) };
+    (results[key] ??= []).push({ ...counterpart, project: path(project), ...hit });
+  }
+  const incompleteProjects = raw.incompleteProjects.map(path);
+  return { results, incompleteProjects, ...envelope(raw) };
 }
 
 export function moduleDependenciesResult(raw: RawModuleDependencies, rootDir: string) {

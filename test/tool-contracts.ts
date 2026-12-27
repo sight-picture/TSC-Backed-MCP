@@ -1,5 +1,8 @@
 import { expect } from 'vitest';
 import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { testReferenceMapTool } from '../src/tools/test-reference-map.js';
+import { testRelatedFilesTool } from '../src/tools/test-related-files.js';
 import { at } from './helpers/at.js';
 import { normalizePath } from '../src/core/paths.js';
 import { callersCalleesTool } from '../src/tools/callers-callees.js';
@@ -56,7 +59,41 @@ const located = (grouped: Record<string, Hit[]>) =>
   Object.fromEntries(Object.entries(grouped).map(([f, hs]) => [f, hs.map((h) => ({ text: h.text, line: h.line }))]));
 const lineOf = (dir: string, file: string, needle: string, nth = 1) => at(src(dir, file), needle, nth).line;
 
+function referenceContract(name: string): Contract {
+  const forward = name === 'test_reference_map';
+  const test = 'src/use.ts';
+  const production = 'src/shapes.ts';
+  const key = forward ? test : production;
+  return {
+    name: name + ' reports direct oop uses at the test spans',
+    tool: forward ? testReferenceMapTool : testRelatedFilesTool,
+    args: () => ({ testGlobs: [test], files: [key] }),
+    check: (response, dir) => {
+      const source = readFileSync(join(dir, test), 'utf8').replace(/^\uFEFF/, '');
+      const hits = [
+        [3, 24, 'Base'], [4, 5, 'name'], [5, 23, 'name'], [6, 12, 'greet'],
+        [10, 18, 'Derived'], [13, 22, 'Shape'], [13, 37, 'Base'],
+      ] as const;
+      expect(response).toEqual({
+        results: { [key]: hits.map(([line, character, text]) => {
+          let start = 0;
+          for (let n = 1; n < line; n++) start = source.indexOf('\n', start) + 1;
+          start += character - 1;
+          expect(source.slice(start, start + text.length)).toBe(text);
+          return {
+            project: 'tsconfig.json', kind: 'reference', symbol: text, text, line, character, start,
+            length: text.length, src: source.split(/\r?\n/)[line - 1]!.trim(), ...(forward ? { production } : { test }),
+          };
+        }) },
+        projects: ['tsconfig.json'], incompleteProjects: [], incomplete: false, total: 7, omitted: 0, truncated: false,
+      });
+    },
+  };
+}
+
 export const CONTRACTS: Contract[] = [
+  referenceContract('test_reference_map'),
+  referenceContract('test_related_files'),
   {
     name: 'project_graph counts all five configured oop roots once',
     tool: projectGraphTool,

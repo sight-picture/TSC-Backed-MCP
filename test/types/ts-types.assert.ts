@@ -38,6 +38,10 @@ type Ours = {
   TsExternalReference: ours.TsExternalReference;
   TsImportType: ours.TsImportType;
   TsLiteralType: ours.TsLiteralType;
+  TsIndexedAccessType: ours.TsIndexedAccessType;
+  TsParenthesizedType: ours.TsParenthesizedType;
+  TsUnionTypeNode: ours.TsUnionTypeNode;
+  TsTypeQuery: ours.TsTypeQuery;
   TsCallExpression: ours.TsCallExpression;
   TsSignatureDeclaration: ours.TsSignatureDeclaration;
   TsBinaryExpression: ours.TsBinaryExpression;
@@ -132,6 +136,10 @@ type Real = {
   TsExternalReference: real.ExternalModuleReference;
   TsImportType: real.ImportTypeNode;
   TsLiteralType: real.LiteralTypeNode;
+  TsIndexedAccessType: real.IndexedAccessTypeNode;
+  TsParenthesizedType: real.ParenthesizedTypeNode;
+  TsUnionTypeNode: real.UnionTypeNode;
+  TsTypeQuery: real.TypeQueryNode;
   TsCallExpression: real.CallExpression;
   TsSignatureDeclaration: real.SignatureDeclaration;
   TsBinaryExpression: real.BinaryExpression;
