@@ -344,6 +344,102 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     await checkPair(rt, source, [[source.lastIndexOf('e'), 'e', 'default']]);
   }, 60_000);
 
+  it.each([
+    ['({v}=obj);', [[2, 'v', 'v'], [2, 'v', 'v'], [5, 'obj', 'obj']]],
+    ['({v}={v:1});', [[2, 'v', 'v']]],
+  ] as [string, Expected[]][])('test references retain the shorthand write in %s independently of the source property', async (source, hits) => {
+    const { rt, write, load } = solution();
+    write(production, 'let v=0; const obj={v:1};');
+    write(test, source);
+    await load();
+    await checkPair(rt, source, hits);
+  }, 60_000);
+
+  // Each syntax reaches a different selection path. The key is a real use in every case.
+  it.each([
+    ['* as ns', 'const {[k]:a}=ns;'],
+    ['* as ns', 'let a=0; ({[k]:a}=ns);'],
+    ['* as ns', 'type R=typeof ns[typeof k];'],
+    ['{N}', 'N[k];'],
+  ])('test references report unresolved namespace selection in %s with %s before filtering', async (binding, body) => {
+    const { rt, write, load } = solution();
+    write(production, 'export const v=1,w=2; export namespace N { export const v=1,w=2; }');
+    write('src/key.ts', "export declare const k: 'v' | 'w';");
+    const source = "import " + binding + " from './p'; import {k} from './key';\n" + body;
+    write(test, source);
+    await load();
+    const key = expectedHit(source, [source.lastIndexOf('k'), 'k', 'k']);
+    const other = binding === '{N}'
+      ? expectedHit(source, [source.lastIndexOf('N'), 'N', 'N'])
+      : expectedHit(source, [source.indexOf("'./p'"), "'./p'", null]);
+    for (const name of directions) {
+      const forward = name === 'test_reference_map';
+      const query = referenceTool(rt, name);
+      const first = { ...other, ...(forward ? { production } : { test }) };
+      const second = { ...key, ...(forward ? { production: 'src/key.ts' } : { test }) };
+      const coverage = { incomplete: true, incompleteProjects: [app] };
+      expect(await query({})).toMatchObject({
+        ...coverage, total: 2, results: forward ? { [test]: [first, second] } : { [production]: [first], 'src/key.ts': [second] },
+      });
+      expect(await query({ files: [forward ? test : 'src/key.ts'], cap: 1 })).toMatchObject(coverage);
+    }
+  }, 60_000);
+
+  it('test references normalize computed string and numeric declaration names', async () => {
+    const { rt, write, load } = solution();
+    write(production, "export const obj={['a']:1,[0x7]:2};");
+    const source = "import {obj} from './p';\nobj.a; obj[7];";
+    write(test, source);
+    await load();
+    await checkPair(rt, source, [
+      [source.indexOf('obj.a'), 'obj', 'obj'], [source.indexOf('.a') + 1, 'a', 'a'],
+      [source.indexOf('obj['), 'obj', 'obj', 2], [source.indexOf('7'), '7', '7'],
+    ]);
+  }, 60_000);
+
+  it('test references exclude implicit library merges but flag merged eligible origins', async () => {
+    const { rt, write, load } = solution();
+    write(production, 'let v=1; interface Shared { a: number }');
+    write('src/q.ts', 'interface Shared { b: number }');
+    const source = 'Math.round(v); Promise.resolve(v);';
+    write(test, source);
+    await load();
+    const uses: Expected[] = [[source.indexOf('v'), 'v', 'v'], [source.lastIndexOf('v'), 'v', 'v', 2]];
+    await checkPair(rt, source, uses);
+    const merged = source + ' type T = Shared;';
+    write(test, merged);
+    await checkPair(rt, merged, uses, { incomplete: true });
+  }, 60_000);
+
+  it.each(['absent local', 'ambiguous physical', 'absent external'])('test references cover a resolved %s target under noResolve', async (kind) => {
+    const { rt, dir, write, link, load, modules } = solution();
+    const external = kind === 'absent external';
+    const files = [test, production];
+    const specifier = external ? 'library' : './missing';
+    write(production, 'export const v=1;');
+    if (external) {
+      mkdirSync(join(dir, 'node_modules/library'), { recursive: true });
+      write('node_modules/library/index.d.ts', 'export {};');
+    } else {
+      write('src/missing.ts', 'export {};');
+      if (kind === 'ambiguous physical') {
+        for (const alias of ['left', 'right']) {
+          link('src', alias);
+          files.push(alias + '/missing.ts');
+        }
+      }
+    }
+    write(app, { files, compilerOptions: { ...aliasOptions, noResolve: true } });
+    const source = "import './p'; import '" + specifier + "';";
+    write(test, source);
+    await load();
+    const target = external ? 'node_modules/library/index.d.ts' : 'src/missing.ts';
+    expect(await modules({ files: [test] })).toMatchObject({
+      results: { [test]: [expect.anything(), expect.objectContaining({ target, externalLibrary: external })] },
+    });
+    await checkPair(rt, source, [[source.indexOf("'./p'"), "'./p'", null]], { cap: 1, incomplete: !external });
+  }, 60_000);
+
   it('distinguishes attached JSDoc module sites, aliases and indexed uses from comments', async () => {
     const { rt, dir, write, load } = solution();
     const config = JSON.parse(readFileSync(join(dir, app), 'utf8'));
@@ -435,15 +531,35 @@ describe.each(VERSIONS)('TypeScript %s', (version) => {
     }
   }, 60_000);
 
-  it('counts late reference evidence before applying the common occurrence cap', async () => {
+  it('test references count a second target first used after the common occurrence cap', async () => {
     const { rt, write, load } = solution();
     write(production, 'export const v = 1;');
-    const prefix = "import { v } from './p';\n";
-    const source = prefix + 'v;\n'.repeat(501);
+    write('src/q.ts', 'export const q = 2;');
+    const prefix = "import { v } from './p'; import { q } from './q';\n";
+    const source = prefix + 'v;\n'.repeat(501) + 'q;';
     write(test, source);
     await load();
     const hits: Expected[] = Array.from({ length: 501 }, (_, i) => [prefix.length + 3 * i, 'v', 'v']);
-    for (const cap of [undefined, 1, 500]) await checkPair(rt, source, hits, { cap });
+    const late = expectedHit(source, [source.lastIndexOf('q'), 'q', 'q']);
+    for (const name of directions) {
+      const forward = name === 'test_reference_map';
+      const query = referenceTool(rt, name);
+      for (const cap of [undefined, 1, 500]) {
+        const count = cap ?? 100;
+        const selected = hits.slice(0, count).map((hit) => ({
+          ...expectedHit(source, hit), ...(forward ? { production } : { test }),
+        }));
+        expect(await query({ cap })).toEqual({
+          total: 502, omitted: 502 - count, truncated: true, projects: [app, node],
+          incomplete: false, incompleteProjects: [], results: { [forward ? test : production]: selected },
+        });
+      }
+      if (!forward) {
+        expect(await query({ files: ['src/q.ts'], cap: 1 })).toMatchObject({
+          total: 1, omitted: 0, results: { 'src/q.ts': [{ ...late, test }] },
+        });
+      }
+    }
   }, 60_000);
 
   it('fans out across shared members, keeps distinct resolutions and replays explicit projects', async () => {
