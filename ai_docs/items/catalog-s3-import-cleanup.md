@@ -24,3 +24,7 @@ At d9e7dec7e7c926fb67bbf750bda553ae353f7ce1, src/tools/catalog.ts:22–47 regist
 organize_imports/remove_unused_imports pairs use compiler import-organization modes; expected imports changed without unrelated formatting, stale apply refuses. Actual modes must be proved across matrix
 
 Reach L0; origin pre-existing omission; impact P1 against catalog objective; proposed Medium feature priority. Operator approved the linked plan on 2026-12-26. Re-derive scope and mechanisms before cold implementation planning.
+
+## Notes
+
+Preview pin fix merged PR286 and late preview reply fix merged PR289. Earlier D5 sequencing question is satisfied by both separate fixes already shipping. Replan shared continuation and exact reviewed file list against merged lifecycle before implementation. No new public contract decision is inferred.

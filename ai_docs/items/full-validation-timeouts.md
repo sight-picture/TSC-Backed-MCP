@@ -30,3 +30,5 @@ Current main88b75d6 differs from tested base only in backlog/item docs. Late pre
 ## Notes
 
 Reviewed diagnostic3696cd60bc69567e5626fbe967839dc6489328a1 on executable88b75d6 completed fixedA1/B1/B2/A2, each6passed643skipped,5.73/14.53/14.42/5.76s. Immutable inputs match. INCONCLUSIVE: no reproduced timeout, unknown dispatch/childCPU/external work, overlap below5s. Independent report review PASS only for evidence, historicalI4 and acceptance remain unmet. Source unchanged, all observed owned identities gone. Report .worktrees/fix-full-validation-timeouts.report.md. No scheduling or source fix selected.
+
+Operator approved Directive7/I4 and red-main exception for PR289 at b57b815bbf123e8350215f41610b42a9b2d2a5e8 only. HostedCI qualification used; PR289 merged e898b724a3e823db213a5fb568bf5c166fcfdd5a. This row remains OPEN with unresolved cause and preserved failures. Lane may resume, subsequent commits retain normal checks. Four-arm diagnostic and report-only review did not establish a correction.
