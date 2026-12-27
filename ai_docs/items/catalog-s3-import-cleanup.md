@@ -1,6 +1,6 @@
 # catalog-s3-import-cleanup
 
-**row:** `catalog-s3-import-cleanup` · **pri:** `Medium` · **size:** `L`
+**row:** `catalog-s3-import-cleanup` · **pri:** `Medium` · **size:** `L` · **deps:** `preview-pin-sync-race`
 
 ## Anchors
 
