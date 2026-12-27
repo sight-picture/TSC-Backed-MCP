@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { handle, initState, type WorkerState } from '../src/worker/handlers.js';
 import {
@@ -188,6 +189,12 @@ describe('LRU eviction of materialized LanguageServices', () => {
 
   it.each(['before staging', 'after staging', 'before admission'] as const)(
     'keeps B pinned under cap pressure when A snapshots %s of B', async order => {
+      const stateDir = mkdtempSync(join(tmpdir(), 'tsc-mcp-undo-lru-'));
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+        rmSync(stateDir, { recursive: true, force: true });
+      });
+      vi.stubEnv('TS_MCP_STATE_DIR', stateDir);
       const runtime = inProcessRuntime();
       const dispatch = (req: Record<string, unknown>) => handle(state, { ...req, kind: String(req.kind) });
       const aReady = gate();

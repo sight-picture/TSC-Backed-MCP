@@ -73,6 +73,22 @@ describe('Runtime workspace lifecycle', () => {
     expect(r.rootDir.replace(/\\/g, '/')).toBe(root.replace(/\\/g, '/'));
   });
 
+  it('stages and pins a preview started before the first load resolves', async () => {
+    const { counts } = observePins();
+    const load = rt.load(tsconfig);
+    const preview = rt.renamePreview({ file: idx(), position: pos('greet'), newName: 'salute' });
+    const [workspace, edit] = await Promise.all([load, preview]);
+    expect(edit.workspaceId).toBe(workspace.workspaceId);
+    expect(counts).toEqual([1]);
+  });
+
+  it('removes the first registration if write I/O setup fails', async () => {
+    rt = new Runtime(() => { throw new Error('write I/O unavailable'); });
+    await expect(rt.load(tsconfig)).rejects.toThrow('write I/O unavailable');
+    expect(rt.list()).toEqual([]);
+    expect(rt.supervisor.has('ws_1')).toBe(false);
+  });
+
   it('loading the same path again reuses the workspace (no second worker)', async () => {
     const a = await rt.load(tsconfig);
     const b = await rt.load(tsconfig);
@@ -301,6 +317,7 @@ describe('Runtime workspace lifecycle', () => {
     await expect(load).rejects.toThrowError(/supported range/);
     await expect(load).rejects.toThrowError(`; found ${REFUSED_TS_VERSION} (`);
     expect(rt.list()).toEqual([]);
+    expect(rt.supervisor.has('ws_1')).toBe(false);
   });
 
   it('a crashed worker is visible in the listing and a repeat load respawns it under the SAME id', async () => {
@@ -485,7 +502,10 @@ describe('Runtime apply lifecycle', () => {
     await expect(rt.renameApply({ workspaceId, editId: p2.editId })).rejects.toThrowError(/Unknown workspaceId/);
   });
 
-  it('keeps both worker pins while B awaits staging and allows B to apply after A is consumed', async () => {
+  it('keeps both worker pins while B awaits staging and allows B to apply after A is consumed', async ({ onTestFinished }) => {
+    const stateDir = mkdtempSync(join(tmpdir(), 'tsc-mcp-undo-rt-'));
+    onTestFinished(() => rmSync(stateDir, { recursive: true, force: true }));
+    vi.stubEnv('TS_MCP_STATE_DIR', stateDir);
     const solution = join(root, 'solution');
     cpSync(resolve('test/fixtures/solution'), solution, { recursive: true });
     vi.stubEnv('TS_MCP_MAX_MATERIALIZED_PROJECTS', '1');
