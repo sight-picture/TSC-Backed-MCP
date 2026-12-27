@@ -1,6 +1,6 @@
 # preview-reply-after-close — Reject late preview replies after workspace teardown
 
-**row:** `preview-reply-after-close` · **pri:** `Medium` · **size:** `M` · **verified:** `8f892b92f3c129a8106172ee31224cf82503181d`
+**row:** `preview-reply-after-close` · **pri:** `Medium` · **size:** `M` · **deps:** `full-validation-timeouts`
 
 ## Anchors
 
@@ -20,3 +20,7 @@
 ## Context
 
 Found during preview-pin-sync-race review. This concerns the closed workspace error path. Keep closed state discarded.
+
+## Notes
+
+Draft PR https://github.com/sight-picture/TSC-Backed-MCP/pull/289 at b57b815bbf123e8350215f41610b42a9b2d2a5e8 contains reviewed4cb0cd1 plus docs-only merge with no planned-file delta. Code/test review complete, validation I4 BLOCKING. Scoped82pass1LRUtimeout; full2296pass16skip3timeouts. Base full2296pass16skip2different matrixtimeouts. Raw evidence and report in .worktrees/preview-reply-after-close.report.md and .worktrees/late-base.report.md. Root cause unknown, no timeout changes.
