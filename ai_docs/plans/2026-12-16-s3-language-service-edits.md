@@ -48,7 +48,7 @@ Verification proposals: operation-specific expected edits and no-op/refusal case
 | Row | Dependencies | Deliverable |
 |---|---|---|
 | [catalog-s3-preview-builder](https://github.com/sight-picture/TSC-Backed-MCP/pull/283) | None | Shipped the shared FileTextChanges preview builder and worker pin path. Verified rename and a real TS2552 spelling edit on all three compilers. See [tool surface](../tool-surface.md). |
-| [catalog-s3-import-cleanup](../items/catalog-s3-import-cleanup.md) | catalog-s3-preview-builder | organize_imports/remove_unused_imports pairs use compiler import-organization modes; expected imports changed without unrelated formatting, stale apply refuses. Actual modes must be proved across matrix |
+| [catalog-s3-import-cleanup](../items/catalog-s3-import-cleanup.md) | catalog-s3-preview-builder, [preview-pin-sync-race](../items/preview-pin-sync-race.md) | organize_imports/remove_unused_imports pairs use compiler import-organization modes; expected imports changed without unrelated formatting, stale apply refuses. Actual modes must be proved across matrix |
 | [catalog-s3-diagnostic-fixes](../items/catalog-s3-diagnostic-fixes.md) | catalog-s3-preview-builder | code_fix/fix_all pairs share diagnostic-fix discovery/selection; diagnostic_details identity selects exact expected correction and stale/unsupported actions refuse |
 | [catalog-s3-add-import](../items/catalog-s3-add-import.md) | catalog-s3-diagnostic-fixes | add_import pair selects the decided import candidate through verified compiler fixes; imports the intended module/symbol and refuses ambiguous or unavailable candidate. Public candidate identity must be decided before implementation |
 | [catalog-s3-refactor-edits](../items/catalog-s3-refactor-edits.md) | catalog-s3-preview-builder | refactor/extract_method/extract_variable pairs share TS refactor mechanism; discover and select expected refactor, extraction preserves code around edited spans |
@@ -72,6 +72,8 @@ Use existing tests/fixtures before adding new ones; require observed failing bas
 | Reuse existing compiler/runtime seams | Fewest parts; do not create a second disk writer or copy hash/diff logic |
 | Separate mechanisms through dependency rows | Each future PR must be complete; no half-migrated store or silently dropped output |
 | Verify behavior at lowest useful level | Named fixture oracles catch wrong results; snapshots alone do not prove semantics |
+
+Operator approved the preview pin prerequisite for import cleanup. Verify overlapping preview delivery and resolve the pin issue separately before re-planning the import tools.
 
 Each row needs a cold implementation plan with exact files and checks. Escalate any change to the approved contracts.
 
