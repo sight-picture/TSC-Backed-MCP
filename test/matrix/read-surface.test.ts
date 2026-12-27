@@ -1,6 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { rawDiagnostics } from '../../src/compiler/diagnostics.js';
+import { buildFileTextPreview } from '../../src/compiler/edits.js';
+import { beginRequest, endRequest } from '../../src/compiler/project.js';
+import { normalizePath, pathKey } from '../../src/core/paths.js';
+import { initState, ownerOf } from '../../src/worker/context.js';
+import { handle } from '../../src/worker/handlers.js';
+import { previewAndPin } from '../../src/worker/handlers/edits.js';
 import { resolveTypeScript } from '../../src/compiler/resolve-typescript.js';
 import { sourcePositions } from '../../src/compiler/source-positions.js';
 import { scanCodeIdentifiers, codeIdentifiers, describeSpan, resolveToken } from '../../src/core/position.js';
@@ -95,7 +102,10 @@ describe.each(VERSIONS)('read surface on TypeScript %s', (version) => {
 
   it('a spelling error offers the spelling code fix on this compiler', async () => {
     const copy = matrixCopy(version, 'oop', scratch, '.rs-');
-    writeFileSync(join(copy, 'src/typo.ts'), 'export const greeting = 1;\nexport const y = greetin;\n');
+    const file = join(copy, 'src/typo.ts');
+    const text = 'export const greeting = 1;\r\nexport const y = /* 😀 */ greetin;\r\n';
+    const disk = '\uFEFF' + text;
+    writeFileSync(file, disk);
     const sup = new Supervisor();
     try {
       await sup.spawn('ws_1', join(copy, 'tsconfig.json'));
@@ -105,6 +115,56 @@ describe.each(VERSIONS)('read surface on TypeScript %s', (version) => {
       expect(r.fixes.map((f) => f.fixName)).toEqual(['spelling']);
     } finally {
       sup.killAll();
+    }
+
+    const state = initState(join(copy, 'tsconfig.json'), 'ws_spelling');
+    beginRequest();
+    try {
+      const owner = ownerOf(state, normalizePath(file));
+      const source = owner.sourceFile(normalizePath(file));
+      const fileName = normalizePath(source.fileName);
+      expect(fileName).toBe(normalizePath(file));
+      expect(source.text).toBe(text);
+      const ls = owner.getLanguageService();
+      const diagnostic = rawDiagnostics(ls, source.fileName).find(d => d.code === 2552)!;
+      const span = { start: text.lastIndexOf('greetin'), length: 'greetin'.length };
+      expect(diagnostic).toMatchObject(span);
+      const fixes = ls.getCodeFixesAtPosition(
+        source.fileName, diagnostic.start!, diagnostic.start! + diagnostic.length!, [diagnostic.code], {}, {},
+      );
+      expect(fixes.map(f => f.fixName)).toEqual(['spelling']);
+      const action = fixes[0]!;
+      expect(action.commands ?? []).toEqual([]);
+      expect(action.changes).toHaveLength(1);
+      const change = action.changes[0]!;
+      expect(change.isNewFile).toBeFalsy();
+      expect(normalizePath(change.fileName)).toBe(fileName);
+      const textChanges = [{ span, newText: 'greeting' }];
+      expect(change.textChanges).toEqual(textChanges);
+
+      const build: Parameters<typeof previewAndPin>[2] = (workspaceId, diagnosticsOf) =>
+        buildFileTextPreview(workspaceId, action, name => name === fileName ? source.text : undefined, diagnosticsOf);
+      const preview = await previewAndPin(state, [owner], build);
+      expect(preview).toEqual({
+        editId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        workspaceId: 'ws_spelling',
+        fileChanges: [{ fileName, textChanges }],
+        affectedFiles: [fileName],
+        preconditions: { [fileName]: '1e4e3a853fdae51fdd405d6efa3ad0a8a49b15f96eb74db0627d0bf106aca528' },
+        diff: expect.stringContaining('-export const y = /* 😀 */ greetin;\r\n+export const y = /* 😀 */ greeting;\r\n'),
+        diagnosticsBefore: [expect.objectContaining({ file: fileName, code: 2552, start: span.start })],
+      });
+      expect(state.pins).toEqual(new Map([[preview.editId, new Set([pathKey(owner.node.path)])]]));
+      const another = await previewAndPin(state, [owner], build);
+      expect(another.editId).not.toBe(preview.editId);
+      await handle(state, { kind: 'retainEdits', editIds: [preview.editId] });
+      expect([...state.pins.keys()]).toEqual([preview.editId]);
+      await handle(state, { kind: 'retainEdits', editIds: [] });
+      expect(state.pins.size).toBe(0);
+      expect(readFileSync(file, 'utf8')).toBe(disk);
+    } finally {
+      endRequest();
+      for (const project of state.projects ?? []) project.evict();
     }
   }, 60_000);
 });

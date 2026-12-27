@@ -170,7 +170,19 @@ export type TsNavigateToItem = {
 export type TsCallItem = { file: string; kind: string; selectionSpan: TsSpan };
 export type TsDisplayPart = { text: string; kind: string };
 export type TsQuickInfo = { kind: string; documentation?: TsDisplayPart[] };
-export type TsCodeFix = { fixName: string; fixId?: unknown; description: string };
+export type TsTextChange = { span: TsSpan; newText: string };
+export type TsFileTextChanges = {
+  fileName: string;
+  textChanges: readonly TsTextChange[];
+  isNewFile?: boolean;
+};
+export type TsCodeFix = {
+  fixName: string;
+  fixId?: unknown;
+  description: string;
+  changes: readonly TsFileTextChanges[];
+  commands?: readonly unknown[];
+};
 export type TsRenameInfo =
   | { canRename: true; triggerSpan: TsSpan }
   | { canRename: false; localizedErrorMessage: string };

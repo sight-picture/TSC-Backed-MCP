@@ -1,5 +1,6 @@
 import { buildRenamePreview, type RenameLanguageService } from '../../compiler/edits.js';
 import { physicalSourceLookup, projectsSeeing, type ProjectHost } from '../../compiler/project.js';
+import type { Diagnostic, EditPreview } from '../../core/types.js';
 import type { TsRenameLocation } from '../../compiler/ts-types.js';
 import { normalizePath } from '../../core/paths.js';
 import {
@@ -11,6 +12,7 @@ import {
   refreshProjects,
   resolveIn,
   type Handler,
+  type WorkerState,
 } from '../context.js';
 
 // One physical file has one output member, even when a Program stores multiple aliases.
@@ -44,6 +46,17 @@ function mergedRenameLs(owner: ProjectHost, sources: Map<ProjectHost, ReturnType
   };
 }
 
+/** Start the builder in the current request scope and pin only a completed preview. */
+export async function previewAndPin(
+  state: WorkerState,
+  projects: ProjectHost[],
+  build: (workspaceId: string, diagnosticsOf: (files: string[]) => Promise<Diagnostic[]>) => Promise<EditPreview>,
+): Promise<EditPreview> {
+  const preview = await build(state.workspaceId, async (files) => (await diagnosticsByOwner(state, files)).diagnostics);
+  pinEdit(state, preview.editId, projects);
+  return preview;
+}
+
 export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   [
     'renamePreview',
@@ -57,23 +70,17 @@ export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Hand
       // Spans, canonical names and snapshot text are all resolved before diagnostics yields.
       const programs = new Map([...new Set(seeing.map(p => p.getProgram()))].map(p => [p, physicalSourceLookup(p)]));
       const sources = new Map(seeing.map(p => [p, programs.get(p.getProgram())!]));
-      const preview = await buildRenamePreview(
-        mergedRenameLs(owner, sources),
-        state.ts,
-        state.workspaceId,
-        file,
-        loc.position,
-        req.newName as string,
-        // The program snapshot the rename spans index (same read as context.ts sourceOf), not a
-        // fresh disk read; every `seeing` program was synced by projectsSeeing in this request.
-        // `undefined` when no project holds the file -> buildRenamePreview throws SourceUnreadable.
-        (p) => renameSource(sources, p)?.text,
-        async (files) => (await diagnosticsByOwner(state, files)).diagnostics,
+      return previewAndPin(state, [owner, ...seeing], (workspaceId, diagnosticsOf) =>
+        buildRenamePreview(
+          mergedRenameLs(owner, sources),
+          workspaceId,
+          file,
+          loc.position,
+          req.newName as string,
+          (p) => renameSource(sources, p)?.text,
+          diagnosticsOf,
+        ),
       );
-      // Pin before replying, so no request boundary can evict these projects while the caller
-      // holds the editId. The host unpins it (retainEdits) once it is applied, refused or dropped.
-      pinEdit(state, preview.editId, [owner, ...seeing]);
-      return preview;
     },
   ],
 ]);

@@ -3,9 +3,9 @@ import { createTwoFilesPatch } from 'diff';
 import { applyChanges } from '../core/splice.js';
 import { hashContent } from '../core/hash.js';
 import { normalizePath } from '../core/paths.js';
-import { SourceUnreadableError } from '../core/request-errors.js';
+import { InvalidArgumentError, SourceUnreadableError } from '../core/request-errors.js';
 import type { Diagnostic, EditPreview, FileChange, TextChange } from '../core/types.js';
-import type { TsLanguageService, TsRenameLocation } from './ts-types.js';
+import type { TsCodeFix, TsLanguageService, TsRenameLocation } from './ts-types.js';
 
 export class NotRenameableError extends Error {
   constructor(reason: string) {
@@ -57,7 +57,6 @@ export class ConflictingRenameLocationsError extends Error {
 
 export async function buildRenamePreview(
   ls: RenameLanguageService,
-  ts: unknown,
   workspaceId: string,
   file: string,
   position: number,
@@ -120,27 +119,64 @@ export async function buildRenamePreview(
   }));
   if (fileChanges.length === 0) throw new NotRenameableError('no rename locations found');
 
+  return buildFileTextPreview(workspaceId, { changes: fileChanges }, (name) => {
+    const text = readFile(name);
+    if (text === undefined) {
+      throw new SourceUnreadableError(`cannot read ${name}: rename touches it but no source text is available`);
+    }
+    return text;
+  }, diagnosticsOf);
+}
+
+/** The producer must match each normalized name to the Program snapshot that supplied its spans. */
+export async function buildFileTextPreview(
+  workspaceId: string,
+  action: Pick<TsCodeFix, 'changes' | 'commands'>,
+  readFile: (fileName: string) => string | undefined,
+  diagnosticsOf: (fileNames: string[]) => Promise<Diagnostic[]>,
+): Promise<EditPreview> {
+  if (action.commands?.length) throw new InvalidArgumentError('Cannot preview an action that requires commands');
+
+  // Repeated groups can contain distinct insertions at the same offset. Preserve compiler order.
+  const byFile = new Map<string, FileChange>();
+  for (const change of action.changes) {
+    if (change.isNewFile) throw new InvalidArgumentError('Cannot preview an action that creates a file');
+    const fileName = normalizePath(change.fileName);
+    const file = byFile.get(fileName) ?? { fileName, textChanges: [] };
+    for (const { span, newText } of change.textChanges) {
+      file.textChanges.push({ span: { start: span.start, length: span.length }, newText });
+    }
+    byFile.set(fileName, file);
+  }
+
+  // Capture every source before owner diagnostics can yield to another request.
+  const fileChanges = [...byFile.values()];
+  const affectedFiles = [...byFile.keys()];
   const preconditions: Record<string, string> = {};
+  let changed = false;
   let diff = '';
   for (const fc of fileChanges) {
     const before = readFile(fc.fileName);
     // Never hash or splice fabricated text: an unreadable file would otherwise yield a precondition
     // over '' and a diff against content that does not exist.
     if (before === undefined) {
-      throw new SourceUnreadableError(`cannot read ${fc.fileName}: rename touches it but no source text is available`);
+      throw new SourceUnreadableError(`cannot read ${fc.fileName}: no source text is available`);
     }
     preconditions[fc.fileName] = hashContent(before);
-    diff += createTwoFilesPatch(fc.fileName, fc.fileName, before, applyChanges(before, fc.textChanges));
+    const after = applyChanges(before, fc.textChanges);
+    if (after !== before) changed = true;
+    diff += createTwoFilesPatch(fc.fileName, fc.fileName, before, after);
   }
+  if (!changed) throw new InvalidArgumentError('The action makes no text changes');
 
-  const diagnosticsBefore = await diagnosticsOf(fileChanges.map((fc) => fc.fileName));
+  const diagnosticsBefore = await diagnosticsOf(affectedFiles);
 
   return {
     editId: randomUUID(),
     workspaceId,
     fileChanges,
     diff,
-    affectedFiles: fileChanges.map((f) => f.fileName),
+    affectedFiles,
     preconditions,
     diagnosticsBefore,
   };
