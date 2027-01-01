@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cpSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, cpSync, fstatSync, futimesSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { handle, initState, type WorkerState } from '../src/worker/handlers.js';
 import { projectsOf } from '../src/worker/context.js';
@@ -93,20 +93,31 @@ describe('programs sync once per request, not once per LanguageService call', ()
     writeFileSync(config, JSON.stringify({ compilerOptions, files }));
     const second = src('f01.ts');
     const stamp = 1_700_000_000;
-    utimesSync(second, stamp, stamp);
-    const { size, mtimeMs } = statSync(second);
+    const before = "export const value: number = 'x';\n";
+    const after = before.replace("'x'", '123');
+    expect(Buffer.byteLength(after)).toBe(Buffer.byteLength(before));
+    const metadata = { size: Buffer.byteLength(before), mtimeMs: stamp * 1000 };
+    writeFileSync(second, before);
     const run = () => handle(state, { kind: 'projectDiagnostics' }) as Promise<Diags>;
     const errors = (r: Diags) => r.items.map(({ file, code }) => [basename(file), code]);
-    expect(errors(await run())).toEqual([['f00.ts', 2322], ['f01.ts', 2322]]);
+    const fd = openSync(second, 'r+');
+    let pending: Promise<Diags>;
+    try {
+      futimesSync(fd, stamp, stamp);
+      expect(fstatSync(fd)).toMatchObject(metadata);
+      expect(errors(await run())).toEqual([['f00.ts', 2322], ['f01.ts', 2322]]);
 
-    const pending = run(); // yielded after f00.ts
-    writeFileSync(src('late.ts'), "export const late: number = 'x';\n");
-    writeFileSync(config, JSON.stringify({ compilerOptions, files: [...files, 'src/late.ts'] }));
-    await handle(state, { kind: 'reload' });
-    await handle(state, { kind: 'projects' });
-    writeFileSync(second, readFileSync(second, 'utf8').replace("'x'", '123'));
-    utimesSync(second, stamp, stamp);
-    expect(statSync(second)).toMatchObject({ size, mtimeMs });
+      pending = run(); // yielded after f00.ts
+      writeFileSync(src('late.ts'), "export const late: number = 'x';\n");
+      writeFileSync(config, JSON.stringify({ compilerOptions, files: [...files, 'src/late.ts'] }));
+      await handle(state, { kind: 'reload' });
+      await handle(state, { kind: 'projects' });
+      writeFileSync(fd, after);
+      futimesSync(fd, stamp, stamp);
+    } finally {
+      closeSync(fd);
+    }
+    expect(statSync(second)).toMatchObject(metadata);
     await handle(state, { kind: 'invalidate', fileNames: [second] });
 
     const resumed = await pending;
