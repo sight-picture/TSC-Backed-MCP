@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { cpSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { handle, initState, type WorkerState } from '../src/worker/handlers.js';
 import { projectsOf } from '../src/worker/context.js';
 import { ScriptVersions } from '../src/compiler/snapshot-host.js';
@@ -84,6 +84,38 @@ describe('programs sync once per request, not once per LanguageService call', ()
     await handle(state, { kind: 'invalidate', fileNames: [last] });
     const r = await pending;
     expect(r.items.some((d) => d.file.endsWith(`f${String(FILES - 1).padStart(2, '0')}.ts`))).toBe(false);
+  });
+
+  it('a yielding pass keeps its targets across reload but sees an invalidated same-stat edit', async () => {
+    const config = join(root, 'tsconfig.json');
+    const { compilerOptions } = JSON.parse(readFileSync(config, 'utf8'));
+    const files = ['src/f00.ts', 'src/f01.ts'];
+    writeFileSync(config, JSON.stringify({ compilerOptions, files }));
+    const second = src('f01.ts');
+    const stamp = 1_700_000_000;
+    utimesSync(second, stamp, stamp);
+    const { size, mtimeMs } = statSync(second);
+    const run = () => handle(state, { kind: 'projectDiagnostics' }) as Promise<Diags>;
+    const errors = (r: Diags) => r.items.map(({ file, code }) => [basename(file), code]);
+    expect(errors(await run())).toEqual([['f00.ts', 2322], ['f01.ts', 2322]]);
+
+    const pending = run(); // yielded after f00.ts
+    writeFileSync(src('late.ts'), "export const late: number = 'x';\n");
+    writeFileSync(config, JSON.stringify({ compilerOptions, files: [...files, 'src/late.ts'] }));
+    await handle(state, { kind: 'reload' });
+    await handle(state, { kind: 'projects' });
+    writeFileSync(second, readFileSync(second, 'utf8').replace("'x'", '123'));
+    utimesSync(second, stamp, stamp);
+    expect(statSync(second)).toMatchObject({ size, mtimeMs });
+    await handle(state, { kind: 'invalidate', fileNames: [second] });
+
+    const resumed = await pending;
+    expect(errors(resumed)).toEqual([['f00.ts', 2322]]);
+    expect(resumed).not.toHaveProperty('unchecked');
+    expect(resumed).not.toHaveProperty('failed');
+    const later = await run();
+    expect(later.total).toBe(2);
+    expect(errors(later)).toEqual([['f00.ts', 2322], ['late.ts', 2322]]);
   });
 
   it('a file created mid-session is picked up by the refresh that precedes the pass', async () => {

@@ -48,32 +48,38 @@ async function reportsFor(
   const checked = new Set<string>();
   const skipped = new Map<string, string>();
   let projects = 0;
-  for (const { p, files } of targets) {
-    const indexes = new Map<string, LineIndex>();
-    const local: DiagnosticReport[] = [];
-    const localChecked = new Set<string>();
-    const localSkipped = new Map<string, string>();
-    try {
-      for (const f of files) {
-        // Synchronize through the live host after every yield, including ordinary invalidation.
-        if (!p.getProgram().getSourceFile(f)) {
-          localSkipped.set(pathKey(f), f);
-          continue;
+  const pass = targets.map(({ p }) => p.versions);
+  state.diagnosticPasses.add(pass);
+  try {
+    for (const { p, files } of targets) {
+      const indexes = new Map<string, LineIndex>();
+      const local: DiagnosticReport[] = [];
+      const localChecked = new Set<string>();
+      const localSkipped = new Map<string, string>();
+      try {
+        for (const f of files) {
+          // Synchronize through the captured host after every yield.
+          if (!p.getProgram().getSourceFile(f)) {
+            localSkipped.set(pathKey(f), f);
+            continue;
+          }
+          const next = reportFile(p.getLanguageService(), state.ts, f, indexes);
+          for (const report of next) local.push(report);
+          localChecked.add(pathKey(f));
+          await new Promise<void>((r) => setImmediate(r));
         }
-        const next = reportFile(p.getLanguageService(), state.ts, f, indexes);
-        for (const report of next) local.push(report);
-        localChecked.add(pathKey(f));
-        await new Promise<void>((r) => setImmediate(r));
+      } catch (error) {
+        read.fail(p, error);
+        for (const f of files) skipped.set(pathKey(f), f);
+        continue;
       }
-    } catch (error) {
-      read.fail(p, error);
-      for (const f of files) skipped.set(pathKey(f), f);
-      continue;
+      projects++;
+      for (const report of local) reports.push(report);
+      for (const key of localChecked) checked.add(key);
+      for (const [key, f] of localSkipped) skipped.set(key, f);
     }
-    projects++;
-    for (const report of local) reports.push(report);
-    for (const key of localChecked) checked.add(key);
-    for (const [key, f] of localSkipped) skipped.set(key, f);
+  } finally {
+    state.diagnosticPasses.delete(pass);
   }
   read.assertAnswered(projects);
   // Only complete projects participate in deduplication and checked/unchecked accounting.
