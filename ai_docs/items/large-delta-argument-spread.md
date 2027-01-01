@@ -1,6 +1,6 @@
 # large-delta-argument-spread — Preserve diagnostic surplus
 
-**row:** `large-delta-argument-spread` · **pri:** `Medium` · **size:** `S` · **verified:** `1221a19a23cbd345b2fb482e59c00cccd578ae31` · **deps:** `large-result-argument-spread`
+**row:** `large-delta-argument-spread` · **pri:** `Medium` · **size:** `S` · **verified:** `1221a19a23cbd345b2fb482e59c00cccd578ae31`
 
 ## Anchors
 
