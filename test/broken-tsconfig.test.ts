@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Runtime } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { handle, initState, type WorkerRequest, type WorkerState } from '../src/worker/handlers.js';
 import { projectsOf } from '../src/worker/context.js';
+import type { EditPreview } from '../src/core/types.js';
 import type { ProjectHost } from '../src/compiler/project.js';
 import { normalizePath } from '../src/core/paths.js';
 import { SourceUnreadableError } from '../src/core/request-errors.js';
@@ -401,6 +402,28 @@ describe('compiler fanout contribution atomicity', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     for (const p of state.projects ?? []) p.evict();
+  });
+
+  it('deduplicates a large rename batch without losing the last distinct location', async () => {
+    const fileName = file('src/a/lib.ts');
+    const source = readFileSync(fileName, 'utf8');
+    const first = { start: source.indexOf('shared'), length: 'shared'.length };
+    const last = { ...first, start: source.lastIndexOf('shared') };
+    // Avoid 150,000 identical filesystem calls on the immutable fixture.
+    const native = realpathSync.native;
+    const resolved = native(fileName);
+    vi.spyOn(realpathSync, 'native').mockImplementation((path, options) =>
+      path === fileName && options === undefined ? resolved : native(path, options));
+    const locations = Array.from({ length: 149_999 }, () => ({ fileName, textSpan: first }));
+    locations.push({ fileName, textSpan: last });
+    const find = vi.spyOn(a.getLanguageService(), 'findRenameLocations').mockReturnValue(locations);
+    vi.spyOn(b.getLanguageService(), 'findRenameLocations').mockReturnValue([]);
+
+    const preview = await handle(state, request('renamePreview', 'shared', { previewSequence: 1, newName: 'renamed' })) as EditPreview;
+    expect(find).toHaveBeenCalled();
+    expect(preview.fileChanges).toEqual([{
+      fileName, textChanges: [{ span: first, newText: 'renamed' }, { span: last, newText: 'renamed' }],
+    }]);
   });
 
   it('compiler fanout membership failure preserves a real sibling answer and is request-local', async () => {
