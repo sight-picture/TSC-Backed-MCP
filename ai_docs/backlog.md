@@ -65,19 +65,13 @@
 | `mcp-cancel-ignored` | Medium | — | **BLOCKED: V3/D6 cancellation contract and scope approval pending.** Propagate explicit cancellation with safe worker cleanup; reviewed plan needs cooperative granularity and 12 files. [type: defect] [source: remediation-plan-review-20261210] | M | items/mcp-cancel-ignored.md |
 | `mcp-cancel-falsy-request-id` | Medium | — | **BLOCKED: awaiting upstream SDK backport (typescript-sdk PR 3044), else operator choice.** Cancel falsy request IDs. [type: defect] [source: remediation-20261214] | M | items/mcp-cancel-falsy-request-id.md |
 | `catalog-s2-semantic-grep` | Medium | — | **BLOCKED: D5/V3 cancellation prerequisites and D8 scan contracts await operator decisions.** Semantic grep with bounded scans. [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-semantic-grep.md |
-| `catalog-s3-diagnostic-fixes` | Medium | — | **Apply a selected diagnostic fix** — Share exact code_fix selection with diagnostic_details. [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-diagnostic-fixes.md |
-| `catalog-s3-add-import` | Medium | catalog-s3-diagnostic-fixes | **s3 add import** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-add-import.md |
+| `catalog-s3-add-import` | Medium | — | **s3 add import** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-add-import.md |
 | `catalog-s3-refactor-edits` | Medium | — | **s3 refactor edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-refactor-edits.md |
 | `catalog-s3-format-edits` | Medium | — | **s3 format edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-format-edits.md |
 | `catalog-s4-operation-transaction` | Medium | — | **BLOCKED: operator held S4 pending replay authorization review.** Keep text-only undo until file operation replay is approved. [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-operation-transaction.md |
 | `catalog-s4-move-file` | Medium | catalog-s4-operation-transaction | **s4 move file** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-move-file.md |
 | `catalog-s4-caller-edits` | Medium | catalog-s4-operation-transaction | **s4 caller edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-caller-edits.md |
-| `diagnostics-retired-host-invalidation` | Medium | — | **Preserve invalidation across yielding diagnostic host replacement** [type: defect] [source: remediation-20261227] | M | items/diagnostics-retired-host-invalidation.md |
-| `large-edit-argument-spread` | Medium | — | **Keep all rename locations** — Collect large rename batches before deduplication without exceeding argument limits. [type: defect] [source: remediation-20270101] | S | items/large-edit-argument-spread.md |
-| `large-include-argument-spread` | Medium | — | **Track large include lists** — Collect literal directories without argument overflow. [type: defect] [source: remediation-20270101] | S | items/large-include-argument-spread.md |
-| `large-owner-diagnostic-argument-spread` | Medium | — | **Keep all per-file diagnostics** — Collect large per-file diagnostic batches without exceeding argument limits. [type: defect] [source: remediation-20270101] | S | items/large-owner-diagnostic-argument-spread.md |
-| `large-delta-argument-spread` | Medium | — | **Preserve diagnostic surplus** — Compare large same-key diagnostic batches in both directions without exceeding argument limits. [type: defect] [source: remediation-20270101] | S | items/large-delta-argument-spread.md |
-| `catalog-s3-fix-all` | Medium | catalog-s3-diagnostic-fixes | **Apply a file-wide diagnostic fix** — Use the selected compiler fixId for one file. [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-fix-all.md |
+| `catalog-s3-fix-all` | Medium | — | **Apply a file-wide diagnostic fix** — Use the selected compiler fixId for one file. [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-fix-all.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low

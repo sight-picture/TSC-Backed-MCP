@@ -1,6 +1,6 @@
 # catalog-s3-add-import
 
-**row:** `catalog-s3-add-import` · **pri:** `Medium` · **size:** `L` · **deps:** `catalog-s3-diagnostic-fixes`
+**row:** `catalog-s3-add-import` · **pri:** `Medium` · **size:** `L`
 
 ## Anchors
 

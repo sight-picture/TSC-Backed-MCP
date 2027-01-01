@@ -1,6 +1,6 @@
 # catalog-s3-fix-all
 
-**row:** `catalog-s3-fix-all` · **pri:** `Medium` · **size:** `L` · **verified:** `1b6f4e8751c6cc486f6721b3fdcfb1cd02f71304` · **deps:** `catalog-s3-diagnostic-fixes`
+**row:** `catalog-s3-fix-all` · **pri:** `Medium` · **size:** `L` · **verified:** `1b6f4e8751c6cc486f6721b3fdcfb1cd02f71304`
 
 ## Anchors
 
