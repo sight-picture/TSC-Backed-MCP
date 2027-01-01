@@ -4,8 +4,8 @@ import { join, resolve } from 'node:path';
 import { initState, projectsOf, refreshProjects, type WorkerState } from '../src/worker/context.js';
 import { RACE_MARGIN_MS, readConfigTracked } from '../src/compiler/config-inputs.js';
 import { resolveTypeScript } from '../src/compiler/resolve-typescript.js';
-import type { TsSys } from '../src/compiler/ts-types.js';
-import { pathKey } from '../src/core/paths.js';
+import type { TsModule, TsSys } from '../src/compiler/ts-types.js';
+import { normalizePath, pathKey } from '../src/core/paths.js';
 
 // Fan-out requests call refreshProjects on every request. It must re-parse a tsconfig only when a
 // stat says its inputs changed, yet still see every change that can alter the project's node.
@@ -32,6 +32,11 @@ async function load(): Promise<void> {
   });
   projectsOf(state);
   parses = 0;
+}
+
+function trackingWithDirectory(ts: TsModule, readDirectory: TsSys['readDirectory']) {
+  const sys = { ...ts.sys, readDirectory };
+  return readConfigTracked(new Proxy(ts, { get: (t, p, r) => (p === 'sys' ? sys : Reflect.get(t, p, r)) }));
 }
 
 const fileKeys = () => projectsOf(state).flatMap((p) => p.node.fileNames.map(pathKey));
@@ -108,6 +113,25 @@ describe('refreshProjects re-reads a tsconfig only when its inputs changed', () 
     expect(has('extra/more.ts')).toBe(true);
   });
 
+  it('forwards a large literal include list and stamps each directory once through the final entry', () => {
+    const include = Array<string>(149_999).fill('src/a.ts');
+    include.push('tail/z.ts');
+    const config = join(root, 'tsconfig.json');
+    writeFileSync(config, JSON.stringify({ include }));
+    const match = normalizePath(join(root, 'src/a.ts'));
+    writeFileSync(match, 'export const a = 1;');
+    let forwarded: readonly string[] | undefined;
+    const read = trackingWithDirectory(resolveTypeScript(root).ts, (_path, _exts, _exclude, includes) => {
+      forwarded = includes;
+      return [match];
+    });
+    const { node, inputs } = read(config);
+    expect(forwarded).toHaveLength(include.length);
+    expect(forwarded?.every((spec, i) => spec === include[i])).toBe(true);
+    expect(node.fileNames).toEqual([match]);
+    expect(inputs.dirs.map(d => d.path)).toEqual([join(root, 'src'), join(root, 'tail')]);
+  });
+
   it('a literal-file include that appears after load joins the file set', async () => {
     const own = JSON.parse(readFileSync(join(root, 'tsconfig.json'), 'utf8'));
     writeFileSync(join(root, 'tsconfig.json'), JSON.stringify({ ...own, include: ['src', 'late.ts'] }));
@@ -134,14 +158,10 @@ describe('refreshProjects re-reads a tsconfig only when its inputs changed', () 
     // mtimes rather than by sleeping.
     const ts = resolveTypeScript(root).ts;
     let racing = true;
-    const sys = {
-      ...ts.sys,
-      readDirectory: (...args: Parameters<TsSys['readDirectory']>) => {
-        if (racing) writeFileSync(join(root, 'src/just-now.ts'), 'export const n = 1;\n');
-        return ts.sys.readDirectory(...args);
-      },
-    };
-    const read = readConfigTracked(new Proxy(ts, { get: (t, p, r) => (p === 'sys' ? sys : Reflect.get(t, p, r)) }));
+    const read = trackingWithDirectory(ts, (...args) => {
+      if (racing) writeFileSync(join(root, 'src/just-now.ts'), 'export const n = 1;\n');
+      return ts.sys.readDirectory(...args);
+    });
     const raced = read(join(root, 'tsconfig.json')).inputs;
     expect(raced.stale).toBe(true);
 

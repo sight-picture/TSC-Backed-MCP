@@ -106,7 +106,7 @@ export function readConfigTracked(ts: TsModule) {
       ...ts.sys,
       readFile,
       readDirectory: (path: string, exts?: readonly string[], excl?: readonly string[], incl?: readonly string[], depth?: number) => {
-        literalDirs.push(...literalIncludeDirs(path, incl));
+        for (const dir of literalIncludeDirs(path, incl)) literalDirs.push(dir);
         return ts.sys.readDirectory(path, exts, excl, incl, depth);
       },
     };
