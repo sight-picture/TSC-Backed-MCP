@@ -3,9 +3,10 @@ import { withReadHandle } from '../core/read-handle.js';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { PathEscapeError, assertWithinRoot, normalizePath } from '../core/paths.js';
 import { WorkspaceRegistry, type WorkspaceEntry } from '../core/workspace-registry.js';
+import type { FixCandidate } from '../compiler/edits.js';
 import type { EditPreview } from '../core/types.js';
 import type { FailedProject } from '../core/results.js';
-import { echo, WorkerNotRunningError } from '../core/request-errors.js';
+import { echo, InvalidArgumentError, WorkerNotRunningError } from '../core/request-errors.js';
 import {
   commitEdit,
   commitEditWithVerify,
@@ -120,6 +121,12 @@ function stripJsonc(text: string): string {
 
 export type ProjectInfo = { path: string; fileCount: number };
 export type WorkspaceSummary = { workspaceId: string; configPath: string; rootDir: string; running: boolean };
+
+export type CodeFixArgs = {
+  workspaceId?: string; file: string; line: number; character: number; code: number; text?: string;
+  actionId?: string; fixName?: string; cap?: number;
+};
+type FixDiscovery = { fixes: FixCandidate[]; total: number; omitted: number; truncated: boolean };
 
 type WorkspaceEdits = {
   store: EditStore;
@@ -273,23 +280,33 @@ export class Runtime {
     return this.#preview('remove_unused_imports', args);
   }
 
-  async #preview(operation: EditOperation, args: { workspaceId?: string; file: string }): Promise<EditPreview> {
+  async codeFixPreview(args: CodeFixArgs): Promise<EditPreview | FixDiscovery> {
+    return this.#preview('code_fix', args);
+  }
+
+  #preview(operation: 'code_fix', args: CodeFixArgs): Promise<EditPreview | FixDiscovery>;
+  #preview(operation: Exclude<EditOperation, 'code_fix'>, args: { workspaceId?: string; file: string }): Promise<EditPreview>;
+  async #preview(operation: EditOperation, args: { workspaceId?: string; file: string }): Promise<EditPreview | FixDiscovery> {
     const { workspaceId, ...rest } = args;
     const entry = this.registry.resolve(workspaceId, { mutating: false });
     this.#requireRunning(entry);
     // `file` may be workspace-relative (agent input); the worker only ever sees absolute paths.
     const file = normalizePath(isAbsolute(rest.file) ? rest.file : resolve(entry.rootDir, rest.file));
     if (operation !== 'rename') assertWithinRoot(file, entry.rootDir);
-    const kinds = { rename: 'renamePreview', organize_imports: 'organizeImportsPreview', remove_unused_imports: 'removeUnusedImportsPreview' } as const;
+    const kinds = { code_fix: 'codeFixPreview', rename: 'renamePreview', organize_imports: 'organizeImportsPreview', remove_unused_imports: 'removeUnusedImportsPreview' } as const;
     const edits = this.#stores.get(entry.id)!;
     const previewSequence = ++edits.issuedThrough;
     edits.pendingSequences.add(previewSequence);
     try {
-      const preview = await this.supervisor.request<EditPreview>(entry.id, {
+      const preview = await this.supervisor.request<EditPreview | FixDiscovery>(entry.id, {
         ...rest, file, kind: kinds[operation], previewSequence,
       });
       // Close can discard the store during dispatch. Recheck the original ID even for implicit routing.
       this.registry.resolve(entry.id, { mutating: false });
+      if ('fixes' in preview) {
+        if (operation !== 'code_fix') throw new InvalidArgumentError('Unexpected code fix discovery response');
+        return preview;
+      }
       // An editId that apply can never honour is worse than an error now: check BEFORE staging anything.
       const outside = preview.affectedFiles.filter((f) => this.#isOutsideRoot(f, entry.rootDir));
       if (outside.length > 0) {
@@ -317,6 +334,10 @@ export class Runtime {
 
   async removeUnusedImportsApply(args: { workspaceId?: string; editId: string }): Promise<ApplyResult> {
     return this.#pairedApply(args, 'remove_unused_imports');
+  }
+
+  async codeFixApply(args: { workspaceId?: string; editId: string }): Promise<ApplyResult> {
+    return this.#pairedApply(args, 'code_fix');
   }
 
   async #pairedApply(args: { workspaceId?: string; editId: string }, operation: EditOperation): Promise<ApplyResult> {

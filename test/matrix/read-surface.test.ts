@@ -36,6 +36,8 @@ const NOT_TABLE_DRIVEN: Readonly<Record<string, string>> = {
   workspace_load: 'session setup: the per-version runner loads the workspace itself (asserted via loaded.version)',
   workspace_list: 'lists sessions, no compiler answer to pin',
   workspace_close: 'session teardown: the runner disposes the runtime',
+  code_fix_preview: 'selected diagnostic fix round trips below',
+  code_fix_apply: 'selected diagnostic fix round trips below',
   organize_imports_preview: 'stateful compiler-mode round trips in import cleanup on TypeScript below',
   organize_imports_apply: 'stateful compiler-mode round trips in import cleanup on TypeScript below',
   remove_unused_imports_preview: 'stateful compiler-mode round trips in import cleanup on TypeScript below',
@@ -448,6 +450,107 @@ describe.each(VERSIONS)('source spelling and JSX selection on TypeScript %s', ve
   });
 });
 
+
+type Fix = { fixName: string; actionId: string; unsupportedReason?: string };
+describe.each(VERSIONS)('selected diagnostic fixes on TypeScript %s', version => {
+  it('selects only the second spelling by UTF-16 character and preserves paired authority, bytes and undo', async () => {
+    const dir = matrixCopy(version, 'solution', scratch, '.rs-fix-');
+    writeFileSync(join(dir, 'tsconfig.node.json'), JSON.stringify({ compilerOptions: { target: 'ES2022' }, include: ['src'] }));
+    const file = join(dir, 'src/typo.ts');
+    const line = 'export const result = [greetin, /* 😀 */ greting];';
+    const before = '\uFEFFexport const greeting = 1;\r\n' + line + '\r\n';
+    writeFileSync(file, before);
+    const runtime = new Runtime(createApplyIo);
+    try {
+      const { workspaceId } = await runtime.load(join(dir, 'tsconfig.json'));
+      const details = SPINE_TOOLS.find(t => t.name === 'diagnostic_details')!;
+      const preview = SPINE_TOOLS.find(t => t.name === 'code_fix_preview')!;
+      const apply = SPINE_TOOLS.find(t => t.name === 'code_fix_apply')!;
+      const req = { file: 'src/typo.ts', line: 2, code: 2552, text: 'greting' };
+      const { fixes, diagnostic } = await details.run(runtime, req) as { fixes: Fix[]; diagnostic: { character: number } };
+      expect(diagnostic.character).toBe(line.indexOf('greting') + 1);
+      const { fixName, actionId } = fixes[0]!;
+      expect(fixName).toBe('spelling');
+      expect(actionId).toEqual(expect.any(String));
+      const at = { ...req, character: diagnostic.character };
+      const stage = vi.spyOn(EditStore.prototype, 'stage');
+      try {
+        const discovered = await preview.run(runtime, at);
+        expect(discovered).toMatchObject({ fixes, total: 1, truncated: false, omitted: 0 });
+        expect(discovered).not.toHaveProperty('editId');
+        for (const selector of [{ actionId }, { fixName }, { actionId, fixName: 'other' }, { actionId, fixName, text: 'other' }]) {
+          await expect(preview.run(runtime, { ...at, ...selector })).rejects.toThrow();
+        }
+        for (const character of [line.indexOf('😀') + 2, line.length + 2]) {
+          await expect(preview.run(runtime, { ...at, character })).rejects.toThrow(/UTF-16 boundary/);
+        }
+        const selected = { ...at, actionId, fixName };
+        writeFileSync(file, before + '// changed\r\n');
+        await expect(preview.run(runtime, selected)).rejects.toThrow(/stale/);
+        expect(stage).not.toHaveBeenCalled();
+        writeFileSync(file, before);
+        const { editId } = await preview.run(runtime, { ...selected, diffLimit: 0 }) as { editId: string };
+        await expect(runtime.renameApply({ workspaceId, editId })).rejects.toThrow(/code_fix_apply/);
+        const previous = process.env.TS_MCP_READONLY;
+        try {
+          process.env.TS_MCP_READONLY = '1';
+          await expect(runtime.codeFixApply({ workspaceId, editId })).rejects.toThrow(/TS_MCP_READONLY/);
+          expect(readFileSync(file)).toEqual(Buffer.from(before));
+        } finally {
+          if (previous === undefined) delete process.env.TS_MCP_READONLY;
+          else process.env.TS_MCP_READONLY = previous;
+        }
+        const applied = await apply.run(runtime, { workspaceId, editId }) as { sequence: number };
+        expect(applied).toMatchObject({ files: [req.file], diagnosticsDelta: { added: [], removed: [{ code: 2552 }] }, warnings: [] });
+        expect(readFileSync(file)).toEqual(Buffer.from(before.replace('greting', 'greeting')));
+        await runtime.revertBySequence({ workspaceId, sequence: applied.sequence });
+        expect(readFileSync(file)).toEqual(Buffer.from(before));
+        const next = await preview.run(runtime, selected) as { editId: string };
+        writeFileSync(file, before + '// peer');
+        await expect(runtime.codeFixApply({ workspaceId, editId: next.editId })).rejects.toThrow(/changed or unreadable/);
+        expect(readFileSync(file, 'utf8')).toBe(before + '// peer');
+        writeFileSync(file, before);
+        writeFileSync(join(dir, 'tsconfig.app.json'), '{ broken owner');
+        await expect(preview.run(runtime, selected)).rejects.toThrow(/tsconfig.app.json/);
+      } finally { stage.mockRestore(); }
+    } finally { runtime.dispose(); }
+  }, 60_000);
+
+  it('invalidates an action when only its imported class target changes and verifies the refreshed fix', async () => {
+    const dir = matrixCopy(version, 'oop', scratch, '.rs-fix-');
+    const file = join(dir, 'src/use.ts');
+    const target = join(dir, 'src/model.ts');
+    const call = 'export const value = new Model().missing;';
+    const source = 'import { Model } from "./model";\n' + call + '\n';
+    writeFileSync(file, source);
+    const model = 'export class Model {}\n';
+    writeFileSync(target, model);
+    const runtime = new Runtime(createApplyIo);
+    try {
+      const { workspaceId } = await runtime.load(join(dir, 'tsconfig.json'));
+      const at = { file, line: 2, character: call.indexOf('missing') + 1, code: 2339 };
+      const select = async () => {
+        const result = await runtime.codeFixPreview(at);
+        if (!('fixes' in result)) throw new Error('expected discovery');
+        const fix = result.fixes.find(f => f.description.includes('property'))!;
+        return { ...at, actionId: fix.actionId, fixName: fix.fixName };
+      };
+      const stale = await select();
+      const changed = model + '// unchanged insertion point\n';
+      writeFileSync(target, changed);
+      await expect(runtime.codeFixPreview(stale)).rejects.toThrow(/stale/);
+      const preview = await runtime.codeFixPreview(await select());
+      if (!('editId' in preview)) throw new Error('expected a selected preview');
+      expect(preview.affectedFiles).toEqual([normalizePath(target)]);
+      const result = await runtime.renameApplyWithVerify({ workspaceId, editId: preview.editId });
+      expect(result.reverted).toBe(false);
+      expect(readFileSync(file, 'utf8')).toBe(source);
+      expect(readFileSync(target, 'utf8')).toContain('missing');
+      await runtime.revertLast({ workspaceId });
+      expect(readFileSync(target, 'utf8')).toBe(changed);
+    } finally { runtime.dispose(); }
+  }, 60_000);
+});
 
 const CLEANUP_CASES = [
   ['organize_imports', 'All', 'organizeImportsPreview'],

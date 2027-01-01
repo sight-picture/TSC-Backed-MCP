@@ -2,7 +2,7 @@
 
 An MCP server that answers TypeScript questions — symbols, references, definitions — and performs safe refactors, using the TypeScript compiler **your project already has installed**. It never bundles its own compiler, so its answers match what `tsc` says in your repo, on the TypeScript version your repo actually uses.
 
-The server offers forty-one tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols, duplicate code, type coverage and static test references), and preview → apply → undo for rename and import cleanup that refuses to touch files that changed underneath it.
+The server offers forty-three tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols, duplicate code, type coverage and static test references), and preview → apply → undo for rename, diagnostic fixes and import cleanup that refuses to touch files that changed underneath it.
 
 ## What it does
 
@@ -32,6 +32,7 @@ The server offers forty-one tools for workspace loading, compiler-backed reads (
 | `get_syntax_tree` | Bounded syntax tree of a file or line region with canonical kind names |
 | `rename_preview` | Compute a rename without writing. Returns an `editId` and a bounded summary (true totals, capped file list and diff); the full edit stays staged in the server (25 most recent previews per workspace) |
 | `rename_apply` | Apply exactly what was previewed, or refuse if a guarded file changed. Returns a `diagnosticsDelta`: errors the rename added or removed, each file checked by its owning project |
+| `code_fix_preview`, `code_fix_apply` | Discover or preview a single TypeScript fix for a diagnostic, then apply the selected edits |
 | `organize_imports_preview`, `organize_imports_apply` | Preview and apply compiler import cleanup for one owned file: remove unused bindings and sort/combine imports and re-exports |
 | `remove_unused_imports_preview`, `remove_unused_imports_apply` | Preview and apply compiler unused-import removal for one owned file, preserving surviving import order |
 | `apply_with_verify` | Apply any previewed edit, then verify: a new compiler diagnostic auto-reverts the edit and reports a no-op |
@@ -70,6 +71,12 @@ The denominator includes named variables, parameters, properties and each callab
 Call `find_unused_imports` with `{"files":["src/use.ts"]}` or omit filters to scan the workspace. Each row locates a local binding by name and span. For `import { run, stop } from './jobs'` with only `run` referenced, the tool reports `stop` with `usage: "partial"`. If neither is referenced, both rows have `usage: "whole"`.
 
 Type references, local re-exports and JSX factories count as uses. JavaScript files also include JSDoc `@import` bindings and attached JSDoc type references. Bare and empty imports have no bindings to report. A whole declaration can still load a module with side effects.
+
+## Fix a diagnostic
+
+Pass a diagnostic’s exact start to `code_fix_preview`, for example `{"file":"src/use.ts","line":2,"character":18,"code":2552}`. Count lines and UTF-16 characters from 1, excluding the BOM. Optional `text` must match the diagnostic span exactly. The response lists up to 100 fixes by default (maximum 500), with totals and any `unsupportedReason`. You can also get fixes and the start position from `diagnostic_details`.
+
+Repeat the preview request with both `fixName` and `actionId` from one candidate. If the diagnostic, source or edit targets changed, discover fixes again. Review the diff for every affected file, then pass `workspaceId` and `editId` to `code_fix_apply` or `apply_with_verify`. Actions requiring commands or file creation cannot be staged.
 
 ## Clean up imports
 

@@ -6,6 +6,7 @@ import { Runtime } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { diagnosticDetailsTool } from '../src/tools/diagnostic-details.js';
 
+import { handle } from '../src/worker/handlers.js';
 import { DIAGNOSTICS_HANDLERS } from '../src/worker/handlers/diagnostics.js';
 import { initState, projectsOf, ownerOf } from '../src/worker/context.js';
 import type { TsDiagnostic } from '../src/compiler/ts-types.js';
@@ -65,6 +66,7 @@ describe('diagnosticDetails', () => {
     expect(r.diagnostic).toMatchObject({ line: 2, code: 2552, severity: 'error' });
     expect(r.diagnostic.message).toMatch(/greetin/);
     expect(r.fixes.map((f) => f.fixName)).toEqual(['spelling']);
+    expect(r.fixes[0]).toMatchObject({ actionId: expect.any(String) });
     expect(r.fixes[0]!.description).toBe("Change spelling to 'greeting'");
     expect(r.matches).toBeUndefined();
   });
@@ -117,6 +119,44 @@ describe('diagnosticDetails', () => {
     const err = await fail(sup.request('ws_1', { kind: 'diagnosticDetails', file, line: 3, code: 2304, text: 'nope3' }));
     expect(err.code).toBe('NoDiagnostic');
     expect(err.message).toMatch(/nope3/);
+  });
+
+  it('keeps unsupported and ambiguous actions unstaged while selecting an exact same-name action beyond the cap', async () => {
+    const dir = workspace();
+    const state = initState(join(dir, 'tsconfig.json'), 'ws_candidates');
+    const file = normalizePath(join(dir, 'src/typo.ts'));
+    const request = { kind: 'codeFixPreview', file, line: 2, character: 18, code: 2552, previewSequence: 1 };
+    const ls = ownerOf(state, file).getLanguageService();
+    const source = ownerOf(state, file).sourceFile(file);
+    const start = source.text.indexOf('greetin;');
+    const change = { fileName: file, textChanges: [{ span: { start, length: 7 }, newText: 'greeting' }] };
+    const action = { fixName: 'same', description: 'same', changes: [change] };
+    const second = { ...action, changes: [{ ...change, textChanges: [{ span: { start, length: 7 }, newText: '0' }] }] };
+    const sibling = { fileName: normalizePath(join(dir, 'src/missing.ts')), textChanges: [{ span: { start: 0, length: 0 }, newText: '// fixed\n' }] };
+    const multi = { ...action, changes: [change, sibling] };
+    const spy = vi.spyOn(ls, 'getCodeFixesAtPosition').mockReturnValue([
+      { ...action, commands: [{}] }, { ...action, changes: [change, { ...change, isNewFile: true }] },
+      { ...action, changes: [] }, action, action, second, multi,
+    ]);
+    try {
+      const result = await handle(state, request) as { fixes: { actionId: string; unsupportedReason?: string }[] };
+      expect(result.fixes.slice(0, 3).map(f => f.unsupportedReason)).toEqual([
+        expect.stringMatching(/command/), expect.stringMatching(/creat/), expect.stringMatching(/no text changes/),
+      ]);
+      for (const { actionId } of result.fixes.slice(0, 4)) {
+        await expect(handle(state, { ...request, actionId, fixName: 'same' })).rejects.toThrow();
+      }
+      expect(state.pins.size).toBe(0);
+      expect(await handle(state, { ...request, cap: 1 })).toMatchObject({ total: 7, omitted: 6, truncated: true, fixes: [result.fixes[0]] });
+      const selected = await handle(state, { ...request, cap: 1, actionId: result.fixes[5]!.actionId, fixName: 'same' });
+      expect(selected).toMatchObject({ fileChanges: second.changes });
+      expect(state.pins.size).toBe(1);
+      const both = await handle(state, { ...request, previewSequence: 2, actionId: result.fixes[6]!.actionId, fixName: 'same' });
+      expect(both).toMatchObject({ fileChanges: multi.changes, affectedFiles: [file, sibling.fileName] });
+    } finally {
+      spy.mockRestore();
+      for (const project of state.projects ?? []) project.evict();
+    }
   });
 
   it.each([5, 6])('keeps the first five of %i related entries and counts only the omitted tail', async (count) => {
