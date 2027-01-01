@@ -38,3 +38,5 @@ The earlier admitted probe reported three initial and two repeated unrelated cre
 - The original cheap config/root/reference-only suggestion is superseded: valid imports can fall outside config fileNames.
 - Scope and proof apply to the actual configured host and inspected supported compiler adapters, not arbitrary LanguageServiceHost configurations.
 - Snapshot-host broad exception categorization remains the previously named I6 observation; no demonstrated V1 harm or new prerequisite follows.
+
+2027-01-01 review at 8d3121e. Implementation authorized incl 14 files. Recheck both original and realpath lexical matches before physical membership. Retain cold discovery and authoritative fallback.

@@ -35,3 +35,5 @@
 - PR #154 reverted the dormant transport from PR #149 after the native 7.1.1-rc graceful shutdown gate failed on merged main. The transport must be restored and verified before integrating or activating it. Preserve the initialization opt-outs and re-derive compatibility before announcing a public range.
 
 The restored transport dependency must clear before implementing this row. The pinned 7.1.1-rc scratch probe observed valid JSON from the fixed --showConfig --project command on the solution and both leaves. The operator still needs to approve this production invocation and decide whether a hard-dead worker must use a surviving host-owned shutdown client or can meet a separately verified child-exit bound. Normal close and live-worker IPC disconnect still require the client's bounded close. No workspace-model implementation was opened.
+
+2027-01-01 review at 8d3121e. Worker context still calls resolveTypeScript, which rejects TS7. Transport shutdown proof remains a prerequisite. No new process authority.

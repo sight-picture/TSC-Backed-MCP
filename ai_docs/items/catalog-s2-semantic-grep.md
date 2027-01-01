@@ -1,6 +1,6 @@
 # catalog-s2-semantic-grep
 
-**row:** `catalog-s2-semantic-grep` · **pri:** `Medium` · **size:** `L`
+**row:** `catalog-s2-semantic-grep` · **pri:** `Medium` · **size:** `L` · **deps:** `mcp-cancel-ignored, mcp-cancel-falsy-request-id`
 
 ## Anchors
 
@@ -27,3 +27,5 @@ Reach L0; origin pre-existing omission; impact P1 against catalog objective; pro
 ## Notes
 
 At 008eca7 source inspection and compiler probes produced a conditional 20-file plan. MCP SDK 1.32.2 drops cancellation IDs 0 and empty string, upstream PR 3044 still open when checked. Operator D5/V3 prerequisite and D8 semantics questions pending. No implementation. Report .worktrees/s2-semantic-grep.report.md. Resume by re-deriving live SDK and lane state.
+
+2027-01-01 review at 8d3121e. Operator accepts waiting for all-ID cancellation. Replan only after both prerequisites land. See .worktrees/s2-semantic-grep.report.md.

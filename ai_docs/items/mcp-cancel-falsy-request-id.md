@@ -24,3 +24,5 @@ Found during cold review of mcp-cancel-ignored. Separate dependency guard mechan
 ## Notes
 
 2026-12-14: V3 park. Only fix available now is a new ID-rewriting Transport wrapper over all traffic; the client-visible harm is one extra reply and no handler reads extra.signal. Upstream PR 3044 and issue 3043 were OPEN on 2026-12-14. Alternatives: build the wrapper or migrate to SDK v2.
+
+2027-01-01 review at 8d3121e. Operator chose to await SDK PR3044, still open. Installed 1.32.2 rejects falsy IDs at protocol.js:174. npm diff to 1.32.3 lists no protocol.js change. No transport ID remapping.

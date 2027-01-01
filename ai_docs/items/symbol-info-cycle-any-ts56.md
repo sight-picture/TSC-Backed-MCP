@@ -23,3 +23,7 @@ Plain public typeToTypeNode without NoTruncation fixes four recursive shapes but
 BLOCKED implementation: no complete preservation route established. A compiler-level budget/placeholder backport is a plausible widened prerequisite; this is not proof every local solution is impossible. Workspace-owned TypeScript is the explicit guarantee; do not invent a verbatim unmodified-compiler policy. Compiler rewriting/fork substitution or a replacement renderer needs its own reviewed scope/dependency/mechanism decision. No reduced-member policy, metadata/string heuristic or compiler-option mutation is approved.
 
 Private Debug.fail alone is reversible use of the existing dependency and does not require D8; the earlier private-API approval hold was rejected. V3 adds no blocker to ordinary renderer correction, but no complete correct local algorithm is approved. Re-derive size/files and obtain fresh cold plan before implementation. No product change from rejected plans.
+
+## Notes
+
+2027-01-01 review at 8d3121e. TS5.6.3 typescript.js:54158,54386,55183 still couples NoTruncation to detail budget and recursive any. No preservation-safe independent option found. Avoid mutating compiler settings or replacing the workspace compiler.

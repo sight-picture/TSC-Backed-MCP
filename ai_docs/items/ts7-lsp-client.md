@@ -40,3 +40,5 @@
 
 - PR #149 implemented a dormant transport pinned to TypeScript 7.1.1-rc. The mandatory exact merged-main a8bef0e Windows gate failed LSP session 5: expected [1, null], observed [null, SIGKILL]. A single instrumented run had 32 clean sessions and did not establish the cause. It cannot clear the initial failure.
 - PR #154 reverted all nine paths in #149 and passed the required exact-head Windows and Ubuntu gate. The earlier 7.0.2 watcher panic is a separate upstream issue. Resume only with evidence for the forced-kill failure and a correct bounded lifecycle fix or verified compiler release. Preserve strict shutdown and actual process-exit assertions.
+
+2027-01-01 review at 8d3121e. npm gitHead comparison 7528064 (7.1.1-rc) to 715a8bf (7.1.2) returned 13 commits. No verified shutdown correction or session 5 diagnosis. Preserve strict exit assertions.
