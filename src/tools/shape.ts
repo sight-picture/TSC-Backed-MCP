@@ -499,7 +499,7 @@ export function workspaceDiagnosticsResult(raw: RawWorkspaceDiagnostics, rootDir
 export type RawDiagnosticDetails = BackendDegradation & {
   file: string;
   diagnostic: { line: number; character: number; code: number; severity: string; message: string };
-  fixes: { fixName?: string; fixId?: string; description: string }[];
+  fixes: { fixName?: string; actionId?: string; fixId?: string; description: string; unsupportedReason?: string }[];
   related?: { file?: string; line?: number; message: string }[];
   relatedOmitted?: number;
   matches?: number;

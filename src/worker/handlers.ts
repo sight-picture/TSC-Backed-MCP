@@ -39,8 +39,12 @@ const LIFECYCLE: ReadonlyMap<string, Handler> = new Map<string, Handler>([
       // mtime+size versioning cannot serve pre-edit text for a same-size, same-tick write.
       const files = req.fileNames;
       if (!Array.isArray(files)) throw new InvalidArgumentError('invalidate requires fileNames: string[]');
-      // A file may belong to several projects (or none yet): bump it in all of them.
-      for (const p of projectsOf(state)) for (const f of files) p.versions.bump(normalizePath(String(f)));
+      const recipients = new Set(projectsOf(state).map((p) => p.versions));
+      for (const pass of state.diagnosticPasses) for (const versions of pass) recipients.add(versions);
+      for (const f of files) {
+        const file = normalizePath(String(f));
+        for (const versions of recipients) versions.bump(file);
+      }
       return { invalidated: files.length };
     },
   ],

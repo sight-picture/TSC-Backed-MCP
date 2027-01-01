@@ -4,6 +4,8 @@ export const EXPECTED_TOOLS = [
   'apply_with_verify',
   'callers_callees',
   'check_layer_violations',
+  'code_fix_apply',
+  'code_fix_preview',
   'diagnostic_details',
   'document_symbols',
   'enclosing_symbol',
@@ -44,4 +46,4 @@ export const EXPECTED_TOOLS = [
   'workspace_status',
 ].sort();
 
-export const WRITERS = ['apply_with_verify', 'organize_imports_apply', 'remove_unused_imports_apply', 'rename_apply', 'revert_apply_by_sequence', 'revert_last_apply'];
+export const WRITERS = ['apply_with_verify', 'code_fix_apply', 'organize_imports_apply', 'remove_unused_imports_apply', 'rename_apply', 'revert_apply_by_sequence', 'revert_last_apply'];

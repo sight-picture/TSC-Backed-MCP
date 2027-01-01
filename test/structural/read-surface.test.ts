@@ -44,7 +44,8 @@ const DESCRIPTION_LIMIT = 400;
 // S2 type coverage approval. type_coverage adds 1013 bytes (31724 -> 32737).
 // S2 test references approval. Both projections add 2461 bytes (32737 -> 35198).
 // S3 import cleanup approval, 2026-12-26. Four tools and generic verification add exactly 3429 bytes (35198 -> 38627), measured through the real SDK.
-const TOOLS_LIST_BYTES_CEILING = 38627;
+// S3 code fix approval. Two tools and diagnostic action identity add 2269 bytes (38627 -> 40896).
+const TOOLS_LIST_BYTES_CEILING = 40896;
 
 // Measured through the real server and SDK client, not a reconstruction: server.ts builds each
 // entry (schema conversion + annotations) and the SDK serializes it, so a mirror silently misses
@@ -126,6 +127,8 @@ describe('structural: tool descriptions are budgeted', () => {
     expect(maxima).toEqual({
       'callers_callees.cap': 500,
       'check_layer_violations.cap': 500,
+      'code_fix_preview.cap': 500,
+      'code_fix_preview.diffLimit': 100_000,
       'document_symbols.cap': 500,
       'find_circular_imports.cap': 500,
       'find_duplicated_code.cap': 500,
@@ -270,9 +273,9 @@ async function withCleanupClient(readOnly: boolean, run: (client: Client, runtim
   }
 }
 
-describe('structural: import cleanup SDK contract', () => {
+describe('structural: code fix and import cleanup SDK contract', () => {
   it('advertises file-only bounded previews and required operation-specific applies', async () => {
-    const tools = await listedTools(); expect(tools).toHaveLength(41);
+    const tools = await listedTools(); expect(tools).toHaveLength(43);
     for (const name of ['organize_imports', 'remove_unused_imports']) {
       const preview = tools.find(t => t.name === name + '_preview')!; const apply = tools.find(t => t.name === name + '_apply')!;
       expect(Object.keys(preview.inputSchema.properties!).sort()).toEqual(['cap', 'diffLimit', 'file', 'workspaceId']); expect(preview.inputSchema.required).toEqual(['file']);
@@ -313,10 +316,40 @@ describe('structural: import cleanup SDK contract', () => {
     });
   }, 60_000);
 
-  it('startup read-only hides both cleanup applies while keeping previews', async () => {
+  it('code_fix rejects caller edits, discovers an exact candidate and applies only with explicit workspace authority', async () => {
+    await withCleanupClient(false, async (client, runtime, dir) => {
+      const file = join(dir, 'src/typo.ts');
+      const original = 'export const greeting = 1;\nexport const y = greetin;\n';
+      writeFileSync(file, original);
+      const { workspaceId } = await runtime.load(join(dir, 'tsconfig.json'));
+      const name = 'code_fix_preview';
+      const location = { file, line: 2, character: 18, code: 2552 };
+      const request = vi.spyOn(runtime.supervisor, 'request');
+      try {
+        for (const invalid of [{ character: 0 }, { changes: [] }, { fixId: 'all' }, { kind: 'renamePreview' }]) {
+          expect((await client.callTool({ name, arguments: { ...location, ...invalid } })).isError).toBe(true);
+        }
+        expect(request).not.toHaveBeenCalled();
+        const discovery = await client.callTool({ name, arguments: location });
+        const { fixes } = JSON.parse((discovery.content as { text: string }[])[0]!.text);
+        const { actionId, fixName } = fixes[0];
+        const summary = await client.callTool({ name, arguments: { ...location, actionId, fixName, diffLimit: 0 } });
+        const selected = JSON.parse((summary.content as { text: string }[])[0]!.text);
+        expect(selected).toMatchObject({ workspaceId, diff: '', diffTruncated: true, files: [{ fileName: 'src/typo.ts', changes: 1 }] });
+        const apply = { name: 'code_fix_apply', arguments: { editId: selected.editId } };
+        expect((await client.callTool(apply)).isError).toBe(true);
+        expect((await client.callTool({ ...apply, arguments: { ...apply.arguments, workspaceId } })).isError).not.toBe(true);
+        expect(readFileSync(file, 'utf8')).toBe(original.replace('greetin;', 'greeting;'));
+        await runtime.revertLast({ workspaceId });
+        expect(readFileSync(file, 'utf8')).toBe(original);
+      } finally { request.mockRestore(); }
+    });
+  }, 60_000);
+
+  it('startup read-only hides code-fix and cleanup applies while keeping previews', async () => {
     await withCleanupClient(true, async client => {
       const names = (await client.listTools()).tools.map(tool => tool.name);
-      for (const operation of ['organize_imports', 'remove_unused_imports']) { expect(names).toContain(operation + '_preview'); expect(names).not.toContain(operation + '_apply'); }
+      for (const operation of ['code_fix', 'organize_imports', 'remove_unused_imports']) { expect(names).toContain(operation + '_preview'); expect(names).not.toContain(operation + '_apply'); }
       expect(names).not.toContain('apply_with_verify');
     });
   });

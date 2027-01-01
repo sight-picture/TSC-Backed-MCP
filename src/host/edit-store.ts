@@ -155,7 +155,8 @@ function recordBytes(r: UndoRecord): number {
   return r.files.reduce((sum, f) => sum + f.before.length + f.after.length, 0);
 }
 
-export type EditOperation = 'rename' | 'organize_imports' | 'remove_unused_imports';
+const EDIT_OPERATIONS = ['rename', 'organize_imports', 'remove_unused_imports', 'code_fix'] as const;
+export type EditOperation = typeof EDIT_OPERATIONS[number];
 export type StagedEditPreview = EditPreview & { operation: EditOperation };
 
 export class EditStore {
@@ -237,7 +238,7 @@ export class EditStore {
   /** A paired apply checks authority synchronously, before commit consumes or reads the edit. */
   requireOperation(editId: string, expected: EditOperation): void {
     const preview = this.#requirePreview(editId);
-    if (!('operation' in preview) || (preview.operation !== 'rename' && preview.operation !== 'organize_imports' && preview.operation !== 'remove_unused_imports')) {
+    if (!('operation' in preview) || !EDIT_OPERATIONS.some(op => preview.operation === op)) {
       throw new InvalidArgumentError('The edit has no trusted producing operation; use its producing preview again');
     }
     if (preview.operation !== expected) {

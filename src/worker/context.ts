@@ -4,6 +4,7 @@ import { buildProjectTable, type ConfigTopology, describeBrokenConfig, projectsS
 import { inputsUnchanged, readConfigTracked } from '../compiler/config-inputs.js';
 import { resolveTypeScript } from '../compiler/resolve-typescript.js';
 import { collectDiagnostics } from '../compiler/diagnostics.js';
+import type { ScriptVersions } from '../compiler/snapshot-host.js';
 import type { TsModule } from '../compiler/ts-types.js';
 import { NoOwnerError, resolveOwner } from '../core/ownership.js';
 import { normalizePath, pathKey } from '../core/paths.js';
@@ -22,6 +23,8 @@ export type WorkerState = {
   resolvedFrom: string;
   ts: TsModule;
   projects?: ProjectHost[];
+  /** Each yielding pass may still use hosts replaced by reload or config repair. */
+  diagnosticPasses: Set<readonly ScriptVersions[]>;
   topology?: ConfigTopology;
   broken?: Map<string, string>; // config path -> the compiler's detail; see refreshProjects
   /** Most LanguageServices kept materialized between requests (TS_MCP_MAX_MATERIALIZED_PROJECTS). */
@@ -65,6 +68,7 @@ export function initState(tsconfigPath: string, workspaceId: string): WorkerStat
     version: r.version,
     resolvedFrom: r.resolvedFrom,
     ts: r.ts,
+    diagnosticPasses: new Set(),
     maxMaterialized,
     pins: new Map(),
     lastSyncSequence: 0,
