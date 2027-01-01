@@ -1,6 +1,6 @@
 # large-edit-argument-spread — Keep all rename locations
 
-**row:** `large-edit-argument-spread` · **pri:** `Medium` · **size:** `S` · **deps:** `large-result-argument-spread`
+**row:** `large-edit-argument-spread` · **pri:** `Medium` · **size:** `S`
 
 ## Anchors
 
