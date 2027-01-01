@@ -1,3 +1,4 @@
+import { importSyntax } from './import-bindings.js';
 import fs from 'node:fs';
 import { dirname } from 'node:path';
 import { ScriptVersions, createHostConfig } from './snapshot-host.js';
@@ -15,7 +16,7 @@ import { cohesion } from '../analysis/cohesion.js';
 import { cutUnits } from '../core/text.js';
 import { InvalidTsconfigError, SourceUnreadableError } from '../core/request-errors.js';
 import type {
-  TsChecker, TsIdentifier, TsNode, TsLanguageService, TsModule, TsProgram, TsSignatureDeclaration, TsSourceFile, TsSymbol, TsType,
+  TsChecker, TsNode, TsLanguageService, TsModule, TsProgram, TsSignatureDeclaration, TsSourceFile, TsSymbol, TsType,
   TsTupleTypeReference, TsUniqueSymbolType,
 } from './ts-types.js';
 
@@ -347,47 +348,18 @@ type ImportFact = {
   character: number;
 };
 
-type ImportBinding = {
-  symbol: TsSymbol;
-  name: TsIdentifier;
-  kind: ImportFact['kind'];
-  typeOnly: boolean;
-};
-
 function importGroup(ts: TsModule, checker: TsChecker, source: TsSourceFile, node: TsNode) {
-  const bindings: ImportBinding[] = [];
-  const add = (name: TsNode | undefined, kind: ImportFact['kind'], typeOnly: boolean) => {
-    const symbol = name && checker.getSymbolAtLocation(name);
-    if (!name || !ts.isIdentifier(name) || !symbol || !(symbol.flags & ts.SymbolFlags.Alias) ||
+  const syntax = importSyntax(ts, source, node);
+  if (!syntax) return;
+  const bindings = syntax.bindings.map(({ name, kind, typeOnly }) => {
+    const symbol = checker.getSymbolAtLocation(name);
+    if (!symbol || !(symbol.flags & ts.SymbolFlags.Alias) ||
         symbol.declarations?.length !== 1 || ts.getNameOfDeclaration(symbol.declarations[0]) !== name) {
       throw new SourceUnreadableError(`cannot identify import binding in ${source.fileName} at ${node.getStart(source)}`);
     }
-    bindings.push({ name, symbol, kind, typeOnly });
-  };
-  if (ts.isImportEqualsDeclaration(node)) {
-    if (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export) return;
-    add(ts.getNameOfDeclaration(node), 'importEquals', node.isTypeOnly);
-    const ref = node.moduleReference;
-    const target = ts.isExternalModuleReference(ref) ? ref.expression : ref;
-    const specifier = ts.isStringLiteralLike(target) ? target.text : source.text.slice(target.getStart(source), target.end);
-    return { specifier, bindings };
-  }
-  const jsdoc = ts.isJSDocImportTag(node);
-  if (!jsdoc && !ts.isImportDeclaration(node)) return;
-  const clause = node.importClause;
-  if (!clause) return;
-  const typeOnly = jsdoc || clause.isTypeOnly;
-  if (clause.name) add(clause.name, 'default', typeOnly);
-  const named = clause.namedBindings;
-  if (named && ts.isNamespaceImport(named)) add(ts.getNameOfDeclaration(named), 'namespace', typeOnly);
-  if (named && ts.isNamedImports(named)) {
-    for (const element of named.elements) add(ts.getNameOfDeclaration(element), 'named', typeOnly || element.isTypeOnly);
-  }
-  if (!bindings.length) return;
-  if (!ts.isStringLiteralLike(node.moduleSpecifier)) {
-    throw new SourceUnreadableError(`cannot identify import module in ${source.fileName} at ${node.getStart(source)}`);
-  }
-  return { specifier: node.moduleSpecifier.text, bindings };
+    return { name, symbol, kind, typeOnly };
+  });
+  return { specifier: syntax.specifier, bindings };
 }
 
 function markJsxUses(

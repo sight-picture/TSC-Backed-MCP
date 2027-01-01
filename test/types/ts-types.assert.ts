@@ -10,6 +10,7 @@ import type * as ours from '../../src/compiler/ts-types.js';
 // writeSignature are not in typescript.d.ts.
 type Ours = {
   TsModule: ours.TsModule;
+  'TsModule.ScriptTarget': ours.TsModule['ScriptTarget'];
   'TsModule.ScriptSnapshot': ours.TsModule['ScriptSnapshot'];
   'TsModule.SyntaxKind': ours.TsModule['SyntaxKind'];
   'TsModule.NodeFlags': ours.TsModule['NodeFlags'];
@@ -110,6 +111,7 @@ type Ours = {
 
 type Real = {
   TsModule: typeof real;
+  'TsModule.ScriptTarget': typeof real.ScriptTarget;
   'TsModule.ScriptSnapshot': typeof real.ScriptSnapshot;
   'TsModule.SyntaxKind': typeof real.SyntaxKind;
   'TsModule.NodeFlags': typeof real.NodeFlags;

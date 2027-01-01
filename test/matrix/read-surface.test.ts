@@ -36,6 +36,8 @@ const NOT_TABLE_DRIVEN: Readonly<Record<string, string>> = {
   workspace_load: 'session setup: the per-version runner loads the workspace itself (asserted via loaded.version)',
   workspace_list: 'lists sessions, no compiler answer to pin',
   workspace_close: 'session teardown: the runner disposes the runtime',
+  add_import_preview: 'selected add_import round trips below',
+  add_import_apply: 'selected add_import round trips below',
   code_fix_preview: 'selected diagnostic fix round trips below',
   code_fix_apply: 'selected diagnostic fix round trips below',
   organize_imports_preview: 'stateful compiler-mode round trips in import cleanup on TypeScript below',
@@ -453,6 +455,51 @@ describe.each(VERSIONS)('source spelling and JSX selection on TypeScript %s', ve
 
 type Fix = { fixName: string; actionId: string; unsupportedReason?: string };
 describe.each(VERSIONS)('selected diagnostic fixes on TypeScript %s', version => {
+  it('add_import selects a module beyond the cap, revalidates the action and preserves paired apply and undo', async () => {
+    const dir = matrixCopy(version, 'oop', scratch, '.rs-add-');
+    const file = join(dir, 'src/use.ts');
+    writeFileSync(join(dir, 'src/a.ts'), 'export const Hello = 1, Alpha = 2;\n');
+    writeFileSync(join(dir, 'src/b.ts'), 'export default function Hello() {}\n');
+    const before = '\uFEFFimport { Alpha } from "./a";\r\nexport const result = Hello;\r\n';
+    writeFileSync(file, before);
+    const runtime = new Runtime(createApplyIo);
+    const stage = vi.spyOn(EditStore.prototype, 'stage');
+    try {
+      const { workspaceId } = await runtime.load(join(dir, 'tsconfig.json'));
+      const preview = SPINE_TOOLS.find(t => t.name === 'add_import_preview');
+      const apply = SPINE_TOOLS.find(t => t.name === 'add_import_apply');
+      expect(preview).toBeDefined();
+      const at = { file: 'src/use.ts', line: 2, character: 23, text: 'Hello', code: 2304 };
+      const discovery = await preview!.run(runtime, at) as { fixes: (Fix & { moduleSpecifier: string })[] };
+      expect(discovery).toMatchObject({ total: 2, omitted: 0, truncated: false });
+      expect(discovery.fixes).toEqual(expect.arrayContaining([
+        expect.objectContaining({ moduleSpecifier: './a', importedName: 'Hello', importForm: 'named', localName: 'Hello', typeOnly: false }),
+        expect.objectContaining({ moduleSpecifier: './b', importedName: 'default', importForm: 'default', localName: 'Hello', typeOnly: false }),
+      ]));
+      expect(await preview!.run(runtime, { ...at, cap: 1 })).toMatchObject({ fixes: [discovery.fixes[0]], total: 2, omitted: 1, truncated: true });
+      const { actionId, moduleSpecifier } = discovery.fixes[1]!;
+      expect(actionId).toEqual(expect.any(String));
+      const selected = { ...at, actionId, cap: 1 };
+      writeFileSync(file, before + '// changed');
+      await expect(preview!.run(runtime, selected)).rejects.toThrow(/stale/);
+      expect(stage).not.toHaveBeenCalled();
+      writeFileSync(file, before);
+      const { editId } = await preview!.run(runtime, selected) as { editId: string };
+      await expect(runtime.codeFixApply({ workspaceId, editId })).rejects.toThrow(/add_import_apply/);
+      const result = await apply!.run(runtime, { workspaceId, editId }) as { sequence: number };
+      expect(result).toMatchObject({ files: [at.file], diagnosticsDelta: { added: [], removed: [{ code: 2304 }] }, warnings: [] });
+      const after = moduleSpecifier === './a' ? before.replace('Alpha', 'Alpha, Hello') :
+        before.replace(';\r\n', ';\r\nimport Hello from "./b";\n');
+      expect(readFileSync(file)).toEqual(Buffer.from(after));
+      await runtime.revertBySequence({ workspaceId, sequence: result.sequence });
+      expect(readFileSync(file)).toEqual(Buffer.from(before));
+      const next = await preview!.run(runtime, { ...at, actionId: discovery.fixes[0]!.actionId }) as { editId: string };
+      expect(await runtime.renameApplyWithVerify({ workspaceId, editId: next.editId })).toMatchObject({ reverted: false });
+      await runtime.revertLast({ workspaceId });
+      expect(readFileSync(file)).toEqual(Buffer.from(before));
+    } finally { stage.mockRestore(); runtime.dispose(); }
+  }, 60_000);
+
   it('selects only the second spelling by UTF-16 character and preserves paired authority, bytes and undo', async () => {
     const dir = matrixCopy(version, 'solution', scratch, '.rs-fix-');
     writeFileSync(join(dir, 'tsconfig.node.json'), JSON.stringify({ compilerOptions: { target: 'ES2022' }, include: ['src'] }));

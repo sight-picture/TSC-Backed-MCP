@@ -1,7 +1,7 @@
 import { discoverFixes } from './diagnostics.js';
 import { capList } from '../../core/caps.js';
 import { USAGE_DEFAULT_CAP } from '../../core/results.js';
-import { buildFileTextPreview, buildImportCleanupPreview, buildRenamePreview, type RenameLanguageService } from '../../compiler/edits.js';
+import { importFixes, buildFileTextPreview, buildImportCleanupPreview, buildRenamePreview, type RenameLanguageService } from '../../compiler/edits.js';
 import { physicalSourceLookup, projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import type { Diagnostic, EditPreview } from '../../core/types.js';
 import type { TsRenameLocation } from '../../compiler/ts-types.js';
@@ -87,15 +87,17 @@ async function codeFixPreview(state: WorkerState, req: Parameters<Handler>[1]) {
     throw new InvalidArgumentError('Code fix requires a positive safe integer previewSequence');
   }
   const { actionId, fixName } = req;
-  if ((actionId === undefined) !== (fixName === undefined)) {
+  const addImport = req.kind === 'addImportPreview';
+  if (!addImport && (actionId === undefined) !== (fixName === undefined)) {
     throw new InvalidArgumentError('Provide both fixName and actionId or omit both to discover fixes');
   }
-  const { owner, fixes } = discoverFixes(state, req, true);
+  const { owner, fixes: all } = discoverFixes(state, req, true);
+  const fixes = addImport ? importFixes(state.ts, all) : all;
   if (actionId === undefined) {
     const { items, total, omitted, truncated } = capList(fixes, (req.cap as number | undefined) ?? USAGE_DEFAULT_CAP);
     return { fixes: items.map(f => f.candidate), total, omitted, truncated };
   }
-  const matches = fixes.filter(({ candidate }) => candidate.actionId === actionId && candidate.fixName === fixName);
+  const matches = fixes.filter(({ candidate }) => candidate.actionId === actionId && (addImport || candidate.fixName === fixName));
   if (matches.length !== 1) throw new InvalidArgumentError('Unknown, stale or ambiguous code fix. Discover fixes again.');
   const { action, snapshots, candidate } = matches[0]!;
   if (candidate.unsupportedReason) throw new InvalidArgumentError(candidate.unsupportedReason);
@@ -105,6 +107,7 @@ async function codeFixPreview(state: WorkerState, req: Parameters<Handler>[1]) {
 }
 
 export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
+  ['addImportPreview', codeFixPreview],
   ['codeFixPreview', codeFixPreview],
   ['organizeImportsPreview', (state, req) => importCleanupPreview(state, req, 'All')],
   ['removeUnusedImportsPreview', (state, req) => importCleanupPreview(state, req, 'RemoveUnused')],
