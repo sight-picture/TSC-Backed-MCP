@@ -64,6 +64,15 @@ describe('diagnosticsDelta', () => {
     expect(r.removed).toHaveLength(0);
   });
 
+  it.each(['added', 'removed'] as const)('keeps all %s occurrences of a large same-key surplus in order', direction => {
+    const large = Array.from({ length: 150_001 }, (_, start) => d('a.ts', 2304, 'X', start));
+    const small = [d('a.ts', 2304, 'X', 0)];
+    const delta = direction === 'added' ? diagnosticsDelta(small, large) : diagnosticsDelta(large, small);
+    expect(delta[direction === 'added' ? 'removed' : 'added']).toEqual([]);
+    expect(delta[direction]).toHaveLength(large.length - 1);
+    expect(delta[direction].every((entry, i) => entry.start === i + 1)).toBe(true);
+  });
+
   it('reports the occurrence that actually appeared, not the first sample', () => {
     const before = [d('a.ts', 2304, 'X', 1)];
     const after = [d('a.ts', 2304, 'X', 1), d('a.ts', 2304, 'X', 100)];
