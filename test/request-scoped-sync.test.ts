@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { closeSync, cpSync, fstatSync, futimesSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { handle, initState, type WorkerState } from '../src/worker/handlers.js';
-import { projectsOf } from '../src/worker/context.js';
+import { projectsOf, workerCancellation } from '../src/worker/context.js';
 import { ScriptVersions } from '../src/compiler/snapshot-host.js';
 import { beginRequest, buildProjects, endRequest, readConfigWith } from '../src/compiler/project.js';
 import { at } from './helpers/at.js';
@@ -74,6 +74,27 @@ describe('programs sync once per request, not once per LanguageService call', ()
     expect(r.total).toBe(FILES - 1);
     expect(r.items.some((d) => d.file.endsWith('f00.ts'))).toBe(false);
   });
+
+  it.each(['projectDiagnostics', 'workspaceDiagnostics', 'renamePreview'])(
+    'stops %s at its first diagnostic checkpoint without leaving a pass or pin', async (kind) => {
+      const controller = new AbortController();
+      const checked = vi.spyOn(projectsOf(state)[0]!.getLanguageService(), 'getSemanticDiagnostics');
+      try {
+        const req = kind === 'renamePreview'
+          ? { kind, ...at(src('shape.ts'), 'Shape'), newName: 'Figure', previewSequence: 1 }
+          : { kind };
+        const pending = workerCancellation.run(controller.signal, handle, state, req);
+        controller.abort();
+        await expect(pending).rejects.toBe(controller.signal.reason);
+        expect(checked).toHaveBeenCalledTimes(1);
+        expect(state.diagnosticPasses.size).toBe(0);
+        expect(state.pins.size).toBe(0);
+        await expect(handle(state, { kind: 'projectDiagnostics' })).resolves.toMatchObject({ total: FILES });
+      } finally {
+        checked.mockRestore();
+      }
+    },
+  );
 
   it('an invalidate interleaved with a yielding request makes that request resync', async () => {
     const last = src(`f${String(FILES - 1).padStart(2, '0')}.ts`);

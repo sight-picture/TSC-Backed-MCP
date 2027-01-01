@@ -1,4 +1,5 @@
 import { statSync } from 'node:fs';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { dirname } from 'node:path';
 import { buildProjectTable, type ConfigTopology, describeBrokenConfig, projectsSeeing, readConfigWith, type ProjectHost } from '../compiler/project.js';
 import { inputsUnchanged, readConfigTracked } from '../compiler/config-inputs.js';
@@ -15,6 +16,13 @@ import type { FailedProject, RawHit } from '../core/results.js';
 import { FileNotFoundError, InvalidArgumentError, InvalidTsconfigError } from '../core/request-errors.js';
 import type { Diagnostic } from '../core/types.js';
 import { errorCodeOf } from '../core/error-codes.js';
+
+export const workerCancellation = new AsyncLocalStorage<AbortSignal>();
+
+export async function diagnosticCheckpoint(): Promise<void> {
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  workerCancellation.getStore()?.throwIfAborted();
+}
 
 export type WorkerState = {
   workspaceId: string;
@@ -501,7 +509,7 @@ export async function diagnosticsByOwner(
     for (const diagnostic of collectDiagnostics(owner.getLanguageService(), state.ts, [f])) {
       diagnostics.push(diagnostic);
     }
-    await new Promise<void>((r) => setImmediate(r));
+    await diagnosticCheckpoint();
   }
   return { diagnostics, unchecked };
 }

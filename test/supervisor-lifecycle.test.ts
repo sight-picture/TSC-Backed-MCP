@@ -32,6 +32,7 @@ vi.mock('node:child_process', () => ({
 
 import { fork } from 'node:child_process';
 import { errorCodeOf } from '../src/core/error-codes.js';
+import { runCancelable } from '../src/host/request-cancellation.js';
 import {
   DEFAULT_WORKER_MAX_OLD_SPACE_MB,
   InvalidWorkerHeapLimitError,
@@ -49,6 +50,33 @@ beforeEach(() => {
 afterEach(() => sup.killAll());
 
 const chunk = (s: string) => Buffer.from(s, 'utf8');
+
+describe('request cancellation', () => {
+  it.each(['cancel', 'close', 'failed send'])('keeps pending work until the child settles it (%s)', async (mode) => {
+    await sup.spawn('ws_1', 'C:/x/tsconfig.json');
+    const child = children[0]!;
+    const send = vi.spyOn(child, 'send');
+    const source = new AbortController();
+    const pending = runCancelable('hang', source.signal, () => mode === 'close', () => sup.request('ws_1', { kind: 'hang' }));
+    const { id } = send.mock.calls[0]![0];
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      if (mode === 'failed send') child.sendThrows = new Error('closed');
+      source.abort();
+      await Promise.resolve();
+      expect(send.mock.calls.map(([msg]) => msg)).toEqual([
+        { kind: 'hang', id }, ...(mode === 'close' ? [] : [{ kind: 'cancel', id }]),
+      ]);
+      expect(log).toHaveBeenCalledTimes(mode === 'failed send' ? 1 : 0);
+      expect(sup.pendingCount('ws_1')).toBe(1);
+      child.emit('message', { id, result: 42 });
+      await expect(pending).resolves.toBe(42);
+      expect(sup.pendingCount('ws_1')).toBe(0);
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
 
 describe('Supervisor: per-child stderr (M4)', () => {
   const splitCases = ['é', '€', '😀'].flatMap((text) => {

@@ -1,4 +1,5 @@
 import { fork, type ChildProcess } from 'node:child_process';
+import { cancellationFor } from './request-cancellation.js';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -176,12 +177,24 @@ export class Supervisor {
     return this.#send(workspaceId, req) as Promise<T>;
   }
 
-  #send(workspaceId: string, req: Record<string, unknown>): Promise<unknown> {
+  async #send(workspaceId: string, req: Record<string, unknown>): Promise<unknown> {
     const child = this.#workers.get(workspaceId);
     const pending = this.#pending.get(workspaceId);
     if (!child || !pending) return Promise.reject(new WorkerNotRunningError(`Workspace ${workspaceId} is not loaded.`));
     const id = ++this.#seq;
-    return new Promise((resolve, reject) => {
+    const signal = cancellationFor(req.kind);
+    signal?.throwIfAborted();
+    const cancel = () => {
+      if (!pending.has(id) || this.#workers.get(workspaceId) !== child) return;
+      // A failed control message must not settle an operation still running in the child.
+      const failed = () => console.error('Worker cancellation could not be delivered.');
+      try {
+        child.send({ kind: 'cancel', id }, (err) => { if (err) failed(); });
+      } catch {
+        failed();
+      }
+    };
+    const result = new Promise((resolve, reject) => {
       pending.set(id, { resolve, reject });
       const fail = (err: Error): void => {
         pending.delete(id);
@@ -196,6 +209,12 @@ export class Supervisor {
         fail(e instanceof Error ? e : new Error(String(e)));
       }
     });
+    signal?.addEventListener('abort', cancel, { once: true });
+    try {
+      return await result;
+    } finally {
+      signal?.removeEventListener('abort', cancel);
+    }
   }
 
   kill(workspaceId: string): void {
