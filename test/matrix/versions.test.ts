@@ -3323,6 +3323,24 @@ interface I { [x: string]: any; new(p: any): any; cb: (q: any) => any; }`, 8, 5,
     expect(await query()).toMatchObject({ total: 2, incomplete: false, results: [{ name: 'local' }, { name: 'isolated' }] });
   });
 
+  it('caps a large module result without losing repeated sites or overflowing the argument limit', async () => {
+    const { write, load, modules } = solution();
+    write(root, { compilerOptions: { module: 'ESNext', target: 'ESNext', types: [] }, files: ['large.ts'] });
+    // TypeScript walks preceding siblings for each dynamic import. Limit siblings per block.
+    const block = '{\n' + 'import(p);\n'.repeat(50) + '}\n';
+    write('large.ts', 'declare const p: string;\n' + ('{\n' + block.repeat(50) + '}\n').repeat(60));
+    await load();
+    const site = {
+      project: root, kind: 'dynamicImport', typeOnly: false, expression: 'p', resolution: 'nonliteral',
+      src: 'import(p);', character: 8, length: 1, incomplete: false,
+    };
+    expect(await modules({ cap: 2 })).toEqual({
+      projects: [root], incomplete: false, incompleteProjects: [],
+      total: 150_000, omitted: 149_998, truncated: true, results: {}, unresolved: {},
+      nonliteral: { 'large.ts': [{ ...site, line: 4, start: 36 }, { ...site, line: 5, start: 47 }] },
+    });
+  });
+
   it('graph applies one cap across repeated resolved, unresolved and nonliteral sites after filtering', async () => {
     const { write, load, modules, configs } = solution();
     write('src/aliased.ts', "import './app';\n".repeat(99) + "import './missing';\nimport(name);");
