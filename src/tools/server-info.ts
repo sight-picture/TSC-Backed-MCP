@@ -11,10 +11,10 @@ const SUPPORTED_TYPESCRIPT_RANGE = `>=${MIN_TS_VERSION} <${MAX_TS_VERSION}`;
 // and the resolver's compiler version bounds.
 export const SERVER_INSTRUCTIONS = [
   'TypeScript semantic analysis and guarded edits, using each workspace\'s own typescript.',
-  '- workspace_load takes an ABSOLUTE path to the root tsconfig.json; call workspace_close when done.',
-  '- workspaceId: read tools may omit it only when exactly one workspace is loaded; mutating tools always require it.',
+  '- workspace_load needs an ABSOLUTE root tsconfig.json path. Call workspace_close when done.',
+  '- Writers require workspaceId. Reads may omit it only with one workspace loaded.',
   '- Edits: rename_preview, code_fix_preview, add_import_preview, refactor_preview, extract_method_preview, extract_variable_preview, format_document_preview, format_range_preview, organize_imports_preview or remove_unused_imports_preview -> matching *_apply or generic apply_with_verify (editId) -> revert_last_apply / revert_apply_by_sequence to undo (undo history persists across restarts).',
-  '- Structural (non-semantic) search is out of scope: use ast-grep.',
+  '- Use ast-grep for structural search.',
   `- Supported workspace TypeScript versions are ${SUPPORTED_TYPESCRIPT_RANGE}.`,
 ].join('\n');
 
