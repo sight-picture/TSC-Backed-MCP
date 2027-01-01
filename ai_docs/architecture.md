@@ -34,7 +34,7 @@
 | Layer rules | `src/analysis/layer-rules.ts` (per-call pattern assignment), `src/worker/handlers/structure.ts` (site projection), `src/tools/check-layer-violations.ts`, `src/tools/shape.ts` | RawLayerViolations | `test/matrix/versions.test.ts`, `test/tool-contracts.ts`, `test/tool-shape.test.ts` |
 | Compiler types | `src/compiler/ts-types.ts` (type-only: every compiler member `src` reads; cast to `TsModule` at both returns of `resolve-typescript.ts`) | `TsModule`, `TsLanguageService`, `TsProgram`, `TsChecker`, `TsNode`; `TsCheckerInternal` (unchecked internal API) | `test/ts-types.test.ts` + `test/types/` (against each supported TypeScript; new shape => add it to `ts-types.assert.ts`) |
 | Pure core | `src/core/` | `paths.ts`, `splice.ts`, `hash.ts`, `workspace-registry.ts`, `types.ts`, `position.ts`, `results.ts`, `enclosing.ts`, `diagnostics-summary.ts`, `syntax-kind-names.ts`, `request-errors.ts` | `test/splice.test.ts`, `test/position.test.ts`, `test/results.test.ts`, `test/workspace-registry.test.ts` |
-| Tools | `src/tools/` | `catalog.ts`, `apply-io.ts`, `refactor.ts` (generic and named extraction pairs), one descriptor per tool | `test/registration.test.ts`, `test/structural/` |
+| Tools | `src/tools/` | `catalog.ts`, `apply-io.ts`, `refactor.ts` (generic and named extraction pairs), `format.ts` (document and range pairs), one descriptor per tool | `test/registration.test.ts`, `test/structural/` |
 
 ## Layer rules
 
@@ -44,10 +44,10 @@ Moved verbatim from `AGENTS.md` § Architecture (2026-12-14). A new or moved mod
 |---|---|---|
 | Host process | `src/host/` | MCP server, `Runtime` (workspace table + one `EditStore`/write-io per workspace), `Supervisor` (forks workers), `apply.ts` (commit/revert lifecycle + worker invalidation), `file-writer.ts` |
 | Worker process | `src/worker/` | One per workspace, `child_process.fork` (NOT `worker_threads`: a shared heap would let one OOM kill the host). Loads the workspace's own `typescript`. `context.ts` = shared plumbing; `handlers/{navigation,symbols,hierarchy,diagnostics,structure,edits}.ts` = one registry group per concern (`handlers/queries.ts` = the fan-out/owner query bodies); `handlers.ts` = lifecycle kinds + dispatch |
-| Compiler adapter | `src/compiler/` | `resolve-typescript.ts` (range `>=5.6.0 <7.0.0`, probes a constructed LanguageService), `project.ts` (lazy LanguageService per project), `edits.ts` (rename locations, code fixes, refactors and import cleanup → `FileTextChanges` → `EditPreview` via `buildFileTextPreview`), `diagnostic-report.ts`, `reference-roles.ts` (full list: `ai_docs/architecture.md` §Code Map) |
+| Compiler adapter | `src/compiler/` | `resolve-typescript.ts` (range `>=5.6.0 <7.0.0`, probes a constructed LanguageService), `project.ts` (lazy LanguageService per project), `edits.ts` (rename locations, code fixes, refactors, formatting and import cleanup → `FileTextChanges` → `EditPreview` via `buildFileTextPreview`), `diagnostic-report.ts`, `reference-roles.ts` (full list: `ai_docs/architecture.md` §Code Map) |
 | Analysis | `src/analysis/` | Pure algorithms over compiler-neutral data. No compiler import. |
 | Pure core | `src/core/` | No compiler import: paths/containment, splice, hashing, caps, diagnostics delta, tsconfig graph, ownership, registry, types, positions (`position.ts`), result envelopes (`results.ts`), `enclosing.ts`, `diagnostics-summary.ts`, `syntax-kind-names.ts`, `request-errors.ts`, `error-codes.ts` |
-| Tools | `src/tools/` | `refactor.ts` shares preview and apply across three operations. One descriptor per tool (`name` + `readOnly` adjacent and literal — the structural guard scans for them); `catalog.ts` lists them; `apply-io.ts` is the only importer of `FileWriter` outside `file-writer.ts` itself |
+| Tools | `src/tools/` | `format.ts` shares document and range formatting. `refactor.ts` shares preview and apply across three operations. One descriptor per tool (`name` + `readOnly` adjacent and literal — the structural guard scans for them); `catalog.ts` lists them; `apply-io.ts` is the only importer of `FileWriter` outside `file-writer.ts` itself |
 
 ## Data flow
 

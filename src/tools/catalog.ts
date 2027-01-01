@@ -1,3 +1,4 @@
+import { formatDocumentPreviewTool, formatDocumentApplyTool, formatRangePreviewTool, formatRangeApplyTool } from './format.js';
 import { refactorPreviewTool, refactorApplyTool, extractMethodPreviewTool, extractMethodApplyTool, extractVariablePreviewTool, extractVariableApplyTool } from './refactor.js';
 import { organizeImportsPreviewTool, organizeImportsApplyTool, removeUnusedImportsPreviewTool, removeUnusedImportsApplyTool } from './import-cleanup.js';
 import { isReadOnlyEnv } from '../core/read-only.js';
@@ -45,6 +46,10 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   codeFixApplyTool,
   addImportPreviewTool,
   addImportApplyTool,
+  formatDocumentPreviewTool,
+  formatDocumentApplyTool,
+  formatRangePreviewTool,
+  formatRangeApplyTool,
   refactorPreviewTool,
   refactorApplyTool,
   extractMethodPreviewTool,

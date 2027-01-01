@@ -250,6 +250,8 @@ export type TsLanguageService = {
     fileName: string, format: TsRefactorFormat, at: number | TsTextRange, refactorName: string,
     actionName: string, preferences: TsRefactorPreferences,
   ): TsRefactorEdits | undefined;
+  getFormattingEditsForDocument(fileName: string, options: TsRefactorFormat): TsTextChange[];
+  getFormattingEditsForRange(fileName: string, start: number, end: number, options: TsRefactorFormat): TsTextChange[];
   organizeImports(
     args: { type: 'file'; fileName: string; skipDestructiveCodeActions?: boolean; mode?: 'All' | 'SortAndCombine' | 'RemoveUnused' },
     formatOptions: { newLineCharacter?: string; insertSpaceAfterOpeningAndBeforeClosingNonemptyBraces?: boolean; insertSpaceAfterCommaDelimiter?: boolean },
@@ -283,6 +285,7 @@ export type TsSys = {
 
 export type TsCommandLine = { options: object; fileNames: string[]; errors: TsDiagnostic[] };
 export type TsModule = {
+  getDefaultFormatCodeSettings(newLineCharacter?: string): TsRefactorFormat;
   sys: TsSys;
   ScriptTarget: { Latest: number };
   createSourceFile(fileName: string, text: string, target: number, setParentNodes: boolean): TsSourceFile;
