@@ -102,4 +102,4 @@
 - `ai_docs/workflow.md` — session workflow and backlog closure
 - `ai_docs/architecture.md` — current system architecture
 - `ai_docs/items/` — per-row implementation detail (Anchors/Acceptance/Evidence); seed new files from `templates/items.md`
-- `../CI_POLICY.md` — merge gating policy
+- [CI pipeline](runtime.md#ci-pipeline) — merge gating policy
