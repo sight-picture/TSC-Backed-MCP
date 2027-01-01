@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { fileField, previewBounds, workspaceIdField, writerWorkspaceIdField } from './schema.js';
-import type { AddImportArgs, CodeFixArgs } from '../host/runtime.js';
+import type { AddImportArgs, CodeFixArgs, FixAllArgs } from '../host/runtime.js';
 import { summarizeProducedPreview } from './rename.js';
 import { diagnosticDetailsResult, writerResult, type RawDiagnosticDetails } from './shape.js';
 import type { ToolDescriptor } from './types.js';
@@ -26,10 +26,13 @@ export const diagnosticDetailsTool = {
   },
 } satisfies ToolDescriptor & { workerKind: string };
 
+const fixName = z.string().min(1).describe('Exact fixName from the selected candidate.');
+const actionId = z.string().min(1).describe('Opaque ID from the same candidate.');
+
 const previewFields = {
   ...diagnosticFields,
   character: z.number().int().min(1).describe('1-based UTF-16 character of the diagnostic start, excluding BOM.'),
-  actionId: z.string().min(1).optional().describe('Opaque ID from the same candidate.'),
+  actionId: actionId.optional().describe(actionId.description!),
   cap: previewBounds.cap.describe('Maximum candidates (default 100) or staged files shown (default 50).'),
   diffLimit: previewBounds.diffLimit,
 };
@@ -41,7 +44,7 @@ export const codeFixPreviewTool = {
   workerKind: 'codeFixPreview',
   inputSchema: {
     ...previewFields,
-    fixName: z.string().min(1).optional().describe('Exact fixName from the selected candidate.'),
+    fixName: fixName.optional().describe(fixName.description!),
   },
   run: async (rt, { diffLimit, ...args }: CodeFixArgs & { diffLimit?: number }) => {
     const result = await rt.codeFixPreview(args);
@@ -56,6 +59,25 @@ export const codeFixApplyTool = {
   inputSchema: { workspaceId: writerWorkspaceIdField, editId: z.string().describe('From code_fix_preview.') },
   run: async (rt, args: { workspaceId: string; editId: string }) =>
     writerResult(await rt.codeFixApply(args), rt.registry.resolve(args.workspaceId, { mutating: false }).rootDir),
+} satisfies ToolDescriptor;
+
+export const fixAllPreviewTool = {
+  name: 'fix_all_preview',
+  readOnly: true,
+  description: 'Preview the file-wide TypeScript fix for an exact diagnostic start. Pass fixName and actionId from code_fix_preview or diagnostic_details. Requires a unique compiler fixId. Refuses stale, unsupported or cross-file actions. Returns a bounded summary and editId for fix_all_apply or apply_with_verify.',
+  workerKind: 'fixAllPreview',
+  inputSchema: { ...previewFields, ...previewBounds, fixName, actionId },
+  run: async (rt, { diffLimit, ...args }: FixAllArgs & { diffLimit?: number }) =>
+    summarizeProducedPreview(rt, await rt.fixAllPreview(args), { cap: args.cap, diffLimit }),
+} satisfies ToolDescriptor & { workerKind: string };
+
+export const fixAllApplyTool = {
+  name: 'fix_all_apply',
+  readOnly: false,
+  description: 'Apply the exact fix_all_preview edit. Refuses a mismatched operation or changed target. Returns sequence, files, diagnosticsDelta and warnings.',
+  inputSchema: { workspaceId: writerWorkspaceIdField, editId: z.string().describe('From fix_all_preview.') },
+  run: async (rt, args: { workspaceId: string; editId: string }) =>
+    writerResult(await rt.fixAllApply(args), rt.registry.resolve(args.workspaceId, { mutating: false }).rootDir),
 } satisfies ToolDescriptor;
 
 export const addImportPreviewTool = {

@@ -2,7 +2,7 @@ import { LineIndex } from '../../core/position.js';
 import { characterOffset, discoverFixes } from './diagnostics.js';
 import { capList } from '../../core/caps.js';
 import { USAGE_DEFAULT_CAP } from '../../core/results.js';
-import { buildFormatPreview, type FormatPreferences, refactorActions, importFixes, buildFileTextPreview, buildImportCleanupPreview, buildRenamePreview, type RenameLanguageService } from '../../compiler/edits.js';
+import { buildFormatPreview, type FormatPreferences, refactorActions, combinedFix, importFixes, buildFileTextPreview, buildImportCleanupPreview, buildRenamePreview, type RenameLanguageService } from '../../compiler/edits.js';
 import { physicalSourceLookup, projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import type { Diagnostic, EditPreview } from '../../core/types.js';
 import type { TsRenameLocation } from '../../compiler/ts-types.js';
@@ -94,6 +94,10 @@ async function codeFixPreview(state: WorkerState, req: Parameters<Handler>[1]) {
   }
   const { actionId, fixName } = req;
   const addImport = req.kind === 'addImportPreview';
+  const fixAll = req.kind === 'fixAllPreview';
+  if (fixAll && (typeof actionId !== 'string' || !actionId || typeof fixName !== 'string' || !fixName)) {
+    throw new InvalidArgumentError('Fix all requires both fixName and actionId');
+  }
   if (!addImport && (actionId === undefined) !== (fixName === undefined)) {
     throw new InvalidArgumentError('Provide both fixName and actionId or omit both to discover fixes');
   }
@@ -105,8 +109,11 @@ async function codeFixPreview(state: WorkerState, req: Parameters<Handler>[1]) {
   }
   const matches = fixes.filter(({ candidate }) => candidate.actionId === actionId && (addImport || candidate.fixName === fixName));
   if (matches.length !== 1) throw new InvalidArgumentError('Unknown, stale or ambiguous code fix. Discover fixes again.');
-  const { action, snapshots, candidate } = matches[0]!;
-  if (candidate.unsupportedReason) throw new InvalidArgumentError(candidate.unsupportedReason);
+  const selected = matches[0]!;
+  if (selected.candidate.unsupportedReason) throw new InvalidArgumentError(selected.candidate.unsupportedReason);
+  const { action, snapshots } = fixAll
+    ? combinedFix(owner.getLanguageService(), parentDir(state.tsconfigPath), selected, all)
+    : selected;
   return previewAndPin(state, [owner], req.previewSequence, (workspaceId, diagnosticsOf) =>
     buildFileTextPreview(workspaceId, action, file => snapshots.get(file), diagnosticsOf),
   );
@@ -172,6 +179,7 @@ export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Hand
   ['extractVariablePreview', refactorPreview],
   ['addImportPreview', codeFixPreview],
   ['codeFixPreview', codeFixPreview],
+  ['fixAllPreview', codeFixPreview],
   ['organizeImportsPreview', (state, req) => importCleanupPreview(state, req, 'All')],
   ['removeUnusedImportsPreview', (state, req) => importCleanupPreview(state, req, 'RemoveUnused')],
   [

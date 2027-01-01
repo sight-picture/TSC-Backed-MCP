@@ -303,6 +303,32 @@ export function diagnosticFixes(
   });
 }
 
+function onlySource(snapshots: Map<string, string>, source: TsSourceFile): boolean {
+  const file = snapshots.keys().next().value;
+  return snapshots.size === 1 && file !== undefined && pathKey(file) === pathKey(source.fileName) && snapshots.get(file) === source.text;
+}
+
+export function combinedFix(
+  ls: TsLanguageService, root: string, selected: ReturnType<typeof diagnosticFixes>[number], fixes: ReturnType<typeof diagnosticFixes>,
+) {
+  const { source, candidate: { fixId } } = selected;
+  if (!fixId) throw new InvalidArgumentError('The selected fix has no compiler fixId');
+  if (fixes.some(f => f !== selected && f.candidate.fixId === fixId)) {
+    throw new InvalidArgumentError('The compiler fixId is ambiguous at this diagnostic');
+  }
+  const requireSource = (snapshots: Map<string, string>) => {
+    if (!onlySource(snapshots, source)) {
+      throw new InvalidArgumentError('Fix all requires edits confined to the selected file');
+    }
+  };
+  requireSource(selected.snapshots);
+  const action = ls.getCombinedCodeFix({ type: 'file', fileName: source.fileName }, fixId, {}, {});
+  const { snapshots, unsupportedReason } = checkAction(action, ls.getProgram()!, root, new Map());
+  if (unsupportedReason) throw new InvalidArgumentError(unsupportedReason);
+  requireSource(snapshots);
+  return { action, snapshots };
+}
+
 export type ImportCandidate = FixCandidate & Partial<ImportIdentity>;
 
 export function importFixes(ts: TsModule, fixes: ReturnType<typeof diagnosticFixes>) {
@@ -314,8 +340,7 @@ export function importFixes(ts: TsModule, fixes: ReturnType<typeof diagnosticFix
     let binding: ImportIdentity | undefined;
     if (!unsupportedReason) {
       const [file] = groupChanges(action);
-      if (snapshots.size !== 1 || !file || pathKey(file.fileName) !== pathKey(source.fileName) ||
-          snapshots.get(file.fileName) !== source.text) {
+      if (!file || !onlySource(snapshots, source)) {
         unsupportedReason = 'Import must edit only the selected source snapshot';
       } else {
         try {

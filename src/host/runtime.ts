@@ -126,6 +126,7 @@ export type CodeFixArgs = {
   workspaceId?: string; file: string; line: number; character: number; code: number; text?: string;
   actionId?: string; fixName?: string; cap?: number;
 };
+export type FixAllArgs = CodeFixArgs & { fixName: string; actionId: string };
 export type AddImportArgs = Omit<CodeFixArgs, 'fixName'>;
 type FixDiscovery<T = FixCandidate> = { fixes: T[]; total: number; omitted: number; truncated: boolean };
 
@@ -292,6 +293,10 @@ export class Runtime {
     return this.#preview('remove_unused_imports', args);
   }
 
+  async fixAllPreview(args: FixAllArgs): Promise<EditPreview> {
+    return this.#preview('fix_all', args);
+  }
+
   async codeFixPreview(args: CodeFixArgs): Promise<EditPreview | FixDiscovery> {
     return this.#preview('code_fix', args);
   }
@@ -322,7 +327,7 @@ export class Runtime {
     const kinds = {
       format_document: 'formatDocumentPreview', format_range: 'formatRangePreview',
       refactor: 'refactorPreview', extract_method: 'extractMethodPreview', extract_variable: 'extractVariablePreview',
-      add_import: 'addImportPreview', code_fix: 'codeFixPreview', rename: 'renamePreview', organize_imports: 'organizeImportsPreview', remove_unused_imports: 'removeUnusedImportsPreview',
+      add_import: 'addImportPreview', code_fix: 'codeFixPreview', fix_all: 'fixAllPreview', rename: 'renamePreview', organize_imports: 'organizeImportsPreview', remove_unused_imports: 'removeUnusedImportsPreview',
     } as const;
     const edits = this.#stores.get(entry.id)!;
     const previewSequence = ++edits.issuedThrough;
@@ -382,6 +387,10 @@ export class Runtime {
 
   async refactorApply(operation: RefactorOperation, args: { workspaceId: string; editId: string }): Promise<ApplyResult> {
     return this.#pairedApply(args, operation);
+  }
+
+  async fixAllApply(args: { workspaceId: string; editId: string }): Promise<ApplyResult> {
+    return this.#pairedApply(args, 'fix_all');
   }
 
   async codeFixApply(args: { workspaceId?: string; editId: string }): Promise<ApplyResult> {

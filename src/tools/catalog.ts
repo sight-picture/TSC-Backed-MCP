@@ -4,7 +4,7 @@ import { organizeImportsPreviewTool, organizeImportsApplyTool, removeUnusedImpor
 import { isReadOnlyEnv } from '../core/read-only.js';
 import { callersCalleesTool } from './callers-callees.js';
 import { checkLayerViolationsTool } from './check-layer-violations.js';
-import { addImportApplyTool, addImportPreviewTool, codeFixApplyTool, codeFixPreviewTool, diagnosticDetailsTool } from './diagnostic-details.js';
+import { addImportApplyTool, addImportPreviewTool, codeFixApplyTool, codeFixPreviewTool, diagnosticDetailsTool, fixAllApplyTool, fixAllPreviewTool } from './diagnostic-details.js';
 import { documentSymbolsTool } from './document-symbols.js';
 import { enclosingSymbolTool } from './enclosing-symbol.js';
 import { findCircularImportsTool } from './find-circular-imports.js';
@@ -44,6 +44,8 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   diagnosticDetailsTool,
   codeFixPreviewTool,
   codeFixApplyTool,
+  fixAllPreviewTool,
+  fixAllApplyTool,
   addImportPreviewTool,
   addImportApplyTool,
   formatDocumentPreviewTool,

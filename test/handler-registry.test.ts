@@ -19,6 +19,7 @@ describe('worker handler registry', () => {
       'findReferences',
       'findUnusedImports',
       'findUnusedSymbols',
+      'fixAllPreview',
       'formatDocumentPreview',
       'formatRangePreview',
       'getCohesionMetrics',

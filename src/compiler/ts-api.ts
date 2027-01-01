@@ -14,6 +14,7 @@ export const TS_API_MEMBERS = [
   'getSyntacticDiagnostics',
   'organizeImports',
   'getCodeFixesAtPosition',
+  'getCombinedCodeFix',
   'getApplicableRefactors',
   'getEditsForRefactor',
   'getEditsForFileRename',

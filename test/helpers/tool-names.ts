@@ -17,6 +17,8 @@ export const EXPECTED_TOOLS = [
   'find_references',
   'find_unused_imports',
   'find_unused_symbols',
+  'fix_all_apply',
+  'fix_all_preview',
   'get_cohesion_metrics',
   'get_complexity_metrics',
   'get_coupling_metrics',
@@ -58,4 +60,4 @@ export const EXPECTED_TOOLS = [
   'workspace_status',
 ].sort();
 
-export const WRITERS = ['add_import_apply', 'apply_with_verify', 'code_fix_apply', 'extract_method_apply', 'extract_variable_apply', 'format_document_apply', 'format_range_apply', 'organize_imports_apply', 'refactor_apply', 'remove_unused_imports_apply', 'rename_apply', 'revert_apply_by_sequence', 'revert_last_apply'];
+export const WRITERS = ['add_import_apply', 'apply_with_verify', 'code_fix_apply', 'extract_method_apply', 'extract_variable_apply', 'fix_all_apply', 'format_document_apply', 'format_range_apply', 'organize_imports_apply', 'refactor_apply', 'remove_unused_imports_apply', 'rename_apply', 'revert_apply_by_sequence', 'revert_last_apply'];
