@@ -5,7 +5,8 @@ import { hashContent } from '../core/hash.js';
 import { assertWithinRoot, normalizePath, pathKey, PathEscapeError } from '../core/paths.js';
 import { InvalidArgumentError, SourceUnreadableError } from '../core/request-errors.js';
 import type { Diagnostic, EditPreview, FileChange, TextChange } from '../core/types.js';
-import type { TsCodeFix, TsLanguageService, TsRenameLocation, TsSourceFile } from './ts-types.js';
+import { addedImport, type ImportIdentity } from './import-bindings.js';
+import type { TsModule, TsCodeFix, TsLanguageService, TsRenameLocation, TsSourceFile } from './ts-types.js';
 
 export class NotRenameableError extends Error {
   constructor(reason: string) {
@@ -220,7 +221,7 @@ export function diagnosticFixes(
   workspaceId: string,
   root: string,
   project: string,
-  source: Pick<TsSourceFile, 'fileName' | 'text'>,
+  source: TsSourceFile,
   diagnostic: { start: number; length: number; code: number; category: number; message: string },
 ) {
   const { start, length, code, category, message } = diagnostic;
@@ -261,6 +262,38 @@ export function diagnosticFixes(
     const metadata = { fixName, description, ...(typeof fixId === 'string' ? { fixId } : {}) };
     const actionId = hashContent(JSON.stringify([identity, metadata, targets, unsupportedReason]));
     const candidate: FixCandidate = { ...metadata, actionId, ...(unsupportedReason ? { unsupportedReason } : {}) };
-    return { candidate, action, snapshots };
+    return { candidate, action, snapshots, source, start, length };
   });
+}
+
+export type ImportCandidate = FixCandidate & Partial<ImportIdentity>;
+
+export function importFixes(ts: TsModule, fixes: ReturnType<typeof diagnosticFixes>) {
+  const unique = new Map<string, typeof fixes[number] & { candidate: ImportCandidate }>();
+  for (const fix of fixes) {
+    const { candidate, source, action, snapshots } = fix;
+    if (candidate.fixName !== 'import') continue;
+    let { unsupportedReason } = candidate;
+    let binding: ImportIdentity | undefined;
+    if (!unsupportedReason) {
+      const [file] = groupChanges(action);
+      if (snapshots.size !== 1 || !file || pathKey(file.fileName) !== pathKey(source.fileName) ||
+          snapshots.get(file.fileName) !== source.text) {
+        unsupportedReason = 'Import must edit only the selected source snapshot';
+      } else {
+        try {
+          binding = addedImport(ts, source, fix, file.textChanges, applyChanges(source.text, file.textChanges));
+        } catch (error) {
+          if (!(error instanceof SourceUnreadableError)) throw error;
+          unsupportedReason = error.message;
+        }
+        if (!binding) unsupportedReason ??= 'Cannot identify one new import for this diagnostic';
+      }
+    }
+    const actionId = hashContent(JSON.stringify(['add_import:v1', candidate.actionId, binding]));
+    if (unique.has(actionId)) unsupportedReason = 'Ambiguous duplicate import action';
+    const identified = { ...candidate, ...binding, actionId, ...(unsupportedReason ? { unsupportedReason } : {}) };
+    unique.set(actionId, { ...fix, candidate: identified });
+  }
+  return [...unique.values()];
 }

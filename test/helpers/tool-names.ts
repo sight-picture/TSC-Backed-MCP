@@ -1,6 +1,8 @@
 // The exact registered surface. Every task that adds a tool appends its name here (alphabetical);
 // registration.test.ts and mcp-e2e.test.ts both assert against this one list.
 export const EXPECTED_TOOLS = [
+  'add_import_apply',
+  'add_import_preview',
   'apply_with_verify',
   'callers_callees',
   'check_layer_violations',
@@ -46,4 +48,4 @@ export const EXPECTED_TOOLS = [
   'workspace_status',
 ].sort();
 
-export const WRITERS = ['apply_with_verify', 'code_fix_apply', 'organize_imports_apply', 'remove_unused_imports_apply', 'rename_apply', 'revert_apply_by_sequence', 'revert_last_apply'];
+export const WRITERS = ['add_import_apply', 'apply_with_verify', 'code_fix_apply', 'organize_imports_apply', 'remove_unused_imports_apply', 'rename_apply', 'revert_apply_by_sequence', 'revert_last_apply'];

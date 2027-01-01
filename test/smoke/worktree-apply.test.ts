@@ -293,6 +293,7 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
   );
 
   it.each([
+    ['add_import', 'HealthCheck, HealthReport'],
     ['code_fix', ''],
     ['organize_imports', 'HealthCheck, SecurityListItem'],
     ['remove_unused_imports', 'SecurityListItem, HealthCheck'],
@@ -304,11 +305,14 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
     const bom = originalText.startsWith('\uFEFF') ? '\uFEFF' : '';
     const body = originalText.slice(bom.length);
     const nl = body.includes('\r\n') ? '\r\n' : '\n';
-    const probe = 'export type TscMcpImportCleanupProbe = SecurityListItem | HealthCheck;' + nl;
+    const importPrefix = 'export type TscMcpImportProbe = HealthCheck | ';
+    const probe = operation === 'add_import' ? importPrefix + 'HealthReport;' + nl :
+      'export type TscMcpImportCleanupProbe = SecurityListItem | HealthCheck;' + nl;
     const declaration = 'const tscMcpGreeting = 1;' + nl;
     const prefix = 'export const tscMcpFixProbe = [tscMcpGreetin, ';
     const seed = operation === 'code_fix'
       ? bom + declaration + prefix + 'tscMcpGreting];' + nl + body
+      : operation === 'add_import' ? bom + 'import type { HealthCheck } from "../api/types";' + nl + probe + body
       : bom + 'import type { SecurityListItem, HealthCheck, HealthReport } from "../api/types";' + nl + probe + body;
     // Guard the tracked seed destination with the same lexical/physical/graft checks before writing.
     const guardSeed = () => guardPreview({ editId: '', workspaceId: ws, affectedFiles: [file], fileChanges: [{ fileName: file, textChanges: [] }], preconditions: {}, diff: '', diagnosticsBefore: [] }, [TARGET_FILE]);
@@ -325,6 +329,15 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
         const selected = await rt!.codeFixPreview({ ...location, character: prefix.length + 1, fixName, actionId });
         if (!('editId' in selected)) throw new Error('Expected a selected code fix');
         candidate = selected;
+      } else if (operation === 'add_import') {
+        const location = { workspaceId: ws, file, line: 2, character: importPrefix.length + 1, code: 2304, text: 'HealthReport' };
+        const discovery = await rt!.addImportPreview(location);
+        if (!('fixes' in discovery)) throw new Error('Expected import candidates');
+        const matches = discovery.fixes.filter(f => f.moduleSpecifier === '../api/types' && f.importedName === 'HealthReport');
+        expect(matches).toMatchObject([{ typeOnly: true, importForm: 'named' }]);
+        const selected = await rt!.addImportPreview({ ...location, actionId: matches[0]!.actionId });
+        if (!('editId' in selected)) throw new Error('Expected a selected import');
+        candidate = selected;
       } else {
         candidate = operation === 'organize_imports'
           ? await rt!.organizeImportsPreview({ workspaceId: ws, file })
@@ -337,7 +350,9 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
       expect(applyChanges(seed.slice(bom.length), candidate.fileChanges[0]!.textChanges)).toBe(expected.slice(bom.length));
       const args = { workspaceId: ws, editId: candidate.editId };
       const result = operation === 'code_fix' ? await rt!.codeFixApply(args)
+        : operation === 'add_import' ? await rt!.addImportApply(args)
         : operation === 'organize_imports' ? await rt!.organizeImportsApply(args) : await rt!.removeUnusedImportsApply(args);
+      if (operation === 'add_import') expect(result.diagnosticsDelta?.removed).toMatchObject([{ code: 2304 }]);
       if (operation === 'code_fix') expect(result.diagnosticsDelta?.removed).toMatchObject([{ code: 2552 }]);
       expect(result.files.map(relToWt)).toEqual([TARGET_FILE]);
       expect(result.diagnosticsDelta).not.toBeNull(); expect(result.diagnosticsDelta?.added).toEqual([]); expect(result.warnings).toEqual([]);

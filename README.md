@@ -2,7 +2,7 @@
 
 An MCP server that answers TypeScript questions — symbols, references, definitions — and performs safe refactors, using the TypeScript compiler **your project already has installed**. It never bundles its own compiler, so its answers match what `tsc` says in your repo, on the TypeScript version your repo actually uses.
 
-The server offers forty-three tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols, duplicate code, type coverage and static test references), and preview → apply → undo for rename, diagnostic fixes and import cleanup that refuses to touch files that changed underneath it.
+The server offers forty-five tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols, duplicate code, type coverage and static test references), and preview → apply → undo for rename, diagnostic fixes, adding imports and import cleanup that refuses to touch files that changed underneath it.
 
 ## What it does
 
@@ -32,6 +32,7 @@ The server offers forty-three tools for workspace loading, compiler-backed reads
 | `get_syntax_tree` | Bounded syntax tree of a file or line region with canonical kind names |
 | `rename_preview` | Compute a rename without writing. Returns an `editId` and a bounded summary (true totals, capped file list and diff); the full edit stays staged in the server (25 most recent previews per workspace) |
 | `rename_apply` | Apply exactly what was previewed, or refuse if a guarded file changed. Returns a `diagnosticsDelta`: errors the rename added or removed, each file checked by its owning project |
+| `add_import_preview`, `add_import_apply` | Choose a compiler-suggested import for an unresolved name, preview it and apply it |
 | `code_fix_preview`, `code_fix_apply` | Discover or preview a single TypeScript fix for a diagnostic, then apply the selected edits |
 | `organize_imports_preview`, `organize_imports_apply` | Preview and apply compiler import cleanup for one owned file: remove unused bindings and sort/combine imports and re-exports |
 | `remove_unused_imports_preview`, `remove_unused_imports_apply` | Preview and apply compiler unused-import removal for one owned file, preserving surviving import order |
@@ -77,6 +78,12 @@ Type references, local re-exports and JSX factories count as uses. JavaScript fi
 Pass a diagnostic’s exact start to `code_fix_preview`, for example `{"file":"src/use.ts","line":2,"character":18,"code":2552}`. Count lines and UTF-16 characters from 1, excluding the BOM. Optional `text` must match the diagnostic span exactly. The response lists up to 100 fixes by default (maximum 500), with totals and any `unsupportedReason`. You can also get fixes and the start position from `diagnostic_details`.
 
 Repeat the preview request with both `fixName` and `actionId` from one candidate. If the diagnostic, source or edit targets changed, discover fixes again. Review the diff for every affected file, then pass `workspaceId` and `editId` to `code_fix_apply` or `apply_with_verify`. Actions requiring commands or file creation cannot be staged.
+
+## Add a missing import
+
+For an unresolved name, call `add_import_preview` with the exact diagnostic start, for example `{"file":"src/use.ts","line":2,"character":23,"code":2304,"text":"Hello"}`. Inspect `fixes` for the module specifier, exported and local names, import form and type-only flag. A default export has `importedName: "default"`. A namespace uses `"*"`. A candidate with `unsupportedReason` cannot be staged.
+
+Repeat the request with the chosen `actionId`, even for one candidate. Use the ID from this tool’s discovery. Review the diff, then send `workspaceId` and `editId` to `add_import_apply` or `apply_with_verify`. If the source or candidates change, discover again. To undo, call `revert_apply_by_sequence` with the workspace and returned sequence.
 
 ## Clean up imports
 

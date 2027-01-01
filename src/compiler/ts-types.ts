@@ -34,7 +34,7 @@ export type TsImportDeclaration = TsNode & {
 };
 export type TsExportAssignment = TsNode & { expression: TsNode; isExportEquals?: boolean };
 export type TsExportDeclaration = TsNode & { moduleSpecifier?: TsNode; isTypeOnly: boolean; exportClause?: TsNode };
-export type TsNamedBindings = TsNode & { elements: readonly (TsNode & { isTypeOnly: boolean })[] };
+export type TsNamedBindings = TsNode & { elements: readonly (TsNode & { isTypeOnly: boolean; propertyName?: TsNode })[] };
 export type TsImportEquals = TsNode & { isTypeOnly: boolean; moduleReference: TsNode };
 export type TsExternalReference = TsNode & { expression: TsNode };
 export type TsImportType = TsNode & { argument: TsNode; qualifier?: TsNode };
@@ -58,7 +58,7 @@ export type TsPropertyAssignment = TsNode & { name: TsNode; initializer: TsNode 
 export type TsShorthandPropertyAssignment = TsNode & { name: TsIdentifier };
 export type TsLoopInitializer = TsNode & { initializer: TsNode };
 export type TsModuleDeclaration = TsNode & { name: TsNode };
-export type TsQualifiedName = TsNode & { right: TsNode };
+export type TsQualifiedName = TsNode & { left: TsNode; right: TsNode };
 export type TsPropertyAccessExpression = TsNode & { name: TsNode; expression: TsNode };
 export type TsNewExpression = TsNode & { expression: TsNode };
 export type TsComputedPropertyName = TsNode & { expression: TsNode };
@@ -252,6 +252,8 @@ export type TsSys = {
 export type TsCommandLine = { options: object; fileNames: string[]; errors: TsDiagnostic[] };
 export type TsModule = {
   sys: TsSys;
+  ScriptTarget: { Latest: number };
+  createSourceFile(fileName: string, text: string, target: number, setParentNodes: boolean): TsSourceFile;
   ScriptSnapshot: { fromString(text: string): unknown };
   createLanguageService(host: unknown, registry?: unknown): TsLanguageService;
   createDocumentRegistry(): unknown;

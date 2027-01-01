@@ -159,6 +159,62 @@ describe('diagnosticDetails', () => {
     }
   });
 
+  it('add_import omits unrelated fixes and refuses duplicate, unsupported and ambiguous actions before pinning', async () => {
+    const dir = workspace();
+    const state = initState(join(dir, 'tsconfig.json'), 'ws_imports');
+    const file = normalizePath(join(dir, 'src/typo.ts'));
+    const request = { kind: 'addImportPreview', file, line: 2, character: 18, code: 2552, previewSequence: 1 };
+    const ls = ownerOf(state, file).getLanguageService();
+    const insert = (newText: string) => ({
+      fixName: 'import', description: 'unrelated display text',
+      changes: [{ fileName: file, textChanges: [{ span: { start: 0, length: 0 }, newText }] }],
+    });
+    const action = insert('import { greetin } from "./a";\n');
+    const spy = vi.spyOn(ls, 'getCodeFixesAtPosition').mockReturnValue([{ ...action, fixName: 'spelling' }]);
+    try {
+      expect(await handle(state, request)).toEqual({ fixes: [], total: 0, omitted: 0, truncated: false });
+      spy.mockReturnValue([action, action, { ...action, commands: [{}] }, insert('import { greetin, more } from "./a";\n'),
+        insert('import { unrelated } from "./a";\n')]);
+      const result = await handle(state, request) as { fixes: { actionId: string; unsupportedReason?: string }[] };
+      expect(result.fixes.map(f => f.unsupportedReason)).toEqual([
+        expect.stringMatching(/duplicate/), expect.stringMatching(/commands/),
+        expect.stringMatching(/one new import/), expect.stringMatching(/one new import/),
+      ]);
+      for (const { actionId } of result.fixes) await expect(handle(state, { ...request, actionId })).rejects.toThrow();
+      expect(state.pins.size).toBe(0);
+    } finally {
+      spy.mockRestore();
+      for (const project of state.projects ?? []) project.evict();
+    }
+  });
+
+  it.each([
+    ['ts', 'import { type Source as Missing } from "./lib";', '', 'named', 'Source', 'Missing', true],
+    ['js', 'const { Source: Missing } = require("./lib");', '', 'require', 'Source', 'Missing', false],
+    ['ts', 'import * as ns from "./lib";', 'ns.', 'namespace', '*', 'ns', false],
+  ] as const)('add_import identifies %s binding in %s and keeps every edit', async (ext, declaration, prefix, importForm, importedName, localName, typeOnly) => {
+    const dir = workspace();
+    const file = normalizePath(join(dir, 'src/binding.' + ext));
+    writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { checkJs: true, allowJs: true }, include: ['src'] }));
+    const start = typeOnly ? 'export type T = ' : 'export const x = ';
+    writeFileSync(file, start + 'Missing;\n');
+    const state = initState(join(dir, 'tsconfig.json'), 'ws_binding');
+    const request = { kind: 'addImportPreview', file, line: 1, character: start.length + 1, code: 2304, previewSequence: 1 };
+    const ls = ownerOf(state, file).getLanguageService();
+    const textChanges = [{ span: { start: 0, length: 0 }, newText: declaration + '\n' }];
+    if (prefix) textChanges.push({ span: { start: start.length, length: 0 }, newText: prefix });
+    const changes = [{ fileName: file, textChanges }];
+    const spy = vi.spyOn(ls, 'getCodeFixesAtPosition').mockReturnValue([{ fixName: 'import', description: 'localized', changes }]);
+    try {
+      const result = await handle(state, request) as { fixes: { actionId: string }[] };
+      expect(result.fixes).toMatchObject([{ importForm, importedName, localName, typeOnly, moduleSpecifier: './lib' }]);
+      expect(await handle(state, { ...request, actionId: result.fixes[0]!.actionId })).toMatchObject({ fileChanges: changes });
+    } finally {
+      spy.mockRestore();
+      for (const project of state.projects ?? []) project.evict();
+    }
+  });
+
   it.each([5, 6])('keeps the first five of %i related entries and counts only the omitted tail', async (count) => {
     const dir = workspace();
     const state = initState(join(dir, 'tsconfig.json'), 'ws_related_cap');
