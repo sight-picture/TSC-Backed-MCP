@@ -5,7 +5,7 @@ import { Runtime } from '../src/host/runtime.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { handle, initState, type WorkerRequest, type WorkerState } from '../src/worker/handlers.js';
 import { projectsOf } from '../src/worker/context.js';
-import type { EditPreview } from '../src/core/types.js';
+import type { Diagnostic, EditPreview } from '../src/core/types.js';
 import type { ProjectHost } from '../src/compiler/project.js';
 import { normalizePath } from '../src/core/paths.js';
 import { SourceUnreadableError } from '../src/core/request-errors.js';
@@ -424,6 +424,24 @@ describe('compiler fanout contribution atomicity', () => {
     expect(preview.fileChanges).toEqual([{
       fileName, textChanges: [{ span: first, newText: 'renamed' }, { span: last, newText: 'renamed' }],
     }]);
+  });
+
+  it('keeps every diagnostic from a large owner batch before checking the next file', async () => {
+    const lib = file('src/a/lib.ts');
+    const consumer = file('src/b/consumer.ts');
+    const ls = a.getLanguageService();
+    const diagnostic = ls.getSemanticDiagnostics(lib).find(d => d.code === 2322)!;
+    const batch = Array<typeof diagnostic>(150_000).fill(diagnostic);
+    batch[batch.length - 1] = { ...diagnostic, code: 2304 };
+    vi.spyOn(ls, 'getSemanticDiagnostics').mockReturnValue(batch);
+
+    const { diagnostics, unchecked } = await handle(state, {
+      kind: 'diagnostics', fileNames: [lib, consumer],
+    }) as { diagnostics: Diagnostic[]; unchecked: string[] };
+    expect(unchecked).toEqual([]);
+    expect(diagnostics).toHaveLength(batch.length + 1);
+    expect(diagnostics.slice(0, -2).every(d => d.file === lib && d.code === 2322)).toBe(true);
+    expect(diagnostics.slice(-2)).toMatchObject([{ file: lib, code: 2304 }, { file: consumer, code: 2322 }]);
   });
 
   it('compiler fanout membership failure preserves a real sibling answer and is request-local', async () => {

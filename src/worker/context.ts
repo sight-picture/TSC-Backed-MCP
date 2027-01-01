@@ -494,7 +494,9 @@ export async function diagnosticsByOwner(
       }
       throw e;
     }
-    diagnostics.push(...collectDiagnostics(owner.getLanguageService(), state.ts, [f]));
+    for (const diagnostic of collectDiagnostics(owner.getLanguageService(), state.ts, [f])) {
+      diagnostics.push(diagnostic);
+    }
     await new Promise<void>((r) => setImmediate(r));
   }
   return { diagnostics, unchecked };
