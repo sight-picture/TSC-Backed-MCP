@@ -98,6 +98,12 @@ type Ours = {
   TsTextChange: ours.TsTextChange;
   TsFileTextChanges: ours.TsFileTextChanges;
   TsCodeFix: ours.TsCodeFix;
+  TsRefactorAction: ours.TsRefactorAction;
+  TsRefactor: ours.TsRefactor;
+  TsRefactorEdits: ours.TsRefactorEdits;
+  TsTextRange: ours.TsTextRange;
+  TsRefactorPreferences: ours.TsRefactorPreferences;
+  TsRefactorFormat: ours.TsRefactorFormat;
   TsRenameInfo: ours.TsRenameInfo;
   'TsRenameInfo.success': Extract<ours.TsRenameInfo, { canRename: true }>;
   'TsRenameInfo.failure': Extract<ours.TsRenameInfo, { canRename: false }>;
@@ -200,6 +206,12 @@ type Real = {
   TsTextChange: real.TextChange;
   TsFileTextChanges: real.FileTextChanges;
   TsCodeFix: real.CodeFixAction;
+  TsRefactorAction: real.RefactorActionInfo;
+  TsRefactor: real.ApplicableRefactorInfo;
+  TsRefactorEdits: real.RefactorEditInfo;
+  TsTextRange: real.TextRange;
+  TsRefactorPreferences: real.UserPreferences;
+  TsRefactorFormat: real.FormatCodeSettings;
   TsRenameInfo: real.RenameInfo;
   'TsRenameInfo.success': real.RenameInfoSuccess;
   'TsRenameInfo.failure': real.RenameInfoFailure;

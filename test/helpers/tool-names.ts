@@ -30,6 +30,12 @@ export const EXPECTED_TOOLS = [
   'remove_unused_imports_preview',
   'project_diagnostics',
   'project_graph',
+  'refactor_apply',
+  'refactor_preview',
+  'extract_method_apply',
+  'extract_method_preview',
+  'extract_variable_apply',
+  'extract_variable_preview',
   'rename_apply',
   'rename_preview',
   'revert_apply_by_sequence',
@@ -48,4 +54,4 @@ export const EXPECTED_TOOLS = [
   'workspace_status',
 ].sort();
 
-export const WRITERS = ['add_import_apply', 'apply_with_verify', 'code_fix_apply', 'organize_imports_apply', 'remove_unused_imports_apply', 'rename_apply', 'revert_apply_by_sequence', 'revert_last_apply'];
+export const WRITERS = ['add_import_apply', 'apply_with_verify', 'code_fix_apply', 'extract_method_apply', 'extract_variable_apply', 'organize_imports_apply', 'refactor_apply', 'remove_unused_imports_apply', 'rename_apply', 'revert_apply_by_sequence', 'revert_last_apply'];

@@ -46,7 +46,8 @@ const DESCRIPTION_LIMIT = 400;
 // S3 import cleanup approval, 2026-12-26. Four tools and generic verification add exactly 3429 bytes (35198 -> 38627), measured through the real SDK.
 // S3 code fix approval. Two tools and diagnostic action identity add 2269 bytes (38627 -> 40896).
 // S3 add import approval. Two tools add 2081 bytes (40896 -> 42977).
-const TOOLS_LIST_BYTES_CEILING = 42977;
+// S3 refactor and extraction pairs add 6410 bytes (42977 -> 49387).
+const TOOLS_LIST_BYTES_CEILING = 49387;
 
 // Measured through the real server and SDK client, not a reconstruction: server.ts builds each
 // entry (schema conversion + annotations) and the SDK serializes it, so a mirror silently misses
@@ -128,6 +129,12 @@ describe('structural: tool descriptions are budgeted', () => {
     expect(maxima).toEqual({
       'callers_callees.cap': 500,
       'check_layer_violations.cap': 500,
+      'refactor_preview.cap': 500,
+      'refactor_preview.diffLimit': 100_000,
+      'extract_method_preview.cap': 500,
+      'extract_method_preview.diffLimit': 100_000,
+      'extract_variable_preview.cap': 500,
+      'extract_variable_preview.diffLimit': 100_000,
       'add_import_preview.cap': 500,
       'add_import_preview.diffLimit': 100_000,
       'code_fix_preview.cap': 500,
@@ -278,7 +285,7 @@ async function withCleanupClient(readOnly: boolean, run: (client: Client, runtim
 
 describe('structural: code fix and import cleanup SDK contract', () => {
   it('advertises file-only bounded previews and required operation-specific applies', async () => {
-    const tools = await listedTools(); expect(tools).toHaveLength(45);
+    const tools = await listedTools(); expect(tools).toHaveLength(51);
     for (const name of ['organize_imports', 'remove_unused_imports']) {
       const preview = tools.find(t => t.name === name + '_preview')!; const apply = tools.find(t => t.name === name + '_apply')!;
       expect(Object.keys(preview.inputSchema.properties!).sort()).toEqual(['cap', 'diffLimit', 'file', 'workspaceId']); expect(preview.inputSchema.required).toEqual(['file']);
@@ -352,10 +359,30 @@ describe('structural: code fix and import cleanup SDK contract', () => {
     });
   }, 60_000);
 
-  it('startup read-only hides code-fix and cleanup applies while keeping previews', async () => {
+  it('rejects malformed refactor addresses, caller edits and missing writer authority before dispatch', async () => {
+    await withCleanupClient(false, async (client, runtime, dir) => {
+      const { workspaceId } = await runtime.load(join(dir, 'tsconfig.json'));
+      const dispatch = vi.spyOn(runtime.supervisor, 'request');
+      try {
+        const point = { line: 1, character: 1 };
+        const range = { start: point, end: { line: 1, character: 2 } };
+        for (const operation of ['refactor', 'extract_method', 'extract_variable']) {
+          const name = operation + '_preview';
+          for (const invalid of [{ range: { start: point } }, { range: { ...range, end: { ...point, character: 0 } } },
+            { changes: [] }, { kind: 'renamePreview' }, { actionId: '' }]) {
+            expect((await client.callTool({ name, arguments: { workspaceId, file: 'src/a.ts', range, ...invalid } })).isError).toBe(true);
+          }
+          expect((await client.callTool({ name: operation + '_apply', arguments: { editId: 'x' } })).isError).toBe(true);
+        }
+        expect(dispatch).not.toHaveBeenCalled();
+      } finally { dispatch.mockRestore(); }
+    });
+  });
+
+  it('startup read-only hides paired applies while keeping previews', async () => {
     await withCleanupClient(true, async client => {
       const names = (await client.listTools()).tools.map(tool => tool.name);
-      for (const operation of ['code_fix', 'add_import', 'organize_imports', 'remove_unused_imports']) { expect(names).toContain(operation + '_preview'); expect(names).not.toContain(operation + '_apply'); }
+      for (const operation of ['refactor', 'extract_method', 'extract_variable', 'code_fix', 'add_import', 'organize_imports', 'remove_unused_imports']) { expect(names).toContain(operation + '_preview'); expect(names).not.toContain(operation + '_apply'); }
       expect(names).not.toContain('apply_with_verify');
     });
   });

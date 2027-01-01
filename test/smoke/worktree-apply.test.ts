@@ -293,6 +293,9 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
   );
 
   it.each([
+    ['refactor', 'refactor.rewrite.function.returnType'],
+    ['extract_method', 'function_scope_0'],
+    ['extract_variable', 'constant_scope_0'],
     ['add_import', 'HealthCheck, HealthReport'],
     ['code_fix', ''],
     ['organize_imports', 'HealthCheck, SecurityListItem'],
@@ -310,7 +313,9 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
       'export type TscMcpImportCleanupProbe = SecurityListItem | HealthCheck;' + nl;
     const declaration = 'const tscMcpGreeting = 1;' + nl;
     const prefix = 'export const tscMcpFixProbe = [tscMcpGreetin, ';
-    const seed = operation === 'code_fix'
+    const refactor = operation === 'refactor' || operation === 'extract_method' || operation === 'extract_variable';
+    const fn = ['export function tscMcpProbe() {', '    return 1 + 2;', '}', ''].join(nl);
+    const seed = refactor ? bom + fn + body : operation === 'code_fix'
       ? bom + declaration + prefix + 'tscMcpGreting];' + nl + body
       : operation === 'add_import' ? bom + 'import type { HealthCheck } from "../api/types";' + nl + probe + body
       : bom + 'import type { SecurityListItem, HealthCheck, HealthReport } from "../api/types";' + nl + probe + body;
@@ -322,7 +327,18 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
       const seededBytes = readFileSync(file); const seededHash = hashContent(seed); const seededStatus = status(wt!);
       await rt!.supervisor.request(ws, { kind: 'invalidate', fileNames: [file] });
       let candidate: EditPreview;
-      if (operation === 'code_fix') {
+      if (refactor) {
+        const at = operation === 'refactor' ? { line: 1, text: 'tscMcpProbe' } :
+          { range: { start: { line: 2, character: 12 }, end: { line: 2, character: 17 } } };
+        const request = { workspaceId: ws, file, ...at };
+        const discovery = await rt!.refactorPreview(operation, request);
+        if (!('actions' in discovery)) throw new Error('Expected refactor candidates');
+        const matches = discovery.actions.filter(a => operation === 'refactor' ? a.kind === survivors : a.actionName === survivors);
+        expect(matches).toHaveLength(1);
+        const selected = await rt!.refactorPreview(operation, { ...request, actionId: matches[0]!.actionId });
+        if (!('editId' in selected)) throw new Error('Expected a selected refactor');
+        candidate = selected;
+      } else if (operation === 'code_fix') {
         const location = { workspaceId: ws, file, line: 2, code: 2552, text: 'tscMcpGreting' };
         const { result } = await rt!.query<{ fixes: { fixName: string; actionId: string }[] }>('diagnosticDetails', location);
         const { fixName, actionId } = result.fixes.find(f => f.fixName === 'spelling')!;
@@ -344,12 +360,18 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
           : await rt!.removeUnusedImportsPreview({ workspaceId: ws, file });
       }
       guardPreview(candidate, [TARGET_FILE]);
-      const expected = operation === 'code_fix'
+      const expected = operation === 'refactor' ? bom + fn.replace('() {', '(): number {') + body
+        : operation === 'extract_method' ? bom + fn.replace('1 + 2;', [
+          'newFunction();', '', '    function newFunction() {', '        return 1 + 2;', '    }',
+        ].join(nl)) + body
+        : operation === 'extract_variable' ? bom + fn.replace('return 1 + 2;', 'const newLocal = 1 + 2;' + nl + '    return newLocal;') + body
+        : operation === 'code_fix'
         ? bom + declaration + prefix + 'tscMcpGreeting];' + nl + body
         : bom + 'import type { ' + survivors + ' } from "../api/types";' + nl + probe + body;
       expect(applyChanges(seed.slice(bom.length), candidate.fileChanges[0]!.textChanges)).toBe(expected.slice(bom.length));
       const args = { workspaceId: ws, editId: candidate.editId };
-      const result = operation === 'code_fix' ? await rt!.codeFixApply(args)
+      const result = refactor ? await rt!.refactorApply(operation, args)
+        : operation === 'code_fix' ? await rt!.codeFixApply(args)
         : operation === 'add_import' ? await rt!.addImportApply(args)
         : operation === 'organize_imports' ? await rt!.organizeImportsApply(args) : await rt!.removeUnusedImportsApply(args);
       if (operation === 'add_import') expect(result.diagnosticsDelta?.removed).toMatchObject([{ code: 2304 }]);

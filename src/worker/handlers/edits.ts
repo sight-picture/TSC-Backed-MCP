@@ -1,12 +1,13 @@
-import { discoverFixes } from './diagnostics.js';
+import { LineIndex } from '../../core/position.js';
+import { characterOffset, discoverFixes } from './diagnostics.js';
 import { capList } from '../../core/caps.js';
 import { USAGE_DEFAULT_CAP } from '../../core/results.js';
-import { importFixes, buildFileTextPreview, buildImportCleanupPreview, buildRenamePreview, type RenameLanguageService } from '../../compiler/edits.js';
+import { refactorActions, importFixes, buildFileTextPreview, buildImportCleanupPreview, buildRenamePreview, type RenameLanguageService } from '../../compiler/edits.js';
 import { physicalSourceLookup, projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import type { Diagnostic, EditPreview } from '../../core/types.js';
 import type { TsRenameLocation } from '../../compiler/ts-types.js';
 import { InvalidArgumentError } from '../../core/request-errors.js';
-import { normalizePath, pathKey } from '../../core/paths.js';
+import { normalizePath, parentDir, pathKey } from '../../core/paths.js';
 import {
   assertOwnerHealthy,
   diagnosticsByOwner,
@@ -65,18 +66,23 @@ export async function previewAndPin(
   return preview;
 }
 
-async function importCleanupPreview(state: WorkerState, req: Parameters<Handler>[1], mode: 'All' | 'RemoveUnused'): Promise<EditPreview> {
-  if (!isPositiveSequence(req.previewSequence)) {
-    throw new InvalidArgumentError('Import cleanup requires a positive safe integer previewSequence');
-  }
+function ownedSource(state: WorkerState, req: Parameters<Handler>[1], label: string) {
   const file = normalizePath(String(req.file));
   const { projects } = refreshProjects(state);
   const owner = resolveIn(projects, file);
   assertOwnerHealthy(state, owner);
   const source = owner.sourceFile(file);
   if (pathKey(source.fileName) !== pathKey(file)) {
-    throw new InvalidArgumentError('Import cleanup requires the configured owned Program filename: ' + file);
+    throw new InvalidArgumentError(label + ' requires the configured owned Program filename: ' + file);
   }
+  return { owner, source };
+}
+
+async function importCleanupPreview(state: WorkerState, req: Parameters<Handler>[1], mode: 'All' | 'RemoveUnused'): Promise<EditPreview> {
+  if (!isPositiveSequence(req.previewSequence)) {
+    throw new InvalidArgumentError('Import cleanup requires a positive safe integer previewSequence');
+  }
+  const { owner, source } = ownedSource(state, req, 'Import cleanup');
   return previewAndPin(state, [owner], req.previewSequence, (workspaceId, diagnosticsOf) =>
     buildImportCleanupPreview(owner.getLanguageService(), workspaceId, source, mode, diagnosticsOf),
   );
@@ -106,7 +112,45 @@ async function codeFixPreview(state: WorkerState, req: Parameters<Handler>[1]) {
   );
 }
 
+async function refactorPreview(state: WorkerState, req: Parameters<Handler>[1]) {
+  if (!isPositiveSequence(req.previewSequence)) {
+    throw new InvalidArgumentError('Refactor requires a positive safe integer previewSequence');
+  }
+  const { owner, source } = ownedSource(state, req, 'Refactor');
+  const requiredKind = req.kind === 'extractMethodPreview' ? 'refactor.extract.function' :
+    req.kind === 'extractVariablePreview' ? 'refactor.extract.constant' : undefined;
+  type Point = { line: number; character: number };
+  const range = req.range as { start: Point; end: Point } | undefined;
+  let at: number | { pos: number; end: number };
+  if (range === undefined) {
+    if (requiredKind || req.line === undefined) throw new InvalidArgumentError('Expected a range or a refactor token');
+    at = locate(owner, source.fileName, req).position;
+  } else {
+    if (!range?.start || !range.end || req.line !== undefined || req.text !== undefined || req.occurrence !== undefined) {
+      throw new InvalidArgumentError('Provide a start and end range without token fields');
+    }
+    const index = new LineIndex(source.text);
+    const pos = characterOffset(index, range.start.line, range.start.character);
+    const end = characterOffset(index, range.end.line, range.end.character);
+    if (pos > end || (requiredKind && pos === end)) throw new InvalidArgumentError('Expected ordered endpoints and nonempty extraction');
+    at = pos === end ? pos : { pos, end };
+  }
+  const result = refactorActions(owner.getLanguageService(), state.workspaceId, parentDir(state.tsconfigPath),
+    owner.node.path, source, at, req.kind, requiredKind, req.actionId as string | undefined);
+  if (result.candidates) {
+    const { items, total, omitted, truncated } = capList(result.candidates, (req.cap as number | undefined) ?? USAGE_DEFAULT_CAP);
+    return { actions: items, total, omitted, truncated };
+  }
+  const preview = await previewAndPin(state, [owner], req.previewSequence, (workspaceId, diagnosticsOf) =>
+    buildFileTextPreview(workspaceId, result.edit, file => result.snapshots.get(file), diagnosticsOf),
+  );
+  return result.renameLocation ? { ...preview, renameLocation: result.renameLocation } : preview;
+}
+
 export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
+  ['refactorPreview', refactorPreview],
+  ['extractMethodPreview', refactorPreview],
+  ['extractVariablePreview', refactorPreview],
   ['addImportPreview', codeFixPreview],
   ['codeFixPreview', codeFixPreview],
   ['organizeImportsPreview', (state, req) => importCleanupPreview(state, req, 'All')],

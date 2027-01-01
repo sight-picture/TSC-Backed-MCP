@@ -2,7 +2,7 @@
 
 An MCP server that answers TypeScript questions — symbols, references, definitions — and performs safe refactors, using the TypeScript compiler **your project already has installed**. It never bundles its own compiler, so its answers match what `tsc` says in your repo, on the TypeScript version your repo actually uses.
 
-The server offers forty-five tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols, duplicate code, type coverage and static test references), and preview → apply → undo for rename, diagnostic fixes, adding imports and import cleanup that refuses to touch files that changed underneath it.
+The server offers 51 tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols, duplicate code, type coverage and static test references), and preview → apply → undo for rename, diagnostic fixes, adding imports, refactoring, extraction and import cleanup that refuses to touch files that changed underneath it.
 
 ## What it does
 
@@ -32,6 +32,9 @@ The server offers forty-five tools for workspace loading, compiler-backed reads 
 | `get_syntax_tree` | Bounded syntax tree of a file or line region with canonical kind names |
 | `rename_preview` | Compute a rename without writing. Returns an `editId` and a bounded summary (true totals, capped file list and diff); the full edit stays staged in the server (25 most recent previews per workspace) |
 | `rename_apply` | Apply exactly what was previewed, or refuse if a guarded file changed. Returns a `diagnosticsDelta`: errors the rename added or removed, each file checked by its owning project |
+| `refactor_preview`, `refactor_apply` | Discover compiler refactors at a token or range, then choose and apply one action |
+| `extract_method_preview`, `extract_method_apply` | Extract a selection to a function or method in the chosen scope |
+| `extract_variable_preview`, `extract_variable_apply` | Extract an expression to a constant in the chosen scope |
 | `add_import_preview`, `add_import_apply` | Choose a compiler-suggested import for an unresolved name, preview it and apply it |
 | `code_fix_preview`, `code_fix_apply` | Discover or preview a single TypeScript fix for a diagnostic, then apply the selected edits |
 | `organize_imports_preview`, `organize_imports_apply` | Preview and apply compiler import cleanup for one owned file: remove unused bindings and sort/combine imports and re-exports |
@@ -84,6 +87,18 @@ Repeat the preview request with both `fixName` and `actionId` from one candidate
 For an unresolved name, call `add_import_preview` with the exact diagnostic start, for example `{"file":"src/use.ts","line":2,"character":23,"code":2304,"text":"Hello"}`. Inspect `fixes` for the module specifier, exported and local names, import form and type-only flag. A default export has `importedName: "default"`. A namespace uses `"*"`. A candidate with `unsupportedReason` cannot be staged.
 
 Repeat the request with the chosen `actionId`, even for one candidate. Use the ID from this tool’s discovery. Review the diff, then send `workspaceId` and `editId` to `add_import_apply` or `apply_with_verify`. If the source or candidates change, discover again. To undo, call `revert_apply_by_sequence` with the workspace and returned sequence.
+
+## Choose a refactor or extraction scope
+
+Use `refactor_preview` with a token such as `{"file":"src/use.ts","line":1,"text":"calculate"}` or with a range. For `extract_method_preview` and `extract_variable_preview`, supply a nonempty range in a file listed by the workspace tsconfig or a referenced project.
+
+```json
+{"file":"src/use.ts","range":{"start":{"line":2,"character":12},"end":{"line":2,"character":17}}}
+```
+
+Count lines and UTF-16 characters from 1, excluding the BOM. The end is exclusive. Inspect `actions` for the compiler's description of each scope and any `unsupportedReason`. Discovery lists up to 100 actions by default (maximum 500). Interactive actions and actions requiring commands or new files are unavailable.
+
+Repeat the same request with one `actionId`, even for a single choice. Review the diff and pass `workspaceId` and `editId` to the matching apply tool or `apply_with_verify`. A suggested `renameLocation` points into the edited text. Renaming is a separate operation.
 
 ## Clean up imports
 
