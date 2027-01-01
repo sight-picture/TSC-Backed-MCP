@@ -69,11 +69,15 @@
 | `catalog-s3-add-import` | Medium | catalog-s3-diagnostic-fixes | **s3 add import** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-add-import.md |
 | `catalog-s3-refactor-edits` | Medium | — | **s3 refactor edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-refactor-edits.md |
 | `catalog-s3-format-edits` | Medium | — | **s3 format edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s3-format-edits.md |
-| `catalog-s4-operation-transaction` | Medium | — | **s4 operation transaction** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-operation-transaction.md |
+| `catalog-s4-operation-transaction` | Medium | — | **BLOCKED: operator held S4 pending replay authorization review.** Keep text-only undo until file operation replay is approved. [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-operation-transaction.md |
 | `catalog-s4-move-file` | Medium | catalog-s4-operation-transaction | **s4 move file** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-move-file.md |
 | `catalog-s4-caller-edits` | Medium | catalog-s4-operation-transaction | **s4 caller edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-caller-edits.md |
-| `large-result-argument-spread` | Medium | — | **Avoid argument limits when collecting results** — Append unbounded arrays without spreading them into a call. [type: defect] [source: catalog-s2-import-cycles-20261226] | L | items/large-result-argument-spread.md |
+| `large-result-argument-spread` | Medium | — | **Preserve large module results** — Collect all import sites before capping without argument overflow. [type: defect] [source: catalog-s2-import-cycles-20261226] | S | items/large-result-argument-spread.md |
 | `diagnostics-retired-host-invalidation` | Medium | — | **Preserve invalidation across yielding diagnostic host replacement** [type: defect] [source: remediation-20261227] | M | items/diagnostics-retired-host-invalidation.md |
+| `large-edit-argument-spread` | Medium | large-result-argument-spread | **Keep all rename locations** — Collect large rename batches before deduplication without exceeding argument limits. [type: defect] [source: remediation-20270101] | S | items/large-edit-argument-spread.md |
+| `large-include-argument-spread` | Medium | large-result-argument-spread | **Track large include lists** — Collect literal directories without argument overflow. [type: defect] [source: remediation-20270101] | S | items/large-include-argument-spread.md |
+| `large-owner-diagnostic-argument-spread` | Medium | large-result-argument-spread | **Keep all per-file diagnostics** — Collect large per-file diagnostic batches without exceeding argument limits. [type: defect] [source: remediation-20270101] | S | items/large-owner-diagnostic-argument-spread.md |
+| `large-delta-argument-spread` | Medium | large-result-argument-spread | **Preserve diagnostic surplus** — Compare large same-key diagnostic batches in both directions without exceeding argument limits. [type: defect] [source: remediation-20270101] | S | items/large-delta-argument-spread.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Low
