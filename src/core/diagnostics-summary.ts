@@ -15,7 +15,12 @@ export type DiagnosticReport = {
   start: number;
 };
 
-export type Summary = { total: number; bySeverity: Partial<Record<Severity, number>>; byCode: { code: number; count: number }[] };
+export type Summary = {
+  total: number;
+  bySeverity: Partial<Record<Severity, number>>;
+  byCode: { code: number; count: number }[];
+  byCodeOmitted: number;
+};
 
 export const SEVERITIES: readonly Severity[] = ['error', 'warning', 'suggestion', 'message'];
 
@@ -56,7 +61,7 @@ export function summarize(list: DiagnosticReport[], topCodes = 20): Summary {
     .map(([code, count]) => ({ code, count }))
     .sort((a, b) => b.count - a.count || a.code - b.code)
     .slice(0, topCodes);
-  return { total: list.length, bySeverity, byCode };
+  return { total: list.length, bySeverity, byCode, byCodeOmitted: codes.size - byCode.length };
 }
 
 export function topFiles(list: DiagnosticReport[], n = 20): { file: string; count: number }[] {
