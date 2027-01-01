@@ -256,7 +256,7 @@ function moduleDependencies(state: WorkerState, req: WorkerRequest) {
     const graph = request.graphs.get(project)!;
     const rows = graph.facts.filter((fact) => !request.files.size || selected.has(pathKey(fact.source)));
     rows.sort(compareSites);
-    facts.push(...rows);
+    for (const row of rows) facts.push(row);
   }
   return {
     ...capList(inRootFirst(state, facts, (fact) => fact.source), request.cap),
