@@ -34,16 +34,19 @@ function surplus(mine: Diagnostic[], theirs: Diagnostic[]): Diagnostic[] {
   ].slice(0, k);
 }
 
+function difference(mine: Map<string, Diagnostic[]>, theirs: Map<string, Diagnostic[]>): Diagnostic[] {
+  const result: Diagnostic[] = [];
+  for (const [k, group] of mine) {
+    for (const diagnostic of surplus(group, theirs.get(k) ?? [])) result.push(diagnostic);
+  }
+  return result;
+}
+
 export function diagnosticsDelta(
   before: Diagnostic[],
   after: Diagnostic[],
 ): { added: Diagnostic[]; removed: Diagnostic[] } {
   const b = occurrences(before);
   const a = occurrences(after);
-  const added: Diagnostic[] = [];
-  const removed: Diagnostic[] = [];
-
-  for (const [k, av] of a) added.push(...surplus(av, b.get(k) ?? []));
-  for (const [k, bv] of b) removed.push(...surplus(bv, a.get(k) ?? []));
-  return { added, removed };
+  return { added: difference(a, b), removed: difference(b, a) };
 }

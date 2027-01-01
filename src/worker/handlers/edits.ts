@@ -43,7 +43,9 @@ function mergedRenameLs(owner: ProjectHost, sources: Map<ProjectHost, ReturnType
       for (const [p, lookup] of sources) {
         for (const member of lookup(file)) {
           const locs = p.getLanguageService().findRenameLocations(member.fileName, position, findInStrings, findInComments, options);
-          if (locs) merged.push(...locs.map(loc => ({ ...loc, fileName: renameSource(sources, loc.fileName)?.fileName ?? loc.fileName })));
+          for (const loc of locs ?? []) {
+            merged.push({ ...loc, fileName: renameSource(sources, loc.fileName)?.fileName ?? loc.fileName });
+          }
         }
       }
       return merged;
