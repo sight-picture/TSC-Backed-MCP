@@ -8,12 +8,13 @@ import {
   type DiagnosticReport,
   type Severity,
 } from '../../core/diagnostics-summary.js';
-import { normalizePath, pathKey } from '../../core/paths.js';
+import { normalizePath, parentDir, pathKey } from '../../core/paths.js';
 import { InvalidArgumentError, InvalidTsconfigError, LineOutOfRangeError, NoDiagnosticError } from '../../core/request-errors.js';
 import { USAGE_DEFAULT_CAP } from '../../core/results.js';
 import { NoOwnerError, ownerMap } from '../../core/ownership.js';
 import type { ProjectHost } from '../../compiler/project.js';
 import { reportFile, severityOfCategory } from '../../compiler/diagnostic-report.js';
+import { diagnosticFixes } from '../../compiler/edits.js';
 import { rawDiagnostics } from '../../compiler/diagnostics.js';
 import type { TsDiagnostic } from '../../compiler/ts-types.js';
 import { LineIndex } from '../../core/position.js';
@@ -24,7 +25,7 @@ import {
   healthy,
   ownerOf,
   refreshProjects,
-  sourceOf,
+  resolveIn,
   type Handler,
   type WorkerRequest,
   type WorkerState,
@@ -100,41 +101,67 @@ function severityOf(req: WorkerRequest): Severity | undefined {
   return req.severity as Severity;
 }
 
+export function discoverFixes(state: WorkerState, req: WorkerRequest, exact: boolean) {
+  const ts = state.ts;
+  const file = normalizePath(String(req.file));
+  const code = Number(req.code);
+  const line = Number(req.line);
+  if (!Number.isInteger(code) || !Number.isInteger(line)) {
+    throw new InvalidArgumentError('`line` and `code` must be integers (copy them from a project_diagnostics hit)');
+  }
+  const owner = exact ? resolveIn(refreshProjects(state).projects, file) : ownerOf(state, file);
+  if (exact) assertOwnerHealthy(state, owner);
+  const source = owner.sourceFile(file);
+  if (exact && pathKey(source.fileName) !== pathKey(file)) {
+    throw new InvalidArgumentError('Code fixes require the configured owned Program filename');
+  }
+  const text = source.text;
+  const index = new LineIndex(text);
+  if (line < 1 || line > index.lineCount) throw new LineOutOfRangeError(line, index.lineCount);
+  const ls = owner.getLanguageService();
+  // only diagnostics that START on the line, in source order, so "the first" is deterministic
+  // (the file compared by pathKey, never the raw string: the agent's spelling may differ in case)
+  const fileKey = pathKey(file);
+  const here = rawDiagnostics(ls, source.fileName)
+    .filter((d) => d.start !== undefined && d.file !== undefined && pathKey(d.file.fileName) === fileKey && index.positionAt(d.start).line === line)
+    .sort((a, b) => a.start! - b.start!);
+  let matches = here.filter((d) => d.code === code);
+  if (matches.length === 0) throw new NoDiagnosticError(file, line, code, [...new Set(here.map((d) => d.code))]);
+  // `text` narrows to the span with exactly that text (no such span is an error, never a guess);
+  // without it, several with that code on the line answer the leftmost and report `matches`
+  const total = matches.length;
+  if (typeof req.text === 'string') {
+    matches = matches.filter((d) => text.slice(d.start!, d.start! + (d.length ?? 0)) === req.text);
+    if (matches.length === 0) throw new NoDiagnosticError(file, line, code, [], req.text);
+  }
+  if (exact) {
+    const character = req.character;
+    if (typeof character !== 'number' || !Number.isInteger(character) || character < 1) {
+      throw new InvalidArgumentError('character must be a 1-based integer');
+    }
+    const offset = index.lineStart(line) + character - 1;
+    if (offset > index.lineEnd(line) || (offset > 0 && text.codePointAt(offset - 1)! > 0xffff)) {
+      throw new InvalidArgumentError('character must be a UTF-16 boundary on the requested line');
+    }
+    matches = matches.filter(d => d.start === offset);
+    if (matches.length !== 1) throw new InvalidArgumentError('Expected exactly one diagnostic at this character');
+  }
+  const chosen = matches[0]!;
+  const start = chosen.start!;
+  const message = ts.flattenDiagnosticMessageText(chosen.messageText, '\n');
+  const diagnostic = { ...index.positionAt(start), code, severity: severityOfCategory(ts, chosen.category), message };
+  const fixes = diagnosticFixes(ls, state.workspaceId, parentDir(state.tsconfigPath), owner.node.path, source, {
+    start, length: chosen.length ?? 0, code, category: chosen.category, message,
+  });
+  return { owner, file, chosen, diagnostic, fixes, total };
+}
+
 export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
   [
     'diagnosticDetails',
     (state, req) => {
+      const { file, chosen, diagnostic, fixes, total } = discoverFixes(state, req, false);
       const ts = state.ts;
-      const file = normalizePath(String(req.file));
-      const code = Number(req.code);
-      const line = Number(req.line);
-      if (!Number.isInteger(code) || !Number.isInteger(line)) {
-        throw new InvalidArgumentError('`line` and `code` must be integers (copy them from a project_diagnostics hit)');
-      }
-      const owner = ownerOf(state, file);
-      const text = sourceOf(owner, file);
-      const index = new LineIndex(text);
-      if (line < 1 || line > index.lineCount) throw new LineOutOfRangeError(line, index.lineCount);
-      const ls = owner.getLanguageService();
-      // only diagnostics that START on the line, in source order, so "the first" is deterministic
-      // (the file compared by pathKey, never the raw string: the agent's spelling may differ in case)
-      const fileKey = pathKey(file);
-      const here = rawDiagnostics(ls, file)
-        .filter((d) => d.start !== undefined && d.file !== undefined && pathKey(d.file.fileName) === fileKey && index.positionAt(d.start).line === line)
-        .sort((a, b) => a.start! - b.start!);
-      let matches = here.filter((d) => d.code === code);
-      if (matches.length === 0) throw new NoDiagnosticError(file, line, code, [...new Set(here.map((d) => d.code))]);
-      // `text` narrows to the span with exactly that text (no such span is an error, never a guess);
-      // without it, several with that code on the line answer the leftmost and report `matches`
-      const total = matches.length;
-      if (typeof req.text === 'string') {
-        matches = matches.filter((d) => text.slice(d.start!, d.start! + (d.length ?? 0)) === req.text);
-        if (matches.length === 0) throw new NoDiagnosticError(file, line, code, [], req.text);
-      }
-      const chosen = matches[0]!;
-      const start = chosen.start!;
-      const fixes = ls.getCodeFixesAtPosition(file, start, start + (chosen.length ?? 0), [code], {}, {}) ?? [];
-      const pos = index.positionAt(start);
       const relatedAll = chosen.relatedInformation ?? [];
       const related = relatedAll.slice(0, RELATED_CAP).map((r) => ({
         ...(r.file ? { file: normalizePath(r.file.fileName) } : {}),
@@ -142,18 +169,8 @@ export const DIAGNOSTICS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string
         message: ts.flattenDiagnosticMessageText(r.messageText, '\n'),
       }));
       return {
-        diagnostic: {
-          line: pos.line,
-          character: pos.character,
-          code,
-          severity: severityOfCategory(state.ts, chosen.category),
-          message: ts.flattenDiagnosticMessageText(chosen.messageText, '\n'),
-        },
-        fixes: fixes.map((f) => ({
-          fixName: f.fixName,
-          ...(typeof f.fixId === 'string' ? { fixId: f.fixId } : {}),
-          description: f.description,
-        })),
+        diagnostic,
+        fixes: fixes.map(f => f.candidate),
         ...(related.length > 0 ? { related } : {}),
         ...(relatedAll.length > related.length ? { relatedOmitted: relatedAll.length - related.length } : {}),
         ...(total > 1 ? { matches: total } : {}),

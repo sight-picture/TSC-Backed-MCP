@@ -293,6 +293,7 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
   );
 
   it.each([
+    ['code_fix', ''],
     ['organize_imports', 'HealthCheck, SecurityListItem'],
     ['remove_unused_imports', 'SecurityListItem, HealthCheck'],
   ] as const)('%s previews, applies and reverts the exact isolated real-repo edit', async (operation, survivors) => {
@@ -304,29 +305,48 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
     const body = originalText.slice(bom.length);
     const nl = body.includes('\r\n') ? '\r\n' : '\n';
     const probe = 'export type TscMcpImportCleanupProbe = SecurityListItem | HealthCheck;' + nl;
-    const seed = bom + 'import type { SecurityListItem, HealthCheck, HealthReport } from "../api/types";' + nl + probe + body;
+    const declaration = 'const tscMcpGreeting = 1;' + nl;
+    const prefix = 'export const tscMcpFixProbe = [tscMcpGreetin, ';
+    const seed = operation === 'code_fix'
+      ? bom + declaration + prefix + 'tscMcpGreting];' + nl + body
+      : bom + 'import type { SecurityListItem, HealthCheck, HealthReport } from "../api/types";' + nl + probe + body;
     // Guard the tracked seed destination with the same lexical/physical/graft checks before writing.
-    guardPreview({ editId: '', workspaceId: ws, affectedFiles: [file], fileChanges: [{ fileName: file, textChanges: [] }], preconditions: {}, diff: '', diagnosticsBefore: [] }, [TARGET_FILE]);
-    writeFileSync(file, seed);
-    const seededBytes = readFileSync(file); const seededHash = hashContent(seed); const seededStatus = status(wt!);
-    await rt!.supervisor.request(ws, { kind: 'invalidate', fileNames: [file] });
+    const guardSeed = () => guardPreview({ editId: '', workspaceId: ws, affectedFiles: [file], fileChanges: [{ fileName: file, textChanges: [] }], preconditions: {}, diff: '', diagnosticsBefore: [] }, [TARGET_FILE]);
+    guardSeed();
     try {
-      const candidate = operation === 'organize_imports'
-        ? await rt!.organizeImportsPreview({ workspaceId: ws, file })
-        : await rt!.removeUnusedImportsPreview({ workspaceId: ws, file });
+      writeFileSync(file, seed);
+      const seededBytes = readFileSync(file); const seededHash = hashContent(seed); const seededStatus = status(wt!);
+      await rt!.supervisor.request(ws, { kind: 'invalidate', fileNames: [file] });
+      let candidate: EditPreview;
+      if (operation === 'code_fix') {
+        const location = { workspaceId: ws, file, line: 2, code: 2552, text: 'tscMcpGreting' };
+        const { result } = await rt!.query<{ fixes: { fixName: string; actionId: string }[] }>('diagnosticDetails', location);
+        const { fixName, actionId } = result.fixes.find(f => f.fixName === 'spelling')!;
+        const selected = await rt!.codeFixPreview({ ...location, character: prefix.length + 1, fixName, actionId });
+        if (!('editId' in selected)) throw new Error('Expected a selected code fix');
+        candidate = selected;
+      } else {
+        candidate = operation === 'organize_imports'
+          ? await rt!.organizeImportsPreview({ workspaceId: ws, file })
+          : await rt!.removeUnusedImportsPreview({ workspaceId: ws, file });
+      }
       guardPreview(candidate, [TARGET_FILE]);
-      const expected = bom + 'import type { ' + survivors + ' } from "../api/types";' + nl + probe + body;
+      const expected = operation === 'code_fix'
+        ? bom + declaration + prefix + 'tscMcpGreeting];' + nl + body
+        : bom + 'import type { ' + survivors + ' } from "../api/types";' + nl + probe + body;
       expect(applyChanges(seed.slice(bom.length), candidate.fileChanges[0]!.textChanges)).toBe(expected.slice(bom.length));
-      const result = operation === 'organize_imports'
-        ? await rt!.organizeImportsApply({ workspaceId: ws, editId: candidate.editId })
-        : await rt!.removeUnusedImportsApply({ workspaceId: ws, editId: candidate.editId });
+      const args = { workspaceId: ws, editId: candidate.editId };
+      const result = operation === 'code_fix' ? await rt!.codeFixApply(args)
+        : operation === 'organize_imports' ? await rt!.organizeImportsApply(args) : await rt!.removeUnusedImportsApply(args);
+      if (operation === 'code_fix') expect(result.diagnosticsDelta?.removed).toMatchObject([{ code: 2552 }]);
       expect(result.files.map(relToWt)).toEqual([TARGET_FILE]);
       expect(result.diagnosticsDelta).not.toBeNull(); expect(result.diagnosticsDelta?.added).toEqual([]); expect(result.warnings).toEqual([]);
-      expect(readFileSync(file, 'utf8')).toBe(expected);
+      expect(readFileSync(file)).toEqual(Buffer.from(expected));
       expect(git(wt!, ['diff', '--name-only']).trim()).toBe(TARGET_FILE);
       await rt!.revertBySequence({ workspaceId: ws, sequence: result.sequence });
       expect(readFileSync(file)).toEqual(seededBytes); expect(hashContent(readFileSync(file, 'utf8'))).toBe(seededHash); expect(status(wt!)).toBe(seededStatus);
     } finally {
+      guardSeed();
       writeFileSync(file, original);
       await rt!.supervisor.request(ws, { kind: 'invalidate', fileNames: [file] });
     }

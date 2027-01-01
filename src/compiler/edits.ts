@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { createTwoFilesPatch } from 'diff';
-import { applyChanges } from '../core/splice.js';
+import { applyChanges, InvalidChangeError, OverlappingChangeError } from '../core/splice.js';
 import { hashContent } from '../core/hash.js';
-import { normalizePath, pathKey } from '../core/paths.js';
+import { assertWithinRoot, normalizePath, pathKey, PathEscapeError } from '../core/paths.js';
 import { InvalidArgumentError, SourceUnreadableError } from '../core/request-errors.js';
 import type { Diagnostic, EditPreview, FileChange, TextChange } from '../core/types.js';
-import type { TsCodeFix, TsLanguageService, TsRenameLocation } from './ts-types.js';
+import type { TsCodeFix, TsLanguageService, TsRenameLocation, TsSourceFile } from './ts-types.js';
 
 export class NotRenameableError extends Error {
   constructor(reason: string) {
@@ -135,23 +135,9 @@ export async function buildFileTextPreview(
   readFile: (fileName: string) => string | undefined,
   diagnosticsOf: (fileNames: string[]) => Promise<Diagnostic[]>,
 ): Promise<EditPreview> {
-  if (action.commands?.length) throw new InvalidArgumentError('Cannot preview an action that requires commands');
-
-  // Repeated groups can contain distinct insertions at the same offset. Preserve compiler order.
-  const byFile = new Map<string, FileChange>();
-  for (const change of action.changes) {
-    if (change.isNewFile) throw new InvalidArgumentError('Cannot preview an action that creates a file');
-    const fileName = normalizePath(change.fileName);
-    const file = byFile.get(fileName) ?? { fileName, textChanges: [] };
-    for (const { span, newText } of change.textChanges) {
-      file.textChanges.push({ span: { start: span.start, length: span.length }, newText });
-    }
-    byFile.set(fileName, file);
-  }
-
   // Capture every source before owner diagnostics can yield to another request.
-  const fileChanges = [...byFile.values()];
-  const affectedFiles = [...byFile.keys()];
+  const fileChanges = groupChanges(action);
+  const affectedFiles = fileChanges.map(f => f.fileName);
   const preconditions: Record<string, string> = {};
   let changed = false;
   let diff = '';
@@ -201,4 +187,80 @@ export function buildImportCleanupPreview(
     }
   }
   return buildFileTextPreview(workspaceId, { changes }, name => pathKey(name) === pathKey(source.fileName) ? source.text : undefined, diagnosticsOf);
+}
+
+function groupChanges(action: Pick<TsCodeFix, 'changes' | 'commands'>): FileChange[] {
+  if (action.commands?.length) throw new InvalidArgumentError('Cannot preview an action that requires commands');
+
+  // Repeated groups can contain distinct insertions at the same offset. Preserve compiler order.
+  const byFile = new Map<string, FileChange>();
+  for (const change of action.changes) {
+    if (change.isNewFile) throw new InvalidArgumentError('Cannot preview an action that creates a file');
+    const fileName = normalizePath(change.fileName);
+    const file = byFile.get(fileName) ?? { fileName, textChanges: [] };
+    for (const { span, newText } of change.textChanges) {
+      file.textChanges.push({ span: { start: span.start, length: span.length }, newText });
+    }
+    byFile.set(fileName, file);
+  }
+  return [...byFile.values()];
+}
+
+/** Only these fields cross IPC during discovery. */
+export type FixCandidate = {
+  actionId: string;
+  fixName: string;
+  description: string;
+  fixId?: string;
+  unsupportedReason?: string;
+};
+
+export function diagnosticFixes(
+  ls: TsLanguageService,
+  workspaceId: string,
+  root: string,
+  project: string,
+  source: Pick<TsSourceFile, 'fileName' | 'text'>,
+  diagnostic: { start: number; length: number; code: number; category: number; message: string },
+) {
+  const { start, length, code, category, message } = diagnostic;
+  const fixes = ls.getCodeFixesAtPosition(source.fileName, start, start + length, [code], {}, {}) ?? [];
+  const program = ls.getProgram()!;
+  const hashes = new Map([[source, hashContent(source.text)]]);
+  const identity = ['code_fix:v1', workspaceId, pathKey(project), pathKey(source.fileName), hashes.get(source),
+    start, length, code, category, message];
+  return fixes.map(action => {
+    const { fixName, description, fixId } = action;
+    const snapshots = new Map<string, string>();
+    const destinations = new Set<string>();
+    const targets: unknown[] = [];
+    let unsupportedReason: string | undefined;
+    try {
+      const files = groupChanges(action);
+      let changed = false;
+      for (const { fileName, textChanges } of files) {
+        const physical = pathKey(assertWithinRoot(fileName, root));
+        if (destinations.has(physical)) throw new InvalidArgumentError('Multiple action paths name the same file');
+        destinations.add(physical);
+        const target = program.getSourceFile(fileName);
+        if (!target || pathKey(target.fileName) !== pathKey(fileName)) {
+          throw new InvalidArgumentError('Action target has no matching Program snapshot');
+        }
+        if (!hashes.has(target)) hashes.set(target, hashContent(target.text));
+        snapshots.set(fileName, target.text);
+        targets.push([pathKey(fileName), physical, hashes.get(target), textChanges]);
+        if (applyChanges(target.text, textChanges) !== target.text) changed = true;
+      }
+      if (!changed) throw new InvalidArgumentError('The action makes no text changes');
+    } catch (error) {
+      if (error instanceof PathEscapeError) unsupportedReason = 'Action target outside the workspace root';
+      else if (error instanceof InvalidArgumentError || error instanceof InvalidChangeError || error instanceof OverlappingChangeError) {
+        unsupportedReason = error.message;
+      } else throw error;
+    }
+    const metadata = { fixName, description, ...(typeof fixId === 'string' ? { fixId } : {}) };
+    const actionId = hashContent(JSON.stringify([identity, metadata, targets, unsupportedReason]));
+    const candidate: FixCandidate = { ...metadata, actionId, ...(unsupportedReason ? { unsupportedReason } : {}) };
+    return { candidate, action, snapshots };
+  });
 }
