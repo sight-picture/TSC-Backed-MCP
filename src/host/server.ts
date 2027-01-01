@@ -9,6 +9,7 @@ import { toWireInputSchema } from '../tools/schema.js';
 import { SERVER_INSTRUCTIONS, SERVER_NAME, SERVER_VERSION } from '../tools/server-info.js';
 import type { ToolDescriptor } from '../tools/types.js';
 import { Runtime } from './runtime.js';
+import { runCancelable } from './request-cancellation.js';
 import { WorkerRemoteError } from './supervisor.js';
 import { WorkspaceRegistryError } from '../core/workspace-registry.js';
 import { echo } from '../core/request-errors.js';
@@ -40,6 +41,7 @@ function errorResult(text: string): CallToolResult {
 }
 
 type Registered = {
+  workerKind: string | undefined;
   // The tools/list entry, built once: registration order is the advertised order.
   listed: Tool;
   shape: ToolDescriptor['inputSchema'];
@@ -69,6 +71,7 @@ export function createServer(runtime: Runtime = new Runtime(createApplyIo)): Mcp
     const annotations = { readOnlyHint: t.readOnly, destructiveHint: !t.readOnly, openWorldHint: false };
     server.registerTool(t.name, { description: t.description, inputSchema: t.inputSchema, annotations }, invoke);
     registered.set(t.name, {
+      workerKind: 'workerKind' in t && typeof t.workerKind === 'string' ? t.workerKind : undefined,
       listed: { name: t.name, description: t.description, inputSchema: toWireInputSchema(t.inputSchema), annotations },
       shape: t.inputSchema,
       schema: z.object(t.inputSchema),
@@ -95,7 +98,7 @@ export function createServer(runtime: Runtime = new Runtime(createApplyIo)): Mcp
   // `additionalProperties` (bytes the tools/list ceiling would pay on every tool).
   // setRequestHandler replaces the SDK handler; Server still re-validates the result. Task
   // augmentation, outputSchema and per-tool enable/disable are bypassed — no tool here uses them.
-  server.server.setRequestHandler(ProtocolCallToolRequestSchema, (request) => {
+  server.server.setRequestHandler(ProtocolCallToolRequestSchema, (request, extra) => {
     if (closing) throw new McpError(ErrorCode.InternalError, 'Server is closing.');
     // Register before parsing or invocation can suspend. This promise owns the entire call,
     // including apply verification/rollback and Runtime's final worker pin synchronization.
@@ -108,11 +111,14 @@ export function createServer(runtime: Runtime = new Runtime(createApplyIo)): Mcp
       if (unknown.length > 0) {
         return errorResult(`InvalidArgument: unknown argument(s) ${unknown.join(', ')} for ${name}; valid: ${Object.keys(reg.shape).join(', ')}`);
       }
-      const parsed = await reg.schema.safeParseAsync(raw);
-      if (!parsed.success) {
-        return errorResult(`Input validation error: Invalid arguments for tool ${name}: ${getParseErrorMessage(parsed.error)}`);
-      }
-      return reg.invoke(parsed.data);
+      const invoke = async () => {
+        const parsed = await reg.schema.safeParseAsync(raw);
+        if (!parsed.success) {
+          return errorResult(`Input validation error: Invalid arguments for tool ${name}: ${getParseErrorMessage(parsed.error)}`);
+        }
+        return reg.invoke(parsed.data);
+      };
+      return reg.workerKind ? runCancelable(reg.workerKind, extra.signal, () => closing, invoke) : invoke();
     });
     accepted.add(operation);
     // Both branches fulfill: a rejected protocol call must not create an unhandled finally chain.

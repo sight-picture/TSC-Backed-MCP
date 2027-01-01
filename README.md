@@ -161,6 +161,12 @@ A plain name matches a whole path component. A dotted name matches a workspace-r
 
 `files` limits outgoing sites. `unmatchedLayerPatterns` checks every module in the selected projects, including targets outside those files. Treat this list as provisional when `incomplete` is true. To revisit a violation, pass its `project` and put its `source` in `files`. Keep the layers the same.
 
+## Cancel a request
+
+Send `notifications/cancelled` with the active request ID. The SDK suppresses the reply. Project and workspace diagnostics and the diagnostic pass inside previews stop at the next between-file checkpoint after the worker receives cancellation. A synchronous compiler call can still finish, so there is no fixed time limit. A preview already staged stays staged.
+
+Accepted workspace loads, closes, applies and reverts finish, including verification and rollback. Closing the connection drains accepted work. The current SDK ignores cancellation for numeric ID `0` and the empty string.
+
 ## Safety properties
 
 - **Exactly what you previewed.** Applying never recomputes the edit. Each affected file is guarded by a hash taken at preview time; if any differs at apply time, nothing is written and the drifted files are named.

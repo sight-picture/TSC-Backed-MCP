@@ -1,4 +1,5 @@
 import { existsSync, statSync } from 'node:fs';
+import { cancellationFor } from './request-cancellation.js';
 import { withReadHandle } from '../core/read-handle.js';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { PathEscapeError, assertWithinRoot, normalizePath } from '../core/paths.js';
@@ -337,6 +338,7 @@ export class Runtime {
         ...rest, file, kind: kinds[operation], previewSequence,
       });
       // Close can discard the store during dispatch. Recheck the original ID even for implicit routing.
+      cancellationFor(kinds[operation])?.throwIfAborted();
       this.registry.resolve(entry.id, { mutating: false });
       if ('actions' in preview) {
         if (operation !== 'refactor' && operation !== 'extract_method' && operation !== 'extract_variable') {

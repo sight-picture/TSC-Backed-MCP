@@ -21,6 +21,8 @@ import { LineIndex } from '../../core/position.js';
 import {
   assertIsFile,
   assertOwnerHealthy,
+  diagnosticCheckpoint,
+  workerCancellation,
   readFanout,
   healthy,
   ownerOf,
@@ -67,9 +69,10 @@ async function reportsFor(
           const next = reportFile(p.getLanguageService(), state.ts, f, indexes);
           for (const report of next) local.push(report);
           localChecked.add(pathKey(f));
-          await new Promise<void>((r) => setImmediate(r));
+          await diagnosticCheckpoint();
         }
       } catch (error) {
+        workerCancellation.getStore()?.throwIfAborted();
         read.fail(p, error);
         for (const f of files) skipped.set(pathKey(f), f);
         continue;

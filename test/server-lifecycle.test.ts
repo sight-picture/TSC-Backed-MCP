@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -81,8 +81,75 @@ function callWithoutReply(name: string, args: Record<string, unknown>) {
   operations.push(request);
 }
 
+function cancel(requestId: number | string) {
+  transport.onmessage?.({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId } });
+}
+
+describe('explicit cancellation', () => {
+  it('releases a successful worker preview cancelled before staging and drains pin sync on EOF', async () => {
+    await runtime.load(join(root, 'tsconfig.json'));
+    await connect();
+    const held = gate();
+    const disposal = observeDisposal();
+    const request = runtime.supervisor.request.bind(runtime.supervisor);
+    const calls = vi.spyOn(runtime.supervisor, 'request').mockImplementation(async (ws, req) => {
+      const result = await request(ws, req);
+      if (req.kind === 'renamePreview') {
+        held.entered.resolve();
+        await held.release.promise;
+      }
+      return result;
+    });
+    transport.onmessage?.({ jsonrpc: '2.0', id: 'preview', method: 'tools/call', params: {
+      name: 'rename_preview', arguments: { file: 'src/index.ts', line: 1, text: 'greet', newName: 'salute' },
+    } });
+    await held.entered.promise;
+    cancel('preview');
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    await client.close();
+    expect(disposal.spy).not.toHaveBeenCalled();
+    held.release.resolve();
+    await disposal.disposed.promise;
+    expect(calls.mock.calls.at(-1)?.[1]).toMatchObject({ kind: 'retainEdits', editIds: [], pendingSequences: [] });
+  });
+
+  it.each([77, 'job'])('stops cold diagnostics in the worker without replying to %s', async (id) => {
+    const files = Array.from({ length: 500 }, (_, i) => 'src/cold' + i + '.ts');
+    for (const file of files) writeFileSync(join(root, file), 'export const n = 1;');
+    writeFileSync(join(root, 'tsconfig.json'), JSON.stringify({ files }));
+    await runtime.load(join(root, 'tsconfig.json'));
+    await connect();
+    const sent = vi.spyOn(transport, 'send');
+    const entered = deferred();
+    const request = runtime.supervisor.request.bind(runtime.supervisor);
+    let terminal!: Promise<unknown>;
+    vi.spyOn(runtime.supervisor, 'request').mockImplementation((ws, req) => {
+      const result = request(ws, req);
+      if (req.kind === 'workspaceDiagnostics') {
+        terminal = result;
+        entered.resolve();
+      }
+      return result;
+    });
+    transport.onmessage?.({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'workspace_diagnostics' } });
+    await entered.promise;
+    cancel(id);
+    cancel('unknown');
+    const status = client.callTool({ name: 'workspace_status', arguments: { workspaceId: 'ws_1' } });
+    const [result, followup] = await Promise.allSettled([terminal, status]);
+    expect(result).toMatchObject({ status: 'rejected', reason: { remoteName: 'AbortError' } });
+    expect(followup.status).toBe('fulfilled');
+    expect((await status).isError).toBeFalsy();
+    cancel(id);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(runtime.supervisor.pendingCount('ws_1')).toBe(0);
+    expect(sent.mock.calls.map(([msg]) => 'id' in msg && msg.id)).toEqual([expect.any(Number)]);
+  });
+});
+
 describe('server graceful closure', () => {
-  it.each(['salute', 'greeting'])('finishes verification and persistence before disposal (%s)', async (newName) => {
+  it.each([['salute', false], ['greeting', false], ['greeting', true]] as const)(
+    'finishes verification and persistence before disposal (%s, cancel=%s)', async (newName, cancelling) => {
     const config = join(root, 'tsconfig.json');
     const file = join(root, 'src/index.ts');
     const before = readFileSync(file, 'utf8');
@@ -109,8 +176,17 @@ describe('server graceful closure', () => {
     });
     const disposal = observeDisposal();
     await connect();
-    callWithoutReply('apply_with_verify', { workspaceId: 'ws_1', editId: preview.editId });
+    const args = { workspaceId: 'ws_1', editId: preview.editId };
+    if (cancelling) {
+      transport.onmessage?.({ jsonrpc: '2.0', id: 'apply', method: 'tools/call', params: {
+        name: 'apply_with_verify', arguments: args,
+      } });
+    } else callWithoutReply('apply_with_verify', args);
     await held.entered.promise;
+    if (cancelling) {
+      cancel('apply');
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
     expect(readFileSync(file, 'utf8')).toContain('export function ' + newName + '(');
     expect(loadUndoState(config)?.records).toHaveLength(1);
     await client.close();
