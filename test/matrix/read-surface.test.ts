@@ -36,6 +36,12 @@ const NOT_TABLE_DRIVEN: Readonly<Record<string, string>> = {
   workspace_load: 'session setup: the per-version runner loads the workspace itself (asserted via loaded.version)',
   workspace_list: 'lists sessions, no compiler answer to pin',
   workspace_close: 'session teardown: the runner disposes the runtime',
+  refactor_apply: 'selected refactor round trips below',
+  refactor_preview: 'selected refactor round trips below',
+  extract_method_apply: 'selected refactor round trips below',
+  extract_method_preview: 'selected refactor round trips below',
+  extract_variable_apply: 'selected refactor round trips below',
+  extract_variable_preview: 'selected refactor round trips below',
   add_import_preview: 'selected add_import round trips below',
   add_import_apply: 'selected add_import round trips below',
   code_fix_preview: 'selected diagnostic fix round trips below',
@@ -452,6 +458,121 @@ describe.each(VERSIONS)('source spelling and JSX selection on TypeScript %s', ve
   });
 });
 
+
+describe.each(VERSIONS)('refactor on TypeScript %s', version => {
+  it('selects exact refactor actions and preserves paired apply, surrounding bytes and undo', async () => {
+    const preview = SPINE_TOOLS.find(t => t.name === 'refactor_preview');
+    expect(preview).toBeDefined();
+    const dir = matrixCopy(version, 'oop', scratch, '.rs-refactor-');
+    const file = join(dir, 'src/use.ts');
+    const before = '\uFEFFexport function tscMcpProbe() {\r\n    return 1 + 2;\r\n}\r\n// 😀 end\r\n';
+    writeFileSync(file, before);
+    const runtime = new Runtime(createApplyIo);
+    const stage = vi.spyOn(EditStore.prototype, 'stage');
+    try {
+      const { workspaceId } = await runtime.load(join(dir, 'tsconfig.json'));
+      const start = { line: 2, character: 12 };
+      const end = { line: 2, character: 17 };
+      const token = { file: 'src/use.ts', line: 1, text: 'tscMcpProbe' };
+      const extraction = { file: token.file, range: { start, end } };
+      for (const invalid of [{ file }, { ...token, range: extraction.range }, ...[
+        { end, start: { line: 2, character: 19 } }, { start, end: { line: 4, character: 5 } },
+        { start, end: { line: 6, character: 1 } }, { start: end, end: start },
+      ].map(range => ({ file, range }))]) {
+        await expect(preview!.run(runtime, invalid)).rejects.toThrow();
+      }
+      await expect(runtime.refactorPreview('extract_method', { file, range: { start, end: start } })).rejects.toThrow(/nonempty/);
+      const cursor = { line: 1, character: 17 };
+      expect(await preview!.run(runtime, { file, range: { start: cursor, end: cursor } })).toEqual(await preview!.run(runtime, token));
+      for (const [operation, at, kind, after] of [
+        ['refactor', token, 'refactor.rewrite.function.returnType', before.replace('() {', '(): number {')],
+        ['extract_method', extraction, 'refactor.extract.function', before.replace('1 + 2;\r\n}',
+          'newFunction();\r\n}\r\n\r\nfunction newFunction() {\r\n    return 1 + 2;\r\n}')],
+        ['extract_variable', extraction, 'refactor.extract.constant', before.replace('export', 'const newLocal = 1 + 2;\r\nexport').replace('return 1 + 2;', 'return newLocal;')],
+      ] as const) {
+        stage.mockClear();
+        const discover = SPINE_TOOLS.find(t => t.name === operation + '_preview')!;
+        const apply = SPINE_TOOLS.find(t => t.name === operation + '_apply')!;
+        const result = await discover.run(runtime, at) as { actions: { kind: string; actionId: string; unsupportedReason?: string }[] };
+        const choices = result.actions.filter(a => a.kind === kind);
+        if (operation === 'refactor') {
+          expect(result.actions.some(a => a.unsupportedReason)).toBe(true);
+          expect(choices).toHaveLength(1);
+        } else {
+          expect(result.actions).toEqual(choices);
+          expect(choices).toHaveLength(2);
+          expect(await discover.run(runtime, { ...at, cap: 1 })).toEqual({ actions: [choices[0]], total: 2, omitted: 1, truncated: true });
+          await expect(preview!.run(runtime, { ...at, actionId: choices[0]!.actionId })).rejects.toThrow(/stale/);
+        }
+        const selected = { ...at, actionId: choices.at(-1)!.actionId, cap: 1 };
+        writeFileSync(file, before + '// changed');
+        await expect(discover.run(runtime, selected)).rejects.toThrow(/stale/);
+        expect(stage).not.toHaveBeenCalled();
+        writeFileSync(file, before);
+        const summary = await discover.run(runtime, selected) as { editId: string };
+        if (operation !== 'refactor') expect(summary).toMatchObject({
+          renameLocation: { file: token.file, line: operation === 'extract_method' ? 2 : 3, character: 12 },
+        });
+        const args = { workspaceId, editId: summary.editId };
+        await expect(runtime.refactorApply(operation === 'refactor' ? 'extract_method' : 'refactor', args)).rejects.toThrow(operation + '_apply');
+        expect(await apply.run(runtime, args)).toMatchObject({ files: [token.file], diagnosticsDelta: { added: [], removed: [] }, warnings: [] });
+        expect(readFileSync(file)).toEqual(Buffer.from(after));
+        await runtime.revertLast({ workspaceId });
+        expect(readFileSync(file)).toEqual(Buffer.from(before));
+        const next = await discover.run(runtime, selected) as { editId: string };
+        expect(await runtime.renameApplyWithVerify({ workspaceId, editId: next.editId })).toMatchObject({ reverted: false });
+        expect(readFileSync(file)).toEqual(Buffer.from(after));
+        await runtime.revertLast({ workspaceId });
+        expect(readFileSync(file)).toEqual(Buffer.from(before));
+      }
+    } finally { stage.mockRestore(); runtime.dispose(); }
+  }, 60_000);
+
+  it('refactor refuses partial and ambiguous actions, recomputes only the selected edits and pins every complete preview', async () => {
+    const dir = matrixCopy(version, 'oop', scratch, '.rs-pairs-');
+    const file = normalizePath(join(dir, 'src/use.ts'));
+    const other = normalizePath(join(dir, 'src/model.ts'));
+    for (const target of [file, other]) writeFileSync(target, 'export const example = 1;\n');
+    const state = initState(join(dir, 'tsconfig.json'), 'ws_pairs');
+    beginRequest();
+    try {
+      const ls = ownerOf(state, file).getLanguageService();
+      const at = { kind: 'refactorPreview', file, previewSequence: 1, line: 1, text: 'example' };
+      const actions = ['interactive', 'unavailable', 'duplicate', 'duplicate', 'commands', 'create', 'missing', 'empty', 'valid']
+        .map(name => ({ name, description: name, isInteractive: name === 'interactive',
+          notApplicableReason: name === 'unavailable' ? 'Cannot extract here' : undefined }));
+      vi.spyOn(ls, 'getApplicableRefactors').mockReturnValue([{ name: 'Group', actions }]);
+      let replacement = '// test\n';
+      const compute = vi.spyOn(ls, 'getEditsForRefactor').mockImplementation((_f, _format, _at, _group, action) => {
+        const change = { fileName: file, textChanges: [{ span: { start: 0, length: 0 }, newText: '// intro\n' }] };
+        if (action === 'commands') return { edits: [change], commands: [{}] };
+        if (action === 'create') return { edits: [change, { ...change, fileName: other, isNewFile: true }] };
+        if (action === 'missing') return undefined;
+        if (action === 'empty') return { edits: [] };
+        return { edits: [change, { fileName: other, textChanges: [{ span: { start: 0, length: 0 }, newText: replacement }] }],
+          renameFilename: other, renameLocation: 0 };
+      });
+      const discovery = await handle(state, at) as { actions: { actionId: string; unsupportedReason?: string }[] };
+      expect(discovery).toMatchObject({ total: 8, omitted: 0, truncated: false });
+      expect(compute.mock.calls.map(c => c[4])).toEqual(['commands', 'create', 'missing', 'empty', 'valid']);
+      for (const candidate of discovery.actions.slice(0, -1)) {
+        expect(candidate.unsupportedReason).toBeTruthy();
+        await expect(handle(state, { ...at, actionId: candidate.actionId })).rejects.toThrow(candidate.unsupportedReason);
+      }
+      const selected = { ...at, actionId: discovery.actions.at(-1)!.actionId };
+      compute.mockClear();
+      replacement = '// changed\n';
+      await expect(handle(state, selected)).rejects.toThrow(/stale/);
+      expect(compute.mock.calls.map(c => c[4])).toEqual(['valid']);
+      expect(state.pins.size).toBe(0);
+      replacement = '// test\n';
+      const result = await handle(state, selected) as EditPreview;
+      expect(result).toMatchObject({ affectedFiles: [file, other], renameLocation: { file: other, line: 1, character: 1 } });
+      expect(result.fileChanges.map(fc => fc.textChanges[0]!.newText)).toEqual(['// intro\n', replacement]);
+      expect(state.pins.has(result.editId)).toBe(true);
+    } finally { endRequest(); for (const p of state.projects ?? []) p.evict(); }
+  }, 60_000);
+});
 
 type Fix = { fixName: string; actionId: string; unsupportedReason?: string };
 describe.each(VERSIONS)('selected diagnostic fixes on TypeScript %s', version => {

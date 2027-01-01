@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { createTwoFilesPatch } from 'diff';
 import { applyChanges, InvalidChangeError, OverlappingChangeError } from '../core/splice.js';
+import { LineIndex } from '../core/position.js';
 import { hashContent } from '../core/hash.js';
 import { assertWithinRoot, normalizePath, pathKey, PathEscapeError } from '../core/paths.js';
 import { InvalidArgumentError, SourceUnreadableError } from '../core/request-errors.js';
 import type { Diagnostic, EditPreview, FileChange, TextChange } from '../core/types.js';
 import { addedImport, type ImportIdentity } from './import-bindings.js';
-import type { TsModule, TsCodeFix, TsLanguageService, TsRenameLocation, TsSourceFile } from './ts-types.js';
+import type { TsModule, TsCodeFix, TsProgram, TsRefactorAction, TsTextRange, TsLanguageService, TsRenameLocation, TsSourceFile } from './ts-types.js';
 
 export class NotRenameableError extends Error {
   constructor(reason: string) {
@@ -216,6 +217,42 @@ export type FixCandidate = {
   unsupportedReason?: string;
 };
 
+function checkAction(
+  action: Pick<TsCodeFix, 'changes' | 'commands'>,
+  program: TsProgram,
+  root: string,
+  hashes: Map<TsSourceFile, string>,
+) {
+  const snapshots = new Map<string, string>();
+  const destinations = new Set<string>();
+  const targets: unknown[] = [];
+  let unsupportedReason: string | undefined;
+  try {
+    const files = groupChanges(action);
+    let changed = false;
+    for (const { fileName, textChanges } of files) {
+      const physical = pathKey(assertWithinRoot(fileName, root));
+      if (destinations.has(physical)) throw new InvalidArgumentError('Multiple action paths name the same file');
+      destinations.add(physical);
+      const target = program.getSourceFile(fileName);
+      if (!target || pathKey(target.fileName) !== pathKey(fileName)) {
+        throw new InvalidArgumentError('Action target has no matching Program snapshot');
+      }
+      if (!hashes.has(target)) hashes.set(target, hashContent(target.text));
+      snapshots.set(fileName, target.text);
+      targets.push([pathKey(fileName), physical, hashes.get(target), textChanges]);
+      if (applyChanges(target.text, textChanges) !== target.text) changed = true;
+    }
+    if (!changed) throw new InvalidArgumentError('The action makes no text changes');
+  } catch (error) {
+    if (error instanceof PathEscapeError) unsupportedReason = 'Action target outside the workspace root';
+    else if (error instanceof InvalidArgumentError || error instanceof InvalidChangeError || error instanceof OverlappingChangeError) {
+      unsupportedReason = error.message;
+    } else throw error;
+  }
+  return { snapshots, targets, unsupportedReason };
+}
+
 export function diagnosticFixes(
   ls: TsLanguageService,
   workspaceId: string,
@@ -232,33 +269,7 @@ export function diagnosticFixes(
     start, length, code, category, message];
   return fixes.map(action => {
     const { fixName, description, fixId } = action;
-    const snapshots = new Map<string, string>();
-    const destinations = new Set<string>();
-    const targets: unknown[] = [];
-    let unsupportedReason: string | undefined;
-    try {
-      const files = groupChanges(action);
-      let changed = false;
-      for (const { fileName, textChanges } of files) {
-        const physical = pathKey(assertWithinRoot(fileName, root));
-        if (destinations.has(physical)) throw new InvalidArgumentError('Multiple action paths name the same file');
-        destinations.add(physical);
-        const target = program.getSourceFile(fileName);
-        if (!target || pathKey(target.fileName) !== pathKey(fileName)) {
-          throw new InvalidArgumentError('Action target has no matching Program snapshot');
-        }
-        if (!hashes.has(target)) hashes.set(target, hashContent(target.text));
-        snapshots.set(fileName, target.text);
-        targets.push([pathKey(fileName), physical, hashes.get(target), textChanges]);
-        if (applyChanges(target.text, textChanges) !== target.text) changed = true;
-      }
-      if (!changed) throw new InvalidArgumentError('The action makes no text changes');
-    } catch (error) {
-      if (error instanceof PathEscapeError) unsupportedReason = 'Action target outside the workspace root';
-      else if (error instanceof InvalidArgumentError || error instanceof InvalidChangeError || error instanceof OverlappingChangeError) {
-        unsupportedReason = error.message;
-      } else throw error;
-    }
+    const { snapshots, targets, unsupportedReason } = checkAction(action, program, root, hashes);
     const metadata = { fixName, description, ...(typeof fixId === 'string' ? { fixId } : {}) };
     const actionId = hashContent(JSON.stringify([identity, metadata, targets, unsupportedReason]));
     const candidate: FixCandidate = { ...metadata, actionId, ...(unsupportedReason ? { unsupportedReason } : {}) };
@@ -296,4 +307,87 @@ export function importFixes(ts: TsModule, fixes: ReturnType<typeof diagnosticFix
     unique.set(actionId, { ...fix, candidate: identified });
   }
   return [...unique.values()];
+}
+
+export type RefactorCandidate = {
+  refactorName: string;
+  actionName: string;
+  description: string;
+  kind?: string;
+  actionId: string;
+  unsupportedReason?: string;
+};
+export type RenameSuggestion = { file: string; line: number; character: number };
+
+export function refactorActions(
+  ls: TsLanguageService,
+  workspaceId: string,
+  root: string,
+  project: string,
+  source: TsSourceFile,
+  at: number | TsTextRange,
+  operation: string,
+  requiredKind: string | undefined,
+  selected: string | undefined,
+) {
+  const preferences = { provideRefactorNotApplicableReason: true };
+  const groups = ls.getApplicableRefactors(source.fileName, at, preferences, 'invoked', undefined, true);
+  const pairs = new Map<string, { refactorName: string; action: TsRefactorAction; duplicate: boolean }>();
+  for (const { name: refactorName, actions } of groups) {
+    for (const action of actions) {
+      // Compiler dispatch uses both names only. A second kind cannot disambiguate that call.
+      const key = JSON.stringify([refactorName, action.name]);
+      const existing = pairs.get(key);
+      if (existing) existing.duplicate = true;
+      if (!existing || (requiredKind && action.kind === requiredKind)) {
+        pairs.set(key, { refactorName, action, duplicate: !!existing });
+      }
+    }
+  }
+
+  const program = ls.getProgram()!;
+  const hashes = new Map([[source, hashContent(source.text)]]);
+  const identity = ['refactor:v1', operation, workspaceId, pathKey(project), pathKey(source.fileName), hashes.get(source), at];
+  const format = {
+    newLineCharacter: source.text.includes('\r\n') ? '\r\n' : '\n',
+    indentSize: 4, tabSize: 4, convertTabsToSpaces: true, insertSpaceBeforeAndAfterBinaryOperators: true,
+  };
+  const candidates: RefactorCandidate[] = [];
+  for (const { refactorName, action, duplicate } of pairs.values()) {
+    const { name: actionName, description, kind } = action;
+    if (requiredKind && kind !== requiredKind) continue;
+    const metadata = { refactorName, actionName, description, kind };
+    const pairId = hashContent(JSON.stringify([identity, metadata]));
+    // Discovery checks every eligible action. Revalidation asks for edits only for the chosen pair.
+    if (selected !== undefined && !selected.startsWith(pairId + '.')) continue;
+    let reason = duplicate ? 'Ambiguous duplicate refactor action' : action.notApplicableReason ||
+      (action.isInteractive ? 'Interactive refactors require additional input' : undefined);
+    const result = reason ? undefined : ls.getEditsForRefactor(source.fileName, format, at, refactorName, actionName, preferences);
+    if (!result) reason ??= 'Compiler returned no refactor edits';
+    else reason = result.notApplicableReason;
+    const edit = result && !reason ? { changes: result.edits, commands: result.commands } : undefined;
+    const checked = edit && checkAction(edit, program, root, hashes);
+    reason ??= checked?.unsupportedReason;
+    let renameLocation: RenameSuggestion | undefined;
+    if (!reason && result?.renameLocation !== undefined && edit && checked) {
+      const offset = result.renameLocation;
+      const key = pathKey(result.renameFilename ?? source.fileName);
+      const file = groupChanges(edit).find(change => pathKey(change.fileName) === key);
+      const after = file && applyChanges(checked.snapshots.get(file.fileName)!, file.textChanges);
+      if (!file || after === undefined || !Number.isSafeInteger(offset) || offset < 0 || offset > after.length) {
+        reason = 'Invalid refactor rename location';
+      } else {
+        renameLocation = { file: file.fileName, ...new LineIndex(after).positionAt(offset) };
+      }
+    }
+    const actionId = pairId + '.' + hashContent(JSON.stringify([pairId, checked?.targets, reason, renameLocation]));
+    if (selected === undefined) {
+      candidates.push({ ...metadata, actionId, ...(reason ? { unsupportedReason: reason } : {}) });
+    } else if (selected === actionId) {
+      if (reason || !edit || !checked) throw new InvalidArgumentError(reason ?? 'Unavailable refactor');
+      return { edit, snapshots: checked.snapshots, renameLocation };
+    }
+  }
+  if (selected !== undefined) throw new InvalidArgumentError('Unknown or stale refactor. Discover actions again.');
+  return { candidates };
 }

@@ -107,6 +107,18 @@ function severityOf(req: WorkerRequest): Severity | undefined {
   return req.severity as Severity;
 }
 
+export function characterOffset(index: LineIndex, line: number, character: unknown): number {
+  if (!Number.isSafeInteger(line) || line < 1 || line > index.lineCount) throw new LineOutOfRangeError(line, index.lineCount);
+  if (typeof character !== 'number' || !Number.isInteger(character) || character < 1) {
+    throw new InvalidArgumentError('character must be a 1-based integer');
+  }
+  const offset = index.lineStart(line) + character - 1;
+  if (offset > index.lineEnd(line) || (offset > 0 && index.text.codePointAt(offset - 1)! > 0xffff)) {
+    throw new InvalidArgumentError('character must be a UTF-16 boundary on the requested line');
+  }
+  return offset;
+}
+
 export function discoverFixes(state: WorkerState, req: WorkerRequest, exact: boolean) {
   const ts = state.ts;
   const file = normalizePath(String(req.file));
@@ -141,14 +153,7 @@ export function discoverFixes(state: WorkerState, req: WorkerRequest, exact: boo
     if (matches.length === 0) throw new NoDiagnosticError(file, line, code, [], req.text);
   }
   if (exact) {
-    const character = req.character;
-    if (typeof character !== 'number' || !Number.isInteger(character) || character < 1) {
-      throw new InvalidArgumentError('character must be a 1-based integer');
-    }
-    const offset = index.lineStart(line) + character - 1;
-    if (offset > index.lineEnd(line) || (offset > 0 && text.codePointAt(offset - 1)! > 0xffff)) {
-      throw new InvalidArgumentError('character must be a UTF-16 boundary on the requested line');
-    }
+    const offset = characterOffset(index, line, req.character);
     matches = matches.filter(d => d.start === offset);
     if (matches.length !== 1) throw new InvalidArgumentError('Expected exactly one diagnostic at this character');
   }

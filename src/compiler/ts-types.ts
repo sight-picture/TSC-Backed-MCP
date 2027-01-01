@@ -183,6 +183,30 @@ export type TsCodeFix = {
   changes: readonly TsFileTextChanges[];
   commands?: readonly unknown[];
 };
+export type TsRefactorAction = {
+  name: string;
+  description: string;
+  kind?: string;
+  isInteractive?: boolean;
+  notApplicableReason?: string;
+};
+export type TsRefactor = { name: string; actions: readonly TsRefactorAction[] };
+export type TsRefactorEdits = {
+  edits: readonly TsFileTextChanges[];
+  renameFilename?: string;
+  renameLocation?: number;
+  commands?: readonly unknown[];
+  notApplicableReason?: string;
+};
+export type TsTextRange = { pos: number; end: number };
+export type TsRefactorPreferences = { provideRefactorNotApplicableReason?: boolean };
+export type TsRefactorFormat = {
+  newLineCharacter?: string;
+  indentSize?: number;
+  tabSize?: number;
+  convertTabsToSpaces?: boolean;
+  insertSpaceBeforeAndAfterBinaryOperators?: boolean;
+};
 export type TsRenameInfo =
   | { canRename: true; triggerSpan: TsSpan }
   | { canRename: false; localizedErrorMessage: string };
@@ -218,6 +242,14 @@ export type TsLanguageService = {
     formatOptions: object,
     preferences: object,
   ): readonly TsCodeFix[];
+  getApplicableRefactors(
+    fileName: string, at: number | TsTextRange, preferences: TsRefactorPreferences,
+    triggerReason: 'invoked', kind: string | undefined, includeInteractiveActions: boolean,
+  ): readonly TsRefactor[];
+  getEditsForRefactor(
+    fileName: string, format: TsRefactorFormat, at: number | TsTextRange, refactorName: string,
+    actionName: string, preferences: TsRefactorPreferences,
+  ): TsRefactorEdits | undefined;
   organizeImports(
     args: { type: 'file'; fileName: string; skipDestructiveCodeActions?: boolean; mode?: 'All' | 'SortAndCombine' | 'RemoveUnused' },
     formatOptions: { newLineCharacter?: string; insertSpaceAfterOpeningAndBeforeClosingNonemptyBraces?: boolean; insertSpaceAfterCommaDelimiter?: boolean },

@@ -1,3 +1,4 @@
+import { refactorPreviewTool, refactorApplyTool, extractMethodPreviewTool, extractMethodApplyTool, extractVariablePreviewTool, extractVariableApplyTool } from './refactor.js';
 import { organizeImportsPreviewTool, organizeImportsApplyTool, removeUnusedImportsPreviewTool, removeUnusedImportsApplyTool } from './import-cleanup.js';
 import { isReadOnlyEnv } from '../core/read-only.js';
 import { callersCalleesTool } from './callers-callees.js';
@@ -44,6 +45,12 @@ export const SPINE_TOOLS: readonly ToolDescriptor[] = [
   codeFixApplyTool,
   addImportPreviewTool,
   addImportApplyTool,
+  refactorPreviewTool,
+  refactorApplyTool,
+  extractMethodPreviewTool,
+  extractMethodApplyTool,
+  extractVariablePreviewTool,
+  extractVariableApplyTool,
   documentSymbolsTool,
   findReferencesTool,
   getSyntaxTreeTool,

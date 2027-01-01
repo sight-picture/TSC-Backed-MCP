@@ -155,7 +155,7 @@ function recordBytes(r: UndoRecord): number {
   return r.files.reduce((sum, f) => sum + f.before.length + f.after.length, 0);
 }
 
-const EDIT_OPERATIONS = ['rename', 'organize_imports', 'remove_unused_imports', 'code_fix', 'add_import'] as const;
+const EDIT_OPERATIONS = ['rename', 'organize_imports', 'remove_unused_imports', 'code_fix', 'add_import', 'refactor', 'extract_method', 'extract_variable'] as const;
 export type EditOperation = typeof EDIT_OPERATIONS[number];
 export type StagedEditPreview = EditPreview & { operation: EditOperation };
 
