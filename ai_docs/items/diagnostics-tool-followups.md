@@ -21,3 +21,5 @@ Reach L1; origin pre-existing; severity P2 conditional on intended classificatio
 ## Notes
 
 Supersedes Dec14 prescriptions and previous settled external-envelope claim. Production related cap5/relatedOmitted and missing path/directory/files.min1 validation are already satisfied. Tagged-template probe gives no per-file diagnostics; spanless reach unproved L4/I7, no row/fix.
+
+2027-01-01 review at 8d3121e. Approved additive external classification on detail file, related locations, top files and unchecked paths. Preserve displayed paths and existing grouping.

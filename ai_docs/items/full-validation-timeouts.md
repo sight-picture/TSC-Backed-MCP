@@ -34,3 +34,5 @@ Reviewed diagnostic3696cd60bc69567e5626fbe967839dc6489328a1 on executable88b75d6
 Operator approved Directive7/I4 and red-main exception for PR289 at b57b815bbf123e8350215f41610b42a9b2d2a5e8 only. HostedCI qualification used; PR289 merged e898b724a3e823db213a5fb568bf5c166fcfdd5a. This row remains OPEN with unresolved cause and preserved failures. Lane may resume, subsequent commits retain normal checks. Four-arm diagnostic and report-only review did not establish a correction.
 
 Operator instructed the lane to resume after the PR289-only exception and keep this row open. The fixed four-arm diagnostic and its independent report review were inconclusive; no causal correction was verified. Exclude this row from further implementation selection in this bounded lane run. Subsequent heads retain normal checks. PR291 passed its local affected suites and hosted CI without an exception.
+
+2027-01-01 review at 8d3121e. Rechecked .worktrees/fix-full-validation-timeouts.report.md. Four-arm trial did not reproduce the timeout. Later green CI including PR309 cannot establish historical causality. Preserve limits and original evidence.

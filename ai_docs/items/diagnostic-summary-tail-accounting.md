@@ -1,6 +1,6 @@
 # diagnostic-summary-tail-accounting — BLOCKED: D8 name/units/zero presence
 
-**row:** `diagnostic-summary-tail-accounting` · **pri:** `Low` · **size:** `S` · **verified:** `e04dc0bcb3e9b005c18ca02238d73d3b06c56135`
+**row:** `diagnostic-summary-tail-accounting` · **pri:** `Low` · **size:** `S`
 
 ## Anchors
 
@@ -22,3 +22,5 @@ Reach L2; origin pre-existing; severity P2; route I5. summarize slices byCode at
 ## Notes
 
 Proposed byCodeOmitted distinct-bucket count always present is not settled. One production module; shared Summary imported by shape.ts and forwarded unchanged. No semantic or sequencing dependency on external metadata.
+
+2027-01-01 review at 8d3121e. Approved always-present byCodeOmitted in units of distinct diagnostic codes including zero. Preserve total and order.

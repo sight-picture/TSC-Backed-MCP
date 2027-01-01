@@ -23,3 +23,5 @@ backlog-remediate 20260924T201124Z: SERVER_VERSION is hardcoded at src/tools/ser
 ## Notes
 
 2026-12-25 remediation: not worked. Acceptance needs a tag-triggered npm publish with a repository secret; the repo is internal while testing (operator, 2026-09-24) and no publish decision or token exists, so the workflow cannot be run or verified.
+
+2027-01-01 review at 8d3121e. Operator confirms publication on hold. Do not provision credentials or authorize public publishing.
