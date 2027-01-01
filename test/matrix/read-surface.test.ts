@@ -36,6 +36,10 @@ const NOT_TABLE_DRIVEN: Readonly<Record<string, string>> = {
   workspace_load: 'session setup: the per-version runner loads the workspace itself (asserted via loaded.version)',
   workspace_list: 'lists sessions, no compiler answer to pin',
   workspace_close: 'session teardown: the runner disposes the runtime',
+  format_document_preview: 'formatting round trips below',
+  format_document_apply: 'formatting round trips below',
+  format_range_preview: 'formatting round trips below',
+  format_range_apply: 'formatting round trips below',
   refactor_apply: 'selected refactor round trips below',
   refactor_preview: 'selected refactor round trips below',
   extract_method_apply: 'selected refactor round trips below',
@@ -718,6 +722,82 @@ describe.each(VERSIONS)('selected diagnostic fixes on TypeScript %s', version =>
       expect(readFileSync(target, 'utf8')).toBe(changed);
     } finally { runtime.dispose(); }
   }, 60_000);
+});
+
+describe.each(VERSIONS)('formatting on TypeScript %s', version => {
+  it.each(['format_document', 'format_range'] as const)('%s replays compiler splices with exact preferences and restores BOM/CRLF', async operation => {
+    const dir = matrixCopy(version, 'oop', scratch, '.rs-format-');
+    const file = normalizePath(join(dir, 'src/format.ts'));
+    const prefix = 'export const x=1;\r\nexport function f() {\r\n';
+    const suffix = '}\r\nexport const y=2;\r\n';
+    const body = 'return x+1;\r\n';
+    const original = '\uFEFF' + prefix + body + suffix;
+    writeFileSync(file, original);
+    const selection = operation === 'format_range';
+    const range = { start: { line: 3, character: 1 }, end: { line: 4, character: 1 } };
+    const preferences = selection ? { newLineCharacter: '\n', tabSize: 2, indentSize: 5, convertTabsToSpaces: false }
+      : { newLineCharacter: '\r\n', tabSize: 4, indentSize: 4, convertTabsToSpaces: true };
+    const args = selection ? { file, range, ...preferences } : { file };
+    const expected = selection ? prefix + '\t\t return x + 1;\r\n' + suffix
+      : prefix.replace('x=1', 'x = 1') + '    return x + 1;\r\n' + suffix.replace('y=2', 'y = 2');
+    const config = join(dir, 'tsconfig.json');
+    const state = initState(config, 'ws_format');
+    const rt = new Runtime(createApplyIo);
+    beginRequest();
+    try {
+      const ls = ownerOf(state, file).getLanguageService();
+      const options = { ...state.ts.getDefaultFormatCodeSettings(), ...preferences };
+      const oracle = selection ? ls.getFormattingEditsForRange(file, prefix.length, prefix.length + body.length, options)
+        : ls.getFormattingEditsForDocument(file, options);
+      expect(applyChanges(original.slice(1), oracle)).toBe(expected);
+      const method = selection ? 'getFormattingEditsForRange' : 'getFormattingEditsForDocument';
+      const spy = vi.spyOn(ls, method);
+      await handle(state, { ...args, kind: selection ? 'formatRangePreview' : 'formatDocumentPreview', previewSequence: 1 });
+      expect(spy.mock.calls[0]!.at(-1)).toMatchObject(preferences);
+      const { workspaceId } = await rt.load(config);
+      const preview = await rt.formatPreview(operation, args);
+      expect(preview.fileChanges).toEqual([{ fileName: file, textChanges: oracle }]);
+      const apply = { workspaceId, editId: preview.editId };
+      await expect(rt.formatApply(selection ? 'format_document' : 'format_range', apply)).rejects.toThrow(operation + '_apply');
+      const result = await rt.formatApply(operation, apply);
+      expect(result).toMatchObject({ warnings: [], diagnosticsDelta: { added: [], removed: [] } });
+      expect(readFileSync(file, 'utf8')).toBe('\uFEFF' + expected);
+      await rt.revertBySequence({ workspaceId, sequence: result.sequence });
+      expect(readFileSync(file, 'utf8')).toBe(original);
+      const second = await rt.formatPreview(operation, args);
+      expect((await rt.renameApplyWithVerify({ workspaceId, editId: second.editId })).reverted).toBe(false);
+      expect(readFileSync(file, 'utf8')).toBe('\uFEFF' + expected);
+      await rt.revertLast({ workspaceId });
+      expect(readFileSync(file, 'utf8')).toBe(original);
+    } finally { endRequest(); for (const p of state.projects ?? []) p.evict(); rt.dispose(); }
+  }, 60_000);
+
+  it('rejects invalid endpoints, ineffective edits and whole batches crossing either selection boundary before pinning', async () => {
+    const dir = matrixCopy(version, 'oop', scratch, '.rs-format-bounds-');
+    const file = normalizePath(join(dir, 'src/format.ts'));
+    writeFileSync(file, '//😀\r\nexport const x = 1;\r\n');
+    const state = initState(join(dir, 'tsconfig.json'), 'ws_bounds');
+    beginRequest();
+    try {
+      const ls = ownerOf(state, file).getLanguageService();
+      const compiler = vi.spyOn(ls, 'getFormattingEditsForRange');
+      const request = { kind: 'formatRangePreview', file, previewSequence: 1 };
+      const start = { line: 2, character: 1 };
+      const end = { line: 2, character: 7 };
+      for (const range of [undefined, { start, end: start }, { start: end, end: start },
+        { start: { line: 1, character: 4 }, end }, { start: { line: 1, character: 6 }, end }]) {
+        await expect(handle(state, { ...request, range })).rejects.toThrow();
+      }
+      expect(compiler).not.toHaveBeenCalled();
+      const valid = { ...request, range: { start, end } };
+      await expect(handle(state, valid)).rejects.toThrow(/no text changes/);
+      for (const span of [{ start: 5, length: 0 }, { start: 12, length: 0 }, { start: 11, length: 2 }]) {
+        compiler.mockReturnValueOnce([{ span: { start: 6, length: 0 }, newText: ' ' }, { span, newText: ' ' }]);
+        await expect(handle(state, valid)).rejects.toThrow(/outside the requested range/);
+      }
+      expect(state.pins.size).toBe(0);
+    } finally { endRequest(); for (const p of state.projects ?? []) p.evict(); }
+  });
 });
 
 const CLEANUP_CASES = [

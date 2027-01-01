@@ -2,7 +2,7 @@
 
 An MCP server that answers TypeScript questions — symbols, references, definitions — and performs safe refactors, using the TypeScript compiler **your project already has installed**. It never bundles its own compiler, so its answers match what `tsc` says in your repo, on the TypeScript version your repo actually uses.
 
-The server offers 51 tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols, duplicate code, type coverage and static test references), and preview → apply → undo for rename, diagnostic fixes, adding imports, refactoring, extraction and import cleanup that refuses to touch files that changed underneath it.
+The server offers 55 tools for workspace loading, compiler-backed reads (navigation, hierarchy, diagnostics, syntax trees, dependency graphs, class cohesion, callable complexity, module coupling, unused imports, unused symbols, duplicate code, type coverage and static test references), and preview → apply → undo for rename, diagnostic fixes, adding imports, refactoring, extraction, formatting and import cleanup that refuses to touch files that changed underneath it.
 
 ## What it does
 
@@ -32,6 +32,8 @@ The server offers 51 tools for workspace loading, compiler-backed reads (navigat
 | `get_syntax_tree` | Bounded syntax tree of a file or line region with canonical kind names |
 | `rename_preview` | Compute a rename without writing. Returns an `editId` and a bounded summary (true totals, capped file list and diff); the full edit stays staged in the server (25 most recent previews per workspace) |
 | `rename_apply` | Apply exactly what was previewed, or refuse if a guarded file changed. Returns a `diagnosticsDelta`: errors the rename added or removed, each file checked by its owning project |
+| `format_document_preview`, `format_document_apply` | Preview and apply TypeScript formatting for one file |
+| `format_range_preview`, `format_range_apply` | Format only a selected range, refusing edits that cross its boundaries |
 | `refactor_preview`, `refactor_apply` | Discover compiler refactors at a token or range, then choose and apply one action |
 | `extract_method_preview`, `extract_method_apply` | Extract a selection to a function or method in the chosen scope |
 | `extract_variable_preview`, `extract_variable_apply` | Extract an expression to a constant in the chosen scope |
@@ -99,6 +101,18 @@ Use `refactor_preview` with a token such as `{"file":"src/use.ts","line":1,"text
 Count lines and UTF-16 characters from 1, excluding the BOM. The end is exclusive. Inspect `actions` for the compiler's description of each scope and any `unsupportedReason`. Discovery lists up to 100 actions by default (maximum 500). Interactive actions and actions requiring commands or new files are unavailable.
 
 Repeat the same request with one `actionId`, even for a single choice. Review the diff and pass `workspaceId` and `editId` to the matching apply tool or `apply_with_verify`. A suggested `renameLocation` points into the edited text. Renaming is a separate operation.
+
+## Format a file or selection
+
+Call `format_document_preview` with `{"file":"src/use.ts"}` for a whole file. To format lines 2 through 4 with two-space indentation, call `format_range_preview` with
+
+```json
+{"file":"src/use.ts","range":{"start":{"line":2,"character":1},"end":{"line":5,"character":1}},"indentSize":2}
+```
+
+Use a nonempty range with 1-based lines and UTF-16 characters excluding the BOM. The end is exclusive. If TypeScript expands the edit beyond the selection, preview refuses the whole edit. Try selecting complete lines.
+
+Both previews accept `indentSize` and `tabSize` (integers from 1 to 16, default 4), `convertTabsToSpaces` (default true) and `newLineCharacter` (`"\n"` or `"\r\n"`, defaulting to the file’s style). The newline option controls inserted line breaks. Review the summary and pass `workspaceId` and `editId` to the matching apply tool or `apply_with_verify`.
 
 ## Clean up imports
 

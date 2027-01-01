@@ -18,6 +18,7 @@ export const TS_API_MEMBERS = [
   'getEditsForRefactor',
   'getEditsForFileRename',
   'getFormattingEditsForDocument',
+  'getFormattingEditsForRange',
   'prepareCallHierarchy',
   'provideCallHierarchyIncomingCalls',
   'provideCallHierarchyOutgoingCalls',

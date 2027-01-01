@@ -293,6 +293,8 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
   );
 
   it.each([
+    ['format_document', ''],
+    ['format_range', ''],
     ['refactor', 'refactor.rewrite.function.returnType'],
     ['extract_method', 'function_scope_0'],
     ['extract_variable', 'constant_scope_0'],
@@ -315,7 +317,9 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
     const prefix = 'export const tscMcpFixProbe = [tscMcpGreetin, ';
     const refactor = operation === 'refactor' || operation === 'extract_method' || operation === 'extract_variable';
     const fn = ['export function tscMcpProbe() {', '    return 1 + 2;', '}', ''].join(nl);
-    const seed = refactor ? bom + fn + body : operation === 'code_fix'
+    const formatting = operation === 'format_document' || operation === 'format_range';
+    const formatted = bom + fn + (operation === 'format_range' ? body : '');
+    const seed = formatting ? formatted.replace('    return', 'return') : refactor ? bom + fn + body : operation === 'code_fix'
       ? bom + declaration + prefix + 'tscMcpGreting];' + nl + body
       : operation === 'add_import' ? bom + 'import type { HealthCheck } from "../api/types";' + nl + probe + body
       : bom + 'import type { SecurityListItem, HealthCheck, HealthReport } from "../api/types";' + nl + probe + body;
@@ -327,7 +331,10 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
       const seededBytes = readFileSync(file); const seededHash = hashContent(seed); const seededStatus = status(wt!);
       await rt!.supervisor.request(ws, { kind: 'invalidate', fileNames: [file] });
       let candidate: EditPreview;
-      if (refactor) {
+      if (formatting) {
+        const range = { start: { line: 2, character: 1 }, end: { line: 3, character: 1 } };
+        candidate = await rt!.formatPreview(operation, { workspaceId: ws, file, ...(operation === 'format_range' && { range }) });
+      } else if (refactor) {
         const at = operation === 'refactor' ? { line: 1, text: 'tscMcpProbe' } :
           { range: { start: { line: 2, character: 12 }, end: { line: 2, character: 17 } } };
         const request = { workspaceId: ws, file, ...at };
@@ -360,7 +367,7 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
           : await rt!.removeUnusedImportsPreview({ workspaceId: ws, file });
       }
       guardPreview(candidate, [TARGET_FILE]);
-      const expected = operation === 'refactor' ? bom + fn.replace('() {', '(): number {') + body
+      const expected = formatting ? formatted : operation === 'refactor' ? bom + fn.replace('() {', '(): number {') + body
         : operation === 'extract_method' ? bom + fn.replace('1 + 2;', [
           'newFunction();', '', '    function newFunction() {', '        return 1 + 2;', '    }',
         ].join(nl)) + body
@@ -370,10 +377,12 @@ describe.runIf(OPT_IN)('layer 5: rename apply/revert round-trip in a disposable 
         : bom + 'import type { ' + survivors + ' } from "../api/types";' + nl + probe + body;
       expect(applyChanges(seed.slice(bom.length), candidate.fileChanges[0]!.textChanges)).toBe(expected.slice(bom.length));
       const args = { workspaceId: ws, editId: candidate.editId };
-      const result = refactor ? await rt!.refactorApply(operation, args)
+      const result = formatting ? await rt!.formatApply(operation, args)
+        : refactor ? await rt!.refactorApply(operation, args)
         : operation === 'code_fix' ? await rt!.codeFixApply(args)
         : operation === 'add_import' ? await rt!.addImportApply(args)
         : operation === 'organize_imports' ? await rt!.organizeImportsApply(args) : await rt!.removeUnusedImportsApply(args);
+      if (formatting) expect(result.diagnosticsDelta?.removed).toEqual([]);
       if (operation === 'add_import') expect(result.diagnosticsDelta?.removed).toMatchObject([{ code: 2304 }]);
       if (operation === 'code_fix') expect(result.diagnosticsDelta?.removed).toMatchObject([{ code: 2552 }]);
       expect(result.files.map(relToWt)).toEqual([TARGET_FILE]);

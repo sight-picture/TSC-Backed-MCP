@@ -6,10 +6,11 @@ import { relativizer, writerResult } from './shape.js';
 import type { ToolDescriptor } from './types.js';
 
 const point = z.strictObject({ line: z.number().int().positive(), character: z.number().int().positive() });
+export const rangeField = z.strictObject({ start: point, end: point }).describe('1-based line and UTF-16 character, excluding BOM. Exclusive end.');
 const extraction = {
   workspaceId: workspaceIdField,
   file: z.string().min(1).describe('Owned file, relative or absolute.'),
-  range: z.strictObject({ start: point, end: point }).describe('1-based line and UTF-16 character, excluding BOM. Exclusive end.'),
+  range: rangeField,
   actionId: z.string().min(1).optional().describe('From this preview’s discovery.'),
   cap: previewBounds.cap.describe('Maximum actions (default 100) or preview files shown (default 50).'),
   diffLimit: previewBounds.diffLimit,

@@ -7,7 +7,7 @@ import { assertWithinRoot, normalizePath, pathKey, PathEscapeError } from '../co
 import { InvalidArgumentError, SourceUnreadableError } from '../core/request-errors.js';
 import type { Diagnostic, EditPreview, FileChange, TextChange } from '../core/types.js';
 import { addedImport, type ImportIdentity } from './import-bindings.js';
-import type { TsModule, TsCodeFix, TsProgram, TsRefactorAction, TsTextRange, TsLanguageService, TsRenameLocation, TsSourceFile } from './ts-types.js';
+import type { TsModule, TsRefactorFormat, TsCodeFix, TsProgram, TsRefactorAction, TsTextRange, TsLanguageService, TsRenameLocation, TsSourceFile } from './ts-types.js';
 
 export class NotRenameableError extends Error {
   constructor(reason: string) {
@@ -168,6 +168,32 @@ export async function buildFileTextPreview(
     preconditions,
     diagnosticsBefore,
   };
+}
+
+export type FormatPreferences = Pick<TsRefactorFormat, 'tabSize' | 'indentSize' | 'convertTabsToSpaces' | 'newLineCharacter'>;
+
+export function buildFormatPreview(
+  ts: TsModule, ls: TsLanguageService, workspaceId: string, source: TsSourceFile,
+  preferences: FormatPreferences, range: TsTextRange | undefined,
+  diagnosticsOf: (fileNames: string[]) => Promise<Diagnostic[]>,
+): Promise<EditPreview> {
+  const { fileName, text } = source;
+  const newline = preferences.newLineCharacter ?? (text.includes('\r\n') ? '\r\n' : '\n');
+  const options = {
+    ...ts.getDefaultFormatCodeSettings(newline),
+    tabSize: preferences.tabSize ?? 4,
+    indentSize: preferences.indentSize ?? 4,
+    convertTabsToSpaces: preferences.convertTabsToSpaces ?? true,
+  };
+  const textChanges = range
+    ? ls.getFormattingEditsForRange(fileName, range.pos, range.end, options)
+    : ls.getFormattingEditsForDocument(fileName, options);
+  // The compiler can expand the selection to a line boundary. Never stage a partial format.
+  if (range && textChanges.some(({ span: { start, length } }) =>
+    start < range.pos || start >= range.end || start + length > range.end)) {
+    throw new InvalidArgumentError('Compiler formatting would edit outside the requested range');
+  }
+  return buildFileTextPreview(workspaceId, { changes: [{ fileName, textChanges }] }, () => text, diagnosticsOf);
 }
 
 /** One owned Program snapshot and its owner's LanguageService, with a fixed host-selected mode. */

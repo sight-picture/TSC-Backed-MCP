@@ -2,7 +2,7 @@ import { LineIndex } from '../../core/position.js';
 import { characterOffset, discoverFixes } from './diagnostics.js';
 import { capList } from '../../core/caps.js';
 import { USAGE_DEFAULT_CAP } from '../../core/results.js';
-import { refactorActions, importFixes, buildFileTextPreview, buildImportCleanupPreview, buildRenamePreview, type RenameLanguageService } from '../../compiler/edits.js';
+import { buildFormatPreview, type FormatPreferences, refactorActions, importFixes, buildFileTextPreview, buildImportCleanupPreview, buildRenamePreview, type RenameLanguageService } from '../../compiler/edits.js';
 import { physicalSourceLookup, projectsSeeing, type ProjectHost } from '../../compiler/project.js';
 import type { Diagnostic, EditPreview } from '../../core/types.js';
 import type { TsRenameLocation } from '../../compiler/ts-types.js';
@@ -112,6 +112,30 @@ async function codeFixPreview(state: WorkerState, req: Parameters<Handler>[1]) {
   );
 }
 
+function rangeOffsets(text: string, req: Parameters<Handler>[1]) {
+  type Point = { line: number; character: number };
+  const range = req.range as { start: Point; end: Point } | undefined;
+  if (!range?.start || !range.end || req.line !== undefined || req.text !== undefined || req.occurrence !== undefined) {
+    throw new InvalidArgumentError('Provide a start and end range without token fields');
+  }
+  const index = new LineIndex(text);
+  return {
+    pos: characterOffset(index, range.start.line, range.start.character),
+    end: characterOffset(index, range.end.line, range.end.character),
+  };
+}
+
+async function formatPreview(state: WorkerState, req: Parameters<Handler>[1]) {
+  if (!isPositiveSequence(req.previewSequence)) throw new InvalidArgumentError('Formatting requires a positive previewSequence');
+  const { owner, source } = ownedSource(state, req, 'Formatting');
+  const range = req.kind === 'formatRangePreview' ? rangeOffsets(source.text, req) : undefined;
+  if (range && range.pos >= range.end) throw new InvalidArgumentError('Expected a nonempty ordered range');
+  if (!range && req.range !== undefined) throw new InvalidArgumentError('Document formatting takes no range');
+  return previewAndPin(state, [owner], req.previewSequence, (workspaceId, diagnosticsOf) =>
+    buildFormatPreview(state.ts, owner.getLanguageService(), workspaceId, source, req as FormatPreferences, range, diagnosticsOf),
+  );
+}
+
 async function refactorPreview(state: WorkerState, req: Parameters<Handler>[1]) {
   if (!isPositiveSequence(req.previewSequence)) {
     throw new InvalidArgumentError('Refactor requires a positive safe integer previewSequence');
@@ -119,19 +143,12 @@ async function refactorPreview(state: WorkerState, req: Parameters<Handler>[1]) 
   const { owner, source } = ownedSource(state, req, 'Refactor');
   const requiredKind = req.kind === 'extractMethodPreview' ? 'refactor.extract.function' :
     req.kind === 'extractVariablePreview' ? 'refactor.extract.constant' : undefined;
-  type Point = { line: number; character: number };
-  const range = req.range as { start: Point; end: Point } | undefined;
   let at: number | { pos: number; end: number };
-  if (range === undefined) {
+  if (req.range === undefined) {
     if (requiredKind || req.line === undefined) throw new InvalidArgumentError('Expected a range or a refactor token');
     at = locate(owner, source.fileName, req).position;
   } else {
-    if (!range?.start || !range.end || req.line !== undefined || req.text !== undefined || req.occurrence !== undefined) {
-      throw new InvalidArgumentError('Provide a start and end range without token fields');
-    }
-    const index = new LineIndex(source.text);
-    const pos = characterOffset(index, range.start.line, range.start.character);
-    const end = characterOffset(index, range.end.line, range.end.character);
+    const { pos, end } = rangeOffsets(source.text, req);
     if (pos > end || (requiredKind && pos === end)) throw new InvalidArgumentError('Expected ordered endpoints and nonempty extraction');
     at = pos === end ? pos : { pos, end };
   }
@@ -148,6 +165,8 @@ async function refactorPreview(state: WorkerState, req: Parameters<Handler>[1]) 
 }
 
 export const EDITS_HANDLERS: ReadonlyMap<string, Handler> = new Map<string, Handler>([
+  ['formatDocumentPreview', formatPreview],
+  ['formatRangePreview', formatPreview],
   ['refactorPreview', refactorPreview],
   ['extractMethodPreview', refactorPreview],
   ['extractVariablePreview', refactorPreview],

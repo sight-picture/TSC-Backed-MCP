@@ -3,7 +3,7 @@ import { withReadHandle } from '../core/read-handle.js';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { PathEscapeError, assertWithinRoot, normalizePath } from '../core/paths.js';
 import { WorkspaceRegistry, type WorkspaceEntry } from '../core/workspace-registry.js';
-import type { FixCandidate, ImportCandidate, RefactorCandidate, RenameSuggestion } from '../compiler/edits.js';
+import type { FixCandidate, ImportCandidate, FormatPreferences, RefactorCandidate, RenameSuggestion } from '../compiler/edits.js';
 import type { EditPreview } from '../core/types.js';
 import type { FailedProject } from '../core/results.js';
 import { echo, InvalidArgumentError, WorkerNotRunningError } from '../core/request-errors.js';
@@ -131,6 +131,8 @@ type FixDiscovery<T = FixCandidate> = { fixes: T[]; total: number; omitted: numb
 
 export type RefactorOperation = 'refactor' | 'extract_method' | 'extract_variable';
 type Point = { line: number; character: number };
+export type FormatOperation = 'format_document' | 'format_range';
+export type FormatArgs = FormatPreferences & { workspaceId?: string; file: string; range?: { start: Point; end: Point } };
 export type RefactorArgs = {
   workspaceId?: string; file: string; line?: number; text?: string; occurrence?: number;
   range?: { start: Point; end: Point }; actionId?: string; cap?: number;
@@ -298,6 +300,10 @@ export class Runtime {
     return this.#preview('add_import', args);
   }
 
+  async formatPreview(operation: FormatOperation, args: FormatArgs): Promise<EditPreview> {
+    return this.#preview(operation, args);
+  }
+
   async refactorPreview(operation: RefactorOperation, args: RefactorArgs): Promise<RefactorResult> {
     return this.#preview(operation, args);
   }
@@ -314,6 +320,7 @@ export class Runtime {
     const file = normalizePath(isAbsolute(rest.file) ? rest.file : resolve(entry.rootDir, rest.file));
     if (operation !== 'rename') assertWithinRoot(file, entry.rootDir);
     const kinds = {
+      format_document: 'formatDocumentPreview', format_range: 'formatRangePreview',
       refactor: 'refactorPreview', extract_method: 'extractMethodPreview', extract_variable: 'extractVariablePreview',
       add_import: 'addImportPreview', code_fix: 'codeFixPreview', rename: 'renamePreview', organize_imports: 'organizeImportsPreview', remove_unused_imports: 'removeUnusedImportsPreview',
     } as const;
@@ -367,6 +374,10 @@ export class Runtime {
 
   async addImportApply(args: { workspaceId?: string; editId: string }): Promise<ApplyResult> {
     return this.#pairedApply(args, 'add_import');
+  }
+
+  async formatApply(operation: FormatOperation, args: { workspaceId: string; editId: string }): Promise<ApplyResult> {
+    return this.#pairedApply(args, operation);
   }
 
   async refactorApply(operation: RefactorOperation, args: { workspaceId: string; editId: string }): Promise<ApplyResult> {
