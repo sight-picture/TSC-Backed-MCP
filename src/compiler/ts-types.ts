@@ -242,6 +242,9 @@ export type TsLanguageService = {
     formatOptions: object,
     preferences: object,
   ): readonly TsCodeFix[];
+  getCombinedCodeFix(
+    scope: { type: 'file'; fileName: string }, fixId: string, formatOptions: object, preferences: object,
+  ): Pick<TsCodeFix, 'changes' | 'commands'>;
   getApplicableRefactors(
     fileName: string, at: number | TsTextRange, preferences: TsRefactorPreferences,
     triggerReason: 'invoked', kind: string | undefined, includeInteractiveActions: boolean,

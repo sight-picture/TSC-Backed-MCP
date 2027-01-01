@@ -134,10 +134,11 @@ describe('diagnosticDetails', () => {
     const second = { ...action, changes: [{ ...change, textChanges: [{ span: { start, length: 7 }, newText: '0' }] }] };
     const sibling = { fileName: normalizePath(join(dir, 'src/missing.ts')), textChanges: [{ span: { start: 0, length: 0 }, newText: '// fixed\n' }] };
     const multi = { ...action, changes: [change, sibling] };
-    const spy = vi.spyOn(ls, 'getCodeFixesAtPosition').mockReturnValue([
+    const actions = [
       { ...action, commands: [{}] }, { ...action, changes: [change, { ...change, isNewFile: true }] },
       { ...action, changes: [] }, action, action, second, multi,
-    ]);
+    ];
+    const spy = vi.spyOn(ls, 'getCodeFixesAtPosition').mockReturnValue(actions);
     try {
       const result = await handle(state, request) as { fixes: { actionId: string; unsupportedReason?: string }[] };
       expect(result.fixes.slice(0, 3).map(f => f.unsupportedReason)).toEqual([
@@ -148,6 +149,37 @@ describe('diagnosticDetails', () => {
       }
       expect(state.pins.size).toBe(0);
       expect(await handle(state, { ...request, cap: 1 })).toMatchObject({ total: 7, omitted: 6, truncated: true, fixes: [result.fixes[0]] });
+      const all = { ...request, kind: 'fixAllPreview', fixName: 'same' };
+      const combined = vi.spyOn(ls, 'getCombinedCodeFix');
+      try {
+        await expect(handle(state, { ...request, kind: all.kind })).rejects.toThrow(/fixName/);
+        await expect(handle(state, { ...all, actionId: result.fixes[5]!.actionId })).rejects.toThrow(/fixId/);
+        const fixId = 'all';
+        const supported = { ...action, fixId };
+        const select = async () => {
+          const found = await handle(state, request) as typeof result;
+          return { ...all, actionId: found.fixes[0]!.actionId };
+        };
+        spy.mockReturnValue([supported, { ...second, fixId }]);
+        await expect(handle(state, await select())).rejects.toThrow(/ambiguous/i);
+        spy.mockReturnValue([{ ...multi, fixId }]);
+        await expect(handle(state, await select())).rejects.toThrow(/file/i);
+        spy.mockReturnValue([{ ...supported, commands: [{}] }]);
+        await expect(handle(state, await select())).rejects.toThrow(/command/);
+        expect(combined).not.toHaveBeenCalled();
+        spy.mockReturnValue([supported]);
+        const selectedAll = await select();
+        for (const output of [
+          multi, { ...action, commands: [{}] }, { changes: [{ ...change, isNewFile: true }] },
+          { changes: [] }, { changes: [change, change] },
+        ]) {
+          combined.mockReturnValueOnce(output);
+          await expect(handle(state, selectedAll)).rejects.toThrow();
+        }
+        expect(combined).toHaveBeenCalledWith({ type: 'file', fileName: source.fileName }, fixId, {}, {});
+        expect(state.pins.size).toBe(0);
+      } finally { combined.mockRestore(); }
+      spy.mockReturnValue(actions);
       const selected = await handle(state, { ...request, cap: 1, actionId: result.fixes[5]!.actionId, fixName: 'same' });
       expect(selected).toMatchObject({ fileChanges: second.changes });
       expect(state.pins.size).toBe(1);
