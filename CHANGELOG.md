@@ -10,6 +10,8 @@
 
 ### Fixed
 
+- Avoid rebuilding unrelated TypeScript services on repeated cross-project queries after eviction. The first query or a change to project inputs can still require discovery builds.
+
 - Close three CodeQL file-system findings: persist undo state through an exclusive 0o600 temp file renamed into a per-user 0o700 directory on POSIX (the default dir is now `tsc-mcp-undo-<uid>` there, so undo history saved by an older build is not picked up once), and stat and read workspace configs and script versions through one open handle instead of re-resolving the path. No tool-surface change.
 - Fix TS 7 spike cleanup on Linux and macOS so clean exits report no leftover processes while enumeration failures remain unknown.
 - Preserve TS 7 spike diagnostics errors from either backend instead of comparing them as empty results.

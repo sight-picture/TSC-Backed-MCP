@@ -2,7 +2,8 @@ import { importSyntax } from './import-bindings.js';
 import fs from 'node:fs';
 import { dirname } from 'node:path';
 import { ScriptVersions, createHostConfig } from './snapshot-host.js';
-import { readConfigTracked, resolveReferencePath, type ConfigInputs } from './config-inputs.js';
+import { inputsUnchanged, readConfigTracked, resolveReferencePath, type ConfigInputs } from './config-inputs.js';
+import { ColdTrace, lexicalMatch, unchanged, type Membership } from './project-membership.js';
 import { EmptyGraphError, resolveGraph, type ConfigNode } from '../core/tsconfig-graph.js';
 import { normalizePath, pathKey } from '../core/paths.js';
 import { sourcePositions } from './source-positions.js';
@@ -59,6 +60,7 @@ export function requestsInFlight(): number {
 let useClock = 0;
 
 export class ProjectHost {
+  #membership: Membership | undefined;
   #ls: TsLanguageService | undefined;
   #lastUsed = 0;
   #node: ConfigNode;
@@ -71,6 +73,7 @@ export class ProjectHost {
   constructor(
     private readonly ts: TsModule,
     node: ConfigNode,
+    private readonly canEvict: boolean,
     inputs?: ConfigInputs,
   ) {
     this.#node = node;
@@ -95,39 +98,44 @@ export class ProjectHost {
     this.#node = next;
     this.#inputs = inputs;
     this.#gen++;
+    this.#membership = undefined;
   }
 
   // Materialize the LanguageService ONLY. Program/TypeChecker come from
   // getProgram(): a separate createProgram would double type-check cost and go
   // stale the moment the LanguageService rebuilt.
-  materialize(): void {
-    if (this.#ls) return;
+  private materialize(trace: ColdTrace | undefined): TsLanguageService {
+    if (this.#ls) return this.#ls;
     const ts = this.ts;
+    const reads = trace?.observe(ts, this.versions);
+    const sys = reads ?? ts.sys;
     const host = {
       ...createHostConfig(() => this.#node.fileNames, dirname(this.#node.path), this.versions),
+      ...(reads && { getScriptVersion: reads.getScriptVersion }),
       // Truthy and unchanged => TypeScript skips the host sync; undefined => full sync (see epoch).
       getProjectVersion: () => (inFlight > 0 ? `${epoch}:${this.#gen}` : undefined),
       getCompilationSettings: () => this.#node.options ?? {},
       // ts.sys.readFile strips a leading BOM: the ONE text source shared with FileWriter.read
       // (amendment A1), so spans computed here are valid offsets into what apply splices.
       getScriptSnapshot: (f: string) => {
-        const text = ts.sys.readFile(f);
+        const text = sys.readFile(f);
         return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
       },
       getDefaultLibFileName: (o: unknown) => ts.getDefaultLibFilePath(o),
-      fileExists: ts.sys.fileExists,
-      readFile: ts.sys.readFile,
-      readDirectory: ts.sys.readDirectory,
-      directoryExists: ts.sys.directoryExists,
-      getDirectories: ts.sys.getDirectories,
+      fileExists: sys.fileExists,
+      readFile: sys.readFile,
+      readDirectory: sys.readDirectory,
+      directoryExists: sys.directoryExists,
+      getDirectories: sys.getDirectories,
     };
     this.#ls = ts.createLanguageService(host, ts.createDocumentRegistry());
+    return this.#ls;
   }
 
   getLanguageService(): TsLanguageService {
-    this.materialize();
+    const service = this.materialize(undefined);
     this.#lastUsed = ++useClock;
-    return this.#ls!;
+    return service;
   }
 
   /** True while a LanguageService is held (materialized and not since evicted). */
@@ -272,7 +280,50 @@ export class ProjectHost {
   }
 
   getProgram(): TsProgram {
-    return this.getLanguageService().getProgram()!;
+    if (this.#ls || !this.canEvict) return this.getLanguageService().getProgram()!;
+    const trace = new ColdTrace(this.#gen, this.versions.revision);
+    this.#membership = undefined;
+    try {
+      this.materialize(trace);
+      const program = this.getLanguageService().getProgram()!;
+      const membership = program && trace.finish(program);
+      if (membership && this.current(membership)) this.#membership = membership;
+      return program;
+    } finally {
+      trace.cancel();
+    }
+  }
+
+  private current(membership: Membership): boolean {
+    try {
+      return !!this.#inputs && inputsUnchanged(this.#inputs) &&
+        unchanged(membership, this.ts, this.versions, this.#gen);
+    } catch {
+      // Replay is speculative. Only the authoritative compiler path may report a failure.
+      return false;
+    }
+  }
+
+  sees(file: string): boolean {
+    if (!this.#ls && this.#membership) {
+      const membership = this.#membership;
+      this.#membership = undefined;
+      if (this.current(membership)) {
+        try {
+          const matches = lexicalMatch(this.ts, dirname(this.node.path), membership.names);
+          if (matches && !matches(file)) {
+            const real = physical(file);
+            if (real === undefined || (!matches(real) && !physicalRootLookup(membership.names)(real).length)) {
+              this.#membership = membership;
+              return false;
+            }
+          }
+        } catch {
+          // An unsupported compiler helper or uncertain realpath needs normal lookup.
+        }
+      }
+    }
+    return programSource(this.getProgram(), file) !== undefined;
   }
 }
 
@@ -1625,7 +1676,7 @@ export function buildProjects(
   onBroken?: (configPath: string, detail: string) => void,
   lastGood?: (configPath: string) => { node: ConfigNode; inputs?: ConfigInputs } | undefined,
 ): ProjectHost[] {
-  return buildProjectTable(ts, rootTsconfig, onBroken, lastGood).projects;
+  return buildProjectTable(ts, rootTsconfig, 'manual', onBroken, lastGood).projects;
 }
 
 export type ConfigTopology = { path: string; references: string[] | null }[];
@@ -1633,6 +1684,7 @@ export type ConfigTopology = { path: string; references: string[] | null }[];
 export function buildProjectTable(
   ts: TsModule,
   rootTsconfig: string,
+  cap: number | 'manual',
   onBroken?: (configPath: string, detail: string) => void,
   lastGood?: (configPath: string) => { node: ConfigNode; inputs?: ConfigInputs } | undefined,
 ): { projects: ProjectHost[]; topology: ConfigTopology } {
@@ -1678,7 +1730,8 @@ export function buildProjectTable(
     throw e;
   }
   for (const e of broken) onBroken?.(e.configPath, e.detail);
-  return { projects: nodes.map((n) => new ProjectHost(ts, n, inputs.get(pathKey(n.path)))), topology };
+  const canEvict = cap === 'manual' || nodes.length > cap;
+  return { projects: nodes.map((n) => new ProjectHost(ts, n, canEvict, inputs.get(pathKey(n.path)))), topology };
 }
 
 // Every project whose CURRENT Program contains `file` — the owner (file is one of its config
@@ -1688,7 +1741,7 @@ export function buildProjectTable(
 // for "which other projects already see this file", not "which one project owns it". The owner
 // is always included by construction: its own fileNames are config roots of its own Program.
 export function projectsSeeing(projects: ProjectHost[], file: string): ProjectHost[] {
-  return projects.filter((p) => programSource(p.getProgram(), file) !== undefined);
+  return projects.filter((p) => p.sees(file));
 }
 
 /** Resolve an existing Program member, retaining its compiler spelling across filesystem aliases. */

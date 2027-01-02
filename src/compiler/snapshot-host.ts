@@ -27,10 +27,17 @@ type Hashed = { mtimeMs: number; size: number; hash: string };
 // read re-hashes the real bytes) and advances a forced counter, so the version
 // changes even when the written bytes happen to be identical.
 export class ScriptVersions {
+  #revision = 0;
+
+  get revision(): number {
+    return this.#revision;
+  }
+
   #forced = new Map<string, number>();
   #hashes = new Map<string, Hashed>();
 
   bump(fileName: string): void {
+    this.#revision++;
     this.#forced.set(fileName, (this.#forced.get(fileName) ?? 0) + 1);
     this.#hashes.delete(fileName);
   }
