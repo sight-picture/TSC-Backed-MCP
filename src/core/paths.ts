@@ -9,6 +9,13 @@ export class PathEscapeError extends Error {
   }
 }
 
+export class WorkspaceRootResolutionError extends Error {
+  constructor(root: string, code: string | undefined) {
+    super(`Workspace root failed to resolve: ${root} (${code || 'unknown error'})`);
+    this.name = 'WorkspaceRootResolutionError';
+  }
+}
+
 /**
  * The root prefix of a slashed path, and everything after it.
  *
@@ -175,9 +182,7 @@ export function assertWithinRoot(candidate: string, root: string): string {
   try {
     resolvedRoot = _realpathImpl(root);
   } catch (err) {
-    throw new Error(
-      `Workspace root failed to resolve: ${root} (${(err as NodeJS.ErrnoException).code || 'unknown error'})`
-    );
+    throw new WorkspaceRootResolutionError(root, (err as NodeJS.ErrnoException).code);
   }
 
   // Resolve candidate using create-safe approach

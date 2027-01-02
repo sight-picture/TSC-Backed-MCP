@@ -30,10 +30,13 @@ A failure that calls for a different client action gets its own error class name
 | `RevertFailed` | `RevertFailedError` | Undo failed during writing | Inspect any files that could not be restored before using the retained record |
 | `UnsupportedEncoding` | `UnsupportedEncodingError` | A file uses an unsupported encoding | Save as UTF-8 and preview again |
 | `PathEscape` | `PathEscapeError`, `RenameOutsideRootError` | The host cannot confirm containment of the requested paths | Check path resolution and choose a workspace containing all targets |
+| `WorkspaceRootResolution` | `WorkspaceRootResolutionError` | The containment check could not resolve the workspace root itself | Restore access to the root or reload from a valid location |
 | `OverlappingChange` | `OverlappingChangeError`, `ConflictingRenameLocationsError` | Two text changes collide | Do not apply; report the rename |
 | `InvalidChange` | `InvalidChangeError` | A text change does not fit its file | Preview again |
 
 ## Public compatibility and migration
+
+When root resolution fails and the error reaches the client directly, match `WorkspaceRootResolutionError` and `[WorkspaceRootResolution]` in place of a bare host `Error` or worker `Error` with `[Unknown]`. The message still identifies the root and failure reason. Keep this failure separate from `PathEscape` because callers may classify escaped targets as external files. Apply and revert still report unreadable precondition files as drift and unreadable undo targets as conflicts when root resolution fails during those reads.
 
 The eleven classes from `WorkerCrashError` through `RenameOutsideRootError` above keep their names and messages. Host failures gain the listed suffix. Where a mapped failure crosses worker IPC, its code replaces `Unknown`. Both containment refusals share `PathEscape` because they require the same recovery. The class name still distinguishes the rename refusal.
 

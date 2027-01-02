@@ -26,6 +26,8 @@
 
 ### Migration — next minor release
 
+- For failures resolving the workspace root during containment checks, match `WorkspaceRootResolutionError` and `[WorkspaceRootResolution]` instead of a bare `Error` or worker `[Unknown]`. The message is unchanged. Restore access to the root or reload from a valid location. See [ADR 0004](docs/adr/0004-error-code-identities.md).
+
 - Match the new code suffix when comparing complete host error strings. The class names and messages are unchanged. The new codes are `WorkerCrash`, `InvalidWorkerHeapLimit`, `WorkspaceLoad`, `UnknownEditId`, `PreconditionDrift`, `PartialWrite`, `RevertConflict`, `RevertFailed`, `UnsupportedEncoding` and `PathEscape`. Both `PathEscapeError` and `RenameOutsideRootError` end in `[PathEscape]`. See [ADR 0004](docs/adr/0004-error-code-identities.md) for recovery steps.
 
 - **BREAKING:** `project_graph` and `module_dependencies` now retain distinct config and compiler paths through linked workspace roots. Refresh cached graph keys. Keep each returned spelling, including `../real/a.ts` or an absolute path when a relative path cannot preserve the identity. Replay a module site with its `project` and its source key in `files`. An exact import-only source can now succeed where aliases were ambiguous. Explicit selection still surfaces failed owners, even across a project filter. See [ADR 0008](docs/adr/0008-graph-address-identity.md).

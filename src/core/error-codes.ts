@@ -39,6 +39,7 @@ export type ErrorCode =
   | 'RevertFailed'
   | 'UnsupportedEncoding'
   | 'PathEscape'
+  | 'WorkspaceRootResolution'
   | 'Unknown';
 
 /** The coded error classes, keyed by the `name` their constructors set. */
@@ -68,6 +69,7 @@ const CODE_BY_ERROR_NAME: Readonly<Record<string, ErrorCode>> = {
   InvalidWorkerHeapLimitError: 'InvalidWorkerHeapLimit', // host/supervisor.ts
   WorkspaceLoadError: 'WorkspaceLoad', // host/runtime.ts
   PathEscapeError: 'PathEscape', // core/paths.ts
+  WorkspaceRootResolutionError: 'WorkspaceRootResolution', // core/paths.ts
   RenameOutsideRootError: 'PathEscape', // host/runtime.ts
   UnsupportedEncodingError: 'UnsupportedEncoding', // core/source-text.ts
   UnknownEditIdError: 'UnknownEditId', // host/edit-store.ts

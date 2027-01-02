@@ -4,7 +4,7 @@ import { ConflictingRenameLocationsError, InvalidIdentifierError, NotRenameableE
 import { TsResolutionError, TsUnsupportedVersionError } from '../src/compiler/resolve-typescript.js';
 import { NoOwnerError } from '../src/core/ownership.js';
 import { InvalidChangeError, OverlappingChangeError } from '../src/core/splice.js';
-import { PathEscapeError } from '../src/core/paths.js';
+import { PathEscapeError, WorkspaceRootResolutionError } from '../src/core/paths.js';
 import { UnsupportedEncodingError } from '../src/core/source-text.js';
 import {
   NothingToRevertError,
@@ -69,6 +69,7 @@ const TABLE: ReadonlyArray<readonly [Error, ErrorCode]> = [
   [new RevertFailedError('/a.ts', ['/a.ts'], [], { '/a.ts': new Error('write') }), 'RevertFailed'],
   [new UnsupportedEncodingError('/a.ts', 'UTF-16LE'), 'UnsupportedEncoding'],
   [new PathEscapeError('/a.ts', '/root'), 'PathEscape'],
+  [new WorkspaceRootResolutionError('/root', 'ENOENT'), 'WorkspaceRootResolution'],
   [new RenameOutsideRootError(['/a.ts'], '/root'), 'PathEscape'],
   [new EmptyGraphError('/a/tsconfig.json'), 'EmptyGraph'],
 ];
