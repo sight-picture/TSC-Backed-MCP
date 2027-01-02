@@ -92,7 +92,7 @@ Read [recovery.md](audits/20261205-0003/recovery.md) first; it supersedes confli
 | [audits/20261205-0003/raw/inventory.json](audits/20261205-0003/raw/inventory.json) | Historical capture; read recovery.md first |
 | [audits/20261205-0003/raw/inventory.txt](audits/20261205-0003/raw/inventory.txt) | Historical capture; read recovery.md first |
 | [audits/20261205-0003/_surfaces.md](audits/20261205-0003/_surfaces.md) | Historical audit narrative; read recovery.md first |
-| [items/mcp-cancel-ignored.md](items/mcp-cancel-ignored.md) | Recovered open finding; corrected evidence and recovery context |
+| [Ordinary request cancellation](https://github.com/sight-picture/TSC-Backed-MCP/pull/313) | Worker cancellation at diagnostic checkpoints. See [SDK follow-up](items/mcp-cancel-falsy-request-id.md) for zero and empty IDs. |
 
 ## Backlog follow-up detail
 

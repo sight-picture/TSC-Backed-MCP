@@ -36,3 +36,7 @@ Operator approved Directive7/I4 and red-main exception for PR289 at b57b815bbf12
 Operator instructed the lane to resume after the PR289-only exception and keep this row open. The fixed four-arm diagnostic and its independent report review were inconclusive; no causal correction was verified. Exclude this row from further implementation selection in this bounded lane run. Subsequent heads retain normal checks. PR291 passed its local affected suites and hosted CI without an exception.
 
 2027-01-01 review at 8d3121e. Rechecked .worktrees/fix-full-validation-timeouts.report.md. Four-arm trial did not reproduce the timeout. Later green CI including PR309 cannot establish historical causality. Preserve limits and original evidence.
+
+2027-01-02 PR #319. Full on clean add7289 passed 2486/16 skipped. First membership candidate timed out at runtime:594, library-reads:196 and versions:549. This does not establish a historical cause. Original failures retained.
+
+PR #319 removed measured duplicate reads below capacity. Isolating ambient types in the new fixture preserved all assertions. Final local full passed 2495/16 skipped and Windows CI 2523/16 skipped. Logs under C:/Users/daryl/.codex/scratch/tsc-01a2d229/memberimpl.

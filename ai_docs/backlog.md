@@ -62,9 +62,8 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `mcp-cancel-ignored` | Medium | — | **Propagate ordinary request cancellation** — Stop diagnostics at cooperative checkpoints and preserve admitted writes. [type: defect] [source: remediation-plan-review-20261210] | M | items/mcp-cancel-ignored.md |
 | `mcp-cancel-falsy-request-id` | Medium | — | **BLOCKED: awaiting upstream SDK backport (typescript-sdk PR 3044), else operator choice.** Cancel falsy request IDs. [type: defect] [source: remediation-20261214] | M | items/mcp-cancel-falsy-request-id.md |
-| `catalog-s2-semantic-grep` | Medium | mcp-cancel-ignored, mcp-cancel-falsy-request-id | **Bound semantic grep** — Wait for cancellation support for all request IDs before replanning. [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-semantic-grep.md |
+| `catalog-s2-semantic-grep` | Medium | mcp-cancel-falsy-request-id | **Bound semantic grep** — Wait for cancellation support for all request IDs before replanning. [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s2-semantic-grep.md |
 | `catalog-s4-operation-transaction` | Medium | — | **BLOCKED: operator held S4 pending replay authorization review.** Keep text-only undo until file operation replay is approved. [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-operation-transaction.md |
 | `catalog-s4-move-file` | Medium | catalog-s4-operation-transaction | **s4 move file** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-move-file.md |
 | `catalog-s4-caller-edits` | Medium | catalog-s4-operation-transaction | **s4 caller edits** [type: feature] [source: plan-wider-tool-catalog-20261216] | L | items/catalog-s4-caller-edits.md |
@@ -74,15 +73,9 @@
 
 | id | pri | deps | do | size | detail |
 |----|-----|------|----|------|--------|
-| `diagnostics-tool-followups` | Low | — | **Classify external diagnostic paths** — Preserve existing path spellings and mark external entries. [type: defect] [source: s1-read-surface-review-20260923] | M | items/diagnostics-tool-followups.md |
-| `projects-seeing-materializes-all` | Low | — | **Avoid unrelated fan-out materialization** — Allow cold discovery and verify membership freshness after eviction. [type: defect] [source: remediation-20261216] | M | items/projects-seeing-materializes-all.md |
 | `publish-release-tooling` | Low | publish-plugin-packaging | **BLOCKED: operator publish decision and npm token.** Add release workflow and version tooling. [type: chore] [source: publish-readiness-20260924] | M | items/publish-release-tooling.md |
 | `symbol-info-cycle-any-ts56` | Low | — | **BLOCKED: TS5.6 preservation design/compiler prerequisite.** **Keep recursive types truthful without losing ordinary type detail** [type: defect] [source: remediation-20261216] | S | items/symbol-info-cycle-any-ts56.md |
-| `workspace-load-failed-project-absolute` | Low | — | **Return failed projects as workspace-relative paths** — Align contained load/status failure paths with fan-outs. [type: bug] [source: remediation-20261214] | S | items/workspace-load-failed-project-absolute.md |
-| `uncoded-host-errors` | Low | — | **Give remaining named host failures stable error codes** — Preserve messages and error precedence. [type: bug] [source: remediation-20261214] | L | items/uncoded-host-errors.md |
-| `diagnostic-summary-tail-accounting` | Low | — | **Expose diagnostic-code omission accounting** — Always count omitted distinct code buckets. [type: defect] [source: s1-read-surface-review-20260923] | S | items/diagnostic-summary-tail-accounting.md |
 | `ts7-spike-metric-ranges` | Low | — | BLOCKED: original run receipts not located. **Recompute historical spike ranges** — Establish provenance then align claimed runs. [type: docs] [source: backlog-remediate-20260924T201124Z] | S | items/ts7-spike-metric-ranges.md |
-| `workspace-root-resolution-code` | Low | uncoded-host-errors | **Identify workspace root resolution failures** — Give vanished roots a distinct error and code. [type: bug] [source: uncoded-host-errors] | M | items/workspace-root-resolution-code.md |
 <!-- | id | Pri | — | **Title** — deliverable [type: …] [source: …] | S | items/<id>.md | -->
 
 ## Defer
