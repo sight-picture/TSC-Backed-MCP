@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { closeSync, cpSync, fstatSync, futimesSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, cpSync, fstatSync, futimesSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { handle, initState, type WorkerState } from '../src/worker/handlers.js';
 import { projectsOf, workerCancellation } from '../src/worker/context.js';
 import { ScriptVersions } from '../src/compiler/snapshot-host.js';
-import { beginRequest, buildProjects, endRequest, readConfigWith } from '../src/compiler/project.js';
+import { beginRequest, buildProjects, endRequest, projectsSeeing, readConfigWith } from '../src/compiler/project.js';
 import { at } from './helpers/at.js';
 
 // Without a project version, TypeScript re-syncs host data (one getScriptVersion = one statSync per
@@ -95,6 +95,31 @@ describe('programs sync once per request, not once per LanguageService call', ()
       }
     },
   );
+
+  it('invalidate during a yielding pass invalidates even a rebuilt graph’s unchanged negative', async () => {
+    const config = join(root, 'tsconfig.json');
+    const solution = join(root, 'solution.json');
+    writeFileSync(solution, JSON.stringify({ files: [], references: [{ path: './tsconfig.json' }, { path: './second.json' }] }));
+    writeFileSync(join(root, 'second.json'), JSON.stringify({ files: ['second.ts'], compilerOptions: { noLib: true } }));
+    writeFileSync(join(root, 'second.ts'), 'export {};');
+    state = initState(solution, 'ws-rss');
+    state.maxMaterialized = 1;
+    utimesSync(config, 1000, 1000);
+    utimesSync(join(root, 'src'), 1000, 1000);
+    const pending = handle(state, { kind: 'projectDiagnostics', project: config }) as Promise<Diags>;
+    await handle(state, { kind: 'reload' });
+    const hosts = projectsOf(state);
+    expect(hosts).toHaveLength(2);
+    const absent = join(root, 'not-in-program.ts');
+    expect(projectsSeeing(hosts, absent)).toEqual([]);
+    hosts[0]!.evict();
+    expect(projectsSeeing(hosts, absent)).toEqual([]);
+    expect(hosts[0]!.materialized).toBe(false);
+    await handle(state, { kind: 'invalidate', fileNames: [absent] });
+    expect(projectsSeeing(hosts, absent)).toEqual([]);
+    expect(hosts[0]!.materialized).toBe(true);
+    expect((await pending).total).toBe(FILES);
+  });
 
   it('an invalidate interleaved with a yielding request makes that request resync', async () => {
     const last = src(`f${String(FILES - 1).padStart(2, '0')}.ts`);

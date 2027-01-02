@@ -53,8 +53,7 @@ export type Handler = (state: WorkerState, req: WorkerRequest) => unknown | Prom
 export const MAX_MATERIALIZED_ENV = 'TS_MCP_MAX_MATERIALIZED_PROJECTS';
 
 /**
- * Generous on purpose: a cap below the project count makes every fan-out (projectsSeeing
- * materializes all projects) re-materialize the evicted ones on each request.
+ * Generous because positive membership and uncertain discovery still need a live service.
  */
 export const DEFAULT_MAX_MATERIALIZED = 32;
 
@@ -141,7 +140,7 @@ export function enforceCap(state: WorkerState): ProjectHost[] {
 export function projectsOf(state: WorkerState): ProjectHost[] {
   if (!state.projects) {
     const broken = new Map<string, string>();
-    const table = buildProjectTable(state.ts, state.tsconfigPath, (path, detail) => broken.set(path, detail));
+    const table = buildProjectTable(state.ts, state.tsconfigPath, state.maxMaterialized, (path, detail) => broken.set(path, detail));
     state.projects = table.projects;
     state.topology = table.topology;
     state.broken = broken;
@@ -207,6 +206,7 @@ export function refreshProjects(state: WorkerState): { projects: ProjectHost[]; 
       const table = buildProjectTable(
         state.ts,
         state.tsconfigPath,
+        state.maxMaterialized,
         (p, detail) => fresh.set(p, detail),
         (p) => snapshot.get(pathKey(p)),
       );

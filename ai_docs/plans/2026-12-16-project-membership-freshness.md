@@ -5,14 +5,12 @@
 
 | Field | Value |
 |---|---|
-| Owning item | [projects-seeing-materializes-all](../items/projects-seeing-materializes-all.md) |
+| Backlog ID | `projects-seeing-materializes-all` |
 | Direction | Operator approved: “Approve the design direction; allow cold discovery builds” |
-| Design status | Cold technical design review PASS; implementation remains unauthorized |
-| Implementation | Not authorized; delivered remediation target remains 20 |
-| Future blocker | D6 check-in for 14 unique files, plus separate implementation authorization before coding |
+| Authorization | Reviewed cold discovery mechanism and 14-file budget approved |
 | Prerequisites | None outside feature area identified |
 | One-way doors | None expected: no public interface, persisted format, external dependency or trust boundary change |
-| Evidence baseline | a8b1543285e126c10dca1ad1e242a1d3d5037c8d; re-derive against implementation head |
+| Evidence baseline | add7289e89acddad3e762dd59684a44a5504f4fa |
 
 ## Requirements and envelope
 
@@ -36,16 +34,15 @@
 ## Root cause and complete caller sweep
 
 L0 / pre-existing / P2 / I5: fan-out calls every project's getProgram, recreating unrelated services that normal LRU enforcement evicted.
-Keep the existing item open until implementation and validation satisfy its acceptance.
 
 | Evidence | Mechanism |
 |---|---|
-| src/compiler/project.ts:90-123,137-143,247-248 | projectsSeeing → getProgram → getLanguageService → materialize; eviction retains versions but loses membership |
-| src/worker/context.ts:87-101 | enforceCap disposes least-recently-used unpinned services |
+| src/compiler/project.ts:103–154,274–275,1690–1702 (baseline) | projectsSeeing → getProgram → getLanguageService → materialize; eviction retains versions but loses membership |
+| src/worker/context.ts:111–124 (baseline) | enforceCap disposes least-recently-used unpinned services |
 | src/worker/handlers/queries.ts:76 | References / implementations |
-| src/worker/handlers/hierarchy.ts:169,263 | Subtypes / callers |
-| src/worker/handlers/edits.ts:56 | Rename |
-| src/worker/context.ts:287 | Graph-first singleton resolveReader fallback |
+| src/worker/handlers/hierarchy.ts:184,275 | Subtypes / callers |
+| src/worker/handlers/edits.ts:196–200 | Rename |
+| src/worker/context.ts:260–274,354–374 | Per-read failure handling and graph-first reader fallback |
 
 Use the shared projectsSeeing seam.
 Keep ownership, symbol search and diagnostics routing unchanged.
@@ -67,6 +64,9 @@ Keep ownership, symbol search and diagnostics routing unchanged.
 
 Add one internal module: src/compiler/project-membership.ts.
 ProjectHost owns at most one optional cold-build certificate independently of LS ownership.
+Worker tables collect only when the file-bearing project count exceeds the configured cap.
+Determine eligibility at initial build and on reload or repair. In-place refresh keeps the host count.
+Direct buildProjects callers can manually evict regardless of count, so keep collection enabled there.
 
 | Field | Primitive representation |
 |---|---|
@@ -87,7 +87,7 @@ ProjectHost owns at most one optional cold-build certificate independently of LS
 
 ## Cold observation and publication
 
-Collect only LS creation and its FIRST getProgram synchronization.
+Collect only when getProgram creates a fresh LS and synchronizes it for the first time. Direct getLanguageService creation may remain uncertified.
 Never replace a certificate with an incremental trace: TS can reuse resolutions without rereading their dependencies.
 
 | Observed operation | Required retained input/result |
@@ -139,7 +139,7 @@ Preserve existing synchronous observation semantics rather than claiming an atom
 | 3 | Evicted project: require certificate, equal generation/revision and unchanged known ConfigInputs; otherwise compiler fallback |
 | 4 | Replay every observation on every lookup; retain no epoch memo or validated flag |
 | 5 | Apply conservative lexical predicate below; direct lexical candidate wins before physical reads |
-| 6 | Otherwise resolve target and all source names physically anew; preserve programSource order/errors and physical pathKey comparison |
+| 6 | Resolve target anew and repeat compiler lexical lookup on its realpath before the ordered physical source scan. Preserve programSource errors and physical pathKey comparison |
 | 7 | Certain absence from both lexical and physical sets: skip without getProgram/getLanguageService/lastUsed |
 | 8 | Positive, stale or unknown: call existing getProgram and programSource; cold creation may publish a replacement |
 
@@ -222,8 +222,7 @@ Optimize unrelated LS construction and retained semantic memory; promise neither
 
 ## Tests and execution
 
-Acceptance belongs to the [owning item](../items/projects-seeing-materializes-all.md).
-The following checks implement that contract without duplicating its acceptance definition.
+Exercise the requirements above through the following fixtures.
 
 | Existing fixture | Required observable regression |
 |---|---|
@@ -241,7 +240,7 @@ The following checks implement that contract without duplicating its acceptance 
 Use controlled utimes/events, never wall-clock sleep gaps.
 Count real compiler service creations; manual eviction alone is insufficient.
 
-| Sequence after future authorization | Required action |
+| Sequence | Required action |
 |---|---|
 | 1 | Extend existing regression and observe failure on old code; preserve raw machine-gated log |
 | 2 | Add primitive helper, cold certificate, shared lookup and ScriptVersions revision; extend behavior fixtures |
@@ -266,13 +265,12 @@ No implementation verification is claimed by this design.
 | Implementation tests, 4 | test/lru-eviction.test.ts; test/project.test.ts; test/request-scoped-sync.test.ts; test/refresh.test.ts |
 | Runtime documentation, 1 | ai_docs/tool-surface.md |
 | Design publication, 4 | ai_docs/backlog.md; ai_docs/items/projects-seeing-materializes-all.md; ai_docs/plans/2026-12-16-project-membership-freshness.md; ai_docs/README.md |
-| Future change record, 1 | CHANGELOG.md |
+| Change record, 1 | CHANGELOG.md |
 | Total | 14 unique files; 1 new internal module; 0 unrequested public interfaces; 0 dependencies |
 
 | Authorization boundary | Rule |
 |---|---|
-| Current design | Four Markdown files; technical design approved; docs review required |
-| Whole future change | Obtain D6 check-in and separate implementation authorization before coding beyond delivered target 20 |
+| Implementation | Stay within the approved 14 files |
 | Required coverage | Do not cut tests/code to fit ten; check in before any additional file expansion |
 | D8 | No one-way door expected; escalate if final implementation introduces one |
 | Design blockers | Route as I8 design changes; never implement a partial certificate |
@@ -281,8 +279,8 @@ No implementation verification is claimed by this design.
 
 | Item | Disposition |
 |---|---|
-| Tracked fan-out defect | L0/pre-existing/P2/I5; existing owning item remains open |
+| Tracked fan-out defect | L0/pre-existing/P2/I5; see root cause above |
 | snapshot-host broad catch | Named once: IO categories collapse to missing; L3/non-P0/I6, no demonstrated V1 harm; no row/prerequisite |
 | Cold technical review | PASS; preserve canonical predicate, bounded trace, replay cost/memory and complete caller sweep |
 | Product decisions outstanding | None for approved design direction/cold discovery |
-| Future implementation blockers | D6 14-file check-in; separate implementation authorization |
+| Open questions | None |

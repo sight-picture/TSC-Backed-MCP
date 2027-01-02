@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { handle, initState, type WorkerState } from '../src/worker/handlers.js';
@@ -72,7 +72,61 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+function backdateInputs() {
+  for (const n of NAMES) {
+    utimesSync(join(root, n), 1000, 1000);
+    utimesSync(join(root, `tsconfig.${n}.json`), 1000, 1000);
+  }
+}
+
 describe('LRU eviction of materialized LanguageServices', () => {
+  it.each([undefined, '3'])('cap=%s avoids cold source replay when every service fits', cap => {
+    backdateInputs();
+    const count = (direct: boolean) => {
+      state = makeState(cap);
+      const { ts } = state;
+      let reads = 0;
+      state.ts = { ...ts, sys: { ...ts.sys, readFile(name, encoding) {
+        if (pathKey(name) === pathKey(file('a'))) reads++;
+        return ts.sys.readFile(name, encoding);
+      } } };
+      const host = project('a');
+      const program = direct ? host.getLanguageService().getProgram() : host.getProgram();
+      expect(program?.getSourceFile(file('a'))).toBeDefined();
+      host.evict();
+      return reads;
+    };
+    const control = count(true);
+    expect(control).toBeGreaterThan(0);
+    expect(count(false)).toBe(control);
+  });
+
+  it.each(['1', '2'])('cap=%s repeats fan-out without rebuilding unrelated evicted projects', async cap => {
+    backdateInputs();
+    state = makeState(cap);
+    const ts = state.ts;
+    const created: string[] = [];
+    state.ts = { ...ts, createLanguageService(host, registry) {
+      created.push(...(host as { getScriptFileNames(): string[] }).getScriptFileNames());
+      return ts.createLanguageService(host, registry);
+    } };
+    const request = { kind: 'findReferences', ...at(file('a'), 'aFn') };
+    const first = await handle(state, request);
+    expect(first).toMatchObject({ projects: [project('a').node.path], total: 1 });
+    expect(created.sort()).toEqual(NAMES.map(file).sort());
+    await handle(state, { kind: 'renamePreview', ...at(file('b'), 'bFn'), newName: 'next', previewSequence: 1 });
+    if (cap === '2') await touch('c');
+    expect(project('a').materialized).toBe(false);
+    expect(project('b').materialized).toBe(true);
+    for (let i = 0; i < 2; i++) {
+      created.length = 0;
+      const ownerLive = project('a').materialized;
+      expect(await handle(state, request)).toEqual(first);
+      expect(created).toEqual(ownerLive ? [] : [file('a')]);
+      expect(project('b').materialized).toBe(true);
+    }
+  });
+
   it('cap=2 over 3 projects evicts the least recently used one, and the next touch rebuilds a working LanguageService', async () => {
     state = makeState('2');
     await touch('a');
