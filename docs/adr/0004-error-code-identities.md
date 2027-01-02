@@ -20,10 +20,22 @@ A failure that calls for a different client action gets its own error class name
 | `NothingToRevert` | `NothingToRevertError` | No applied edit is left to revert | Do not retry |
 | `UnknownApplySequence` | `UnknownApplySequenceError` | No applied edit has the requested sequence | Use a sequence an apply returned that has not been reverted |
 | `WorkerNotRunning` | `WorkerNotRunningError` | No live, initialised worker can serve the request | Call `workspace_load` again |
+| `WorkerCrash` | `WorkerCrashError` | The worker exited during a request | Check workspace state and reload before continuing |
+| `InvalidWorkerHeapLimit` | `InvalidWorkerHeapLimitError` | The worker heap setting is invalid | Correct `TS_MCP_WORKER_MAX_OLD_SPACE_MB` and restart the server |
+| `WorkspaceLoad` | `WorkspaceLoadError` | The host rejected the config path or file | Supply an absolute path to a readable config |
+| `UnknownEditId` | `UnknownEditIdError` | The workspace has no staged preview for that ID | Check whether the edit was already applied before previewing again |
+| `PreconditionDrift` | `PreconditionDriftError` | A file changed or became unreadable after preview | Check the files and preview again |
+| `PartialWrite` | `PartialWriteError` | Apply failed during writing | Check the restoration report and recover any unrestored files |
+| `RevertConflict` | `RevertConflictError` | The requested undo conflicts with current files | Check intervening edits and undo newer changes first where applicable |
+| `RevertFailed` | `RevertFailedError` | Undo failed during writing | Inspect any files that could not be restored before using the retained record |
+| `UnsupportedEncoding` | `UnsupportedEncodingError` | A file uses an unsupported encoding | Save as UTF-8 and preview again |
+| `PathEscape` | `PathEscapeError`, `RenameOutsideRootError` | The host cannot confirm containment of the requested paths | Check path resolution and choose a workspace containing all targets |
 | `OverlappingChange` | `OverlappingChangeError`, `ConflictingRenameLocationsError` | Two text changes collide | Do not apply; report the rename |
 | `InvalidChange` | `InvalidChangeError` | A text change does not fit its file | Preview again |
 
 ## Public compatibility and migration
+
+The eleven classes from `WorkerCrashError` through `RenameOutsideRootError` above keep their names and messages. Host failures gain the listed suffix. Where a mapped failure crosses worker IPC, its code replaces `Unknown`. Both containment refusals share `PathEscape` because they require the same recovery. The class name still distinguishes the rename refusal.
 
 Deliver in the next minor release; this change does not itself bump the package version. A version refusal changes from `TsResolutionError` / `TsResolution` to `TsUnsupportedVersionError` / `TsUnsupportedVersion`. Clients that match `TsResolution` to detect a refused version must match `TsUnsupportedVersion`. The message still begins with `typescript supported range is >=<min> <<max>; found <version>` (after the workspace id). Tool names, schemas and `tools/list` are unchanged.
 

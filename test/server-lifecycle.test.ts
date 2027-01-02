@@ -81,6 +81,14 @@ function callWithoutReply(name: string, args: Record<string, unknown>) {
   operations.push(request);
 }
 
+it('keeps unmapped host errors verbatim without a code suffix', async () => {
+  vi.spyOn(runtime, 'list').mockImplementationOnce(() => { throw new Error('list failed'); });
+  await connect();
+  const result = await client.callTool({ name: 'workspace_list', arguments: {} });
+  expect(result.isError).toBe(true);
+  expect(result.content).toEqual([{ type: 'text', text: 'Error: list failed' }]);
+});
+
 function cancel(requestId: number | string) {
   transport.onmessage?.({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId } });
 }

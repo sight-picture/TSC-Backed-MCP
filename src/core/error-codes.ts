@@ -29,6 +29,16 @@ export type ErrorCode =
   | 'NothingToRevert'
   | 'UnknownApplySequence'
   | 'WorkerNotRunning'
+  | 'WorkerCrash'
+  | 'InvalidWorkerHeapLimit'
+  | 'WorkspaceLoad'
+  | 'UnknownEditId'
+  | 'PreconditionDrift'
+  | 'PartialWrite'
+  | 'RevertConflict'
+  | 'RevertFailed'
+  | 'UnsupportedEncoding'
+  | 'PathEscape'
   | 'Unknown';
 
 /** The coded error classes, keyed by the `name` their constructors set. */
@@ -54,6 +64,17 @@ const CODE_BY_ERROR_NAME: Readonly<Record<string, ErrorCode>> = {
   NotCallableError: 'NotCallable', // core/request-errors.ts
   NoDiagnosticError: 'NoDiagnostic', // core/request-errors.ts
   WorkerNotRunningError: 'WorkerNotRunning', // core/request-errors.ts
+  WorkerCrashError: 'WorkerCrash', // host/supervisor.ts
+  InvalidWorkerHeapLimitError: 'InvalidWorkerHeapLimit', // host/supervisor.ts
+  WorkspaceLoadError: 'WorkspaceLoad', // host/runtime.ts
+  PathEscapeError: 'PathEscape', // core/paths.ts
+  RenameOutsideRootError: 'PathEscape', // host/runtime.ts
+  UnsupportedEncodingError: 'UnsupportedEncoding', // core/source-text.ts
+  UnknownEditIdError: 'UnknownEditId', // host/edit-store.ts
+  PreconditionDriftError: 'PreconditionDrift', // host/edit-store.ts
+  PartialWriteError: 'PartialWrite', // host/edit-store.ts
+  RevertConflictError: 'RevertConflict', // host/edit-store.ts
+  RevertFailedError: 'RevertFailed', // host/edit-store.ts
   NothingToRevertError: 'NothingToRevert', // host/edit-store.ts
   UnknownApplySequenceError: 'UnknownApplySequence', // host/edit-store.ts
 };
