@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { basename, resolve } from 'node:path';
+import type { Summary } from '../src/core/diagnostics-summary.js';
 import { normalizePath } from '../src/core/paths.js';
 import { Supervisor, WorkerRemoteError } from '../src/host/supervisor.js';
 
 const oopTsconfig = resolve('test/fixtures/oop/tsconfig.json');
 const bad = resolve('test/fixtures/oop/src/bad.ts');
 const shapes = resolve('test/fixtures/oop/src/shapes.ts');
+const oopSummary: Summary = { total: 1, bySeverity: { error: 1 }, byCode: [{ code: 2322, count: 1 }], byCodeOmitted: 0 };
 
 let sup: Supervisor;
 afterEach(() => sup?.killAll());
@@ -15,7 +17,7 @@ type Project = {
   items: Diag[];
   total: number;
   truncated: boolean;
-  summary: { total: number; bySeverity: Record<string, number>; byCode: { code: number; count: number }[] };
+  summary: Summary;
   unchecked?: string[];
 };
 async function ask(kind: string, extra: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
@@ -31,7 +33,7 @@ describe('projectDiagnostics', () => {
     expect(r.items[0]).toMatchObject({ line: 1, character: 14, code: 2322, severity: 'error' });
     expect(basename(r.items[0]!.file)).toBe('bad.ts');
     expect(r.items[0]!.message).toMatch(/not assignable/);
-    expect(r.summary).toEqual({ total: 1, bySeverity: { error: 1 }, byCode: [{ code: 2322, count: 1 }] });
+    expect(r.summary).toEqual(oopSummary);
   });
 
   it('files: checks exactly those files (compile_check), each by its owner', async () => {
@@ -89,13 +91,13 @@ describe('projectDiagnostics', () => {
 describe('workspaceDiagnostics', () => {
   it('is summary only: counts, the worst files, and how much was checked; never a diagnostic list', async () => {
     const r = (await ask('workspaceDiagnostics')) as {
-      summary: { total: number; byCode: { code: number; count: number }[] };
+      summary: Summary;
       topFiles: { file: string; count: number }[];
       filesChecked: number;
       filesWithDiagnostics: number;
       items?: unknown;
     };
-    expect(r.summary).toMatchObject({ total: 1, byCode: [{ code: 2322, count: 1 }] });
+    expect(r.summary).toEqual(oopSummary);
     expect(r.topFiles).toHaveLength(1);
     expect(basename(r.topFiles[0]!.file)).toBe('bad.ts');
     expect(r.filesChecked).toBeGreaterThanOrEqual(4);

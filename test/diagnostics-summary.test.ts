@@ -76,12 +76,28 @@ describe('summarize', () => {
 
   it('limits byCode to the top N', () => {
     const list = Array.from({ length: 30 }, (_, i) => d('/r/a.ts', i, 1000 + i));
-    expect(summarize(list, 5).byCode).toHaveLength(5);
-    expect(summarize(list, 5).total).toBe(30);
+    const summary = summarize(list, 5);
+    expect(summary.byCode).toHaveLength(5);
+    expect(summary.total).toBe(30);
+    expect(summary.byCodeOmitted).toBe(25);
+  });
+
+  it.each([[20, 0], [21, 1]])('counts omitted codes, not reports, among %i distinct codes', (distinct, omitted) => {
+    const list = [d('/r/a.ts', 0, 100, { severity: 'warning' })];
+    for (let code = distinct - 1; code >= 1; code--) {
+      list.push(d('/r/a.ts', code, code), d('/r/b.ts', code, code));
+    }
+    list.push(d('/r/a.ts', 100, 100), d('/r/b.ts', 100, 100));
+    expect(summarize(list)).toEqual({
+      total: distinct * 2 + 1,
+      bySeverity: { error: distinct * 2, warning: 1 },
+      byCode: [{ code: 100, count: 3 }, ...Array.from({ length: 19 }, (_, i) => ({ code: i + 1, count: 2 }))],
+      byCodeOmitted: omitted,
+    });
   });
 
   it('an empty list is a zero summary, not an error', () => {
-    expect(summarize([])).toEqual({ total: 0, bySeverity: {}, byCode: [] });
+    expect(summarize([])).toEqual({ total: 0, bySeverity: {}, byCode: [], byCodeOmitted: 0 });
   });
 });
 
