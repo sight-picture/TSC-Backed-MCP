@@ -1,6 +1,8 @@
 import { describe, expect, it, afterEach } from 'vitest';
+import { errorCodeOf } from '../src/core/error-codes.js';
 import {
   PathEscapeError,
+  WorkspaceRootResolutionError,
   assertWithinRoot,
   normalizePath,
   parentDir,
@@ -118,6 +120,24 @@ describe('pathKey', () => {
 });
 
 describe('assertWithinRoot', () => {
+  it('identifies a vanished workspace root separately from a path escape', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-vanished-'));
+    fs.rmdirSync(root);
+    let failure: unknown;
+    try {
+      assertWithinRoot(path.join(root, 'a.ts'), root);
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).not.toBeInstanceOf(PathEscapeError);
+    expect(failure).toBeInstanceOf(WorkspaceRootResolutionError);
+    expect(failure).toMatchObject({
+      name: 'WorkspaceRootResolutionError',
+      message: `Workspace root failed to resolve: ${root} (ENOENT)`,
+    });
+    expect(errorCodeOf(failure)).toBe('WorkspaceRootResolution');
+  });
+
   it('accepts a file inside the root', function() {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tsc-mcp-inside-'));
     try {
