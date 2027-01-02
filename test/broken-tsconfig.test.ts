@@ -10,6 +10,7 @@ import type { ProjectHost } from '../src/compiler/project.js';
 import { normalizePath } from '../src/core/paths.js';
 import { SourceUnreadableError } from '../src/core/request-errors.js';
 import { usageResult } from '../src/tools/shape.js';
+import { workspaceLoadTool, workspaceStatusTool } from '../src/tools/workspace.js';
 import type { UsageRaw } from '../src/worker/handlers/queries.js';
 
 // Same three-sibling layout as cross-project-refs.test.ts: A owns lib.ts, B imports it, C is unrelated.
@@ -179,6 +180,25 @@ describe('a sibling tsconfig that is broken when the workspace is first loaded',
   };
   afterEach(() => fresh?.dispose());
 
+  it('workspace_load and refreshed workspace_status shorten only contained failure paths', async () => {
+    const dir = join(root, 'src');
+    const path = join(dir, 'tsconfig.json');
+    const references = ['./a', './b', '../missing/tsconfig.json'].map(path => ({ path }));
+    writeFileSync(path, JSON.stringify({ files: [], references }));
+    writeFileSync(join(dir, 'a/tsconfig.json'), '{}');
+    writeFileSync(join(dir, 'b/tsconfig.json'), '{ broken');
+    const loaded = await workspaceLoadTool.run(rt, { path });
+    writeFileSync(join(dir, 'a/extra.ts'), 'export const extra = 1;');
+    const status = await workspaceStatusTool.run(rt, { workspaceId: loaded.workspaceId });
+    expect(status.projects).toMatchObject([{ path: normalizePath(join(dir, 'a/tsconfig.json')), fileCount: 2 }]);
+    for (const result of [loaded, status]) {
+      expect(result.failed).toMatchObject([
+        { project: 'b/tsconfig.json', code: 'InvalidTsconfig', message: expect.stringContaining('Invalid tsconfig') },
+        { project: normalizePath(join(root, 'missing/tsconfig.json')), code: 'InvalidTsconfig' },
+      ]);
+    }
+  });
+
   it('workspace_load answers, lists the broken project in `failed`, and the healthy projects answer', async () => {
     writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
     const loaded = await load();
@@ -219,7 +239,8 @@ describe('a sibling tsconfig that is broken when the workspace is first loaded',
     writeFileSync(join(root, 'tsconfig.c.json'), '{ this is not json');
     id = (await load()).workspaceId;
     writeFileSync(join(root, 'tsconfig.c.json'), good);
-    const s = await fresh.status(id);
+    const s = await workspaceStatusTool.run(fresh, { workspaceId: id });
+    expect(s).not.toHaveProperty('failed');
     expect(s.failed).toBeUndefined();
     expect(s.projects).toHaveLength(3);
     const r = (await fresh.query<{ symbols: unknown[] }>('documentSymbols', { workspaceId: id, file: join(root, 'src/c/other.ts') })).result;

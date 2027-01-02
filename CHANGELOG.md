@@ -113,6 +113,7 @@
 
 ### Changed
 
+- **Breaking change in the next minor release.** `workspace_load` and `workspace_status` now report `failed[].project` relative to `rootDir` for configs inside the workspace. Resolve relative values against the response’s `rootDir`. Keep absolute paths for external configs unchanged. See [ADR 0009](docs/adr/0009-workspace-failure-paths.md).
 - **Next minor release — protocol correction:** Unknown tools (including tools hidden in read-only mode) and malformed `tools/call` parameters that pass generic JSON-RPC validation now return JSON-RPC `-32602`. Clients should catch protocol errors for these cases and use `tools/list` to discover available tools. Tool argument-validation and execution failures continue returning `isError` results. See [ADR 0002](docs/adr/0002-mcp-protocol-error-shapes.md).
 - **BREAKING:** `find_references`/`rename_preview` now search every sibling project whose program can see the queried file, not just its owner; `find_references` reports `projects` (was `project`).
 - **BREAKING:** **BREAKING:** `document_symbols` results are now capped (optional `cap`, default 100) and report the true total; import and re-export bindings (navigation-tree `alias` items) are omitted from `symbols` and counted in `importsOmitted`.

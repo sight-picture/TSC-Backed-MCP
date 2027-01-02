@@ -1,6 +1,14 @@
 import { z } from 'zod';
+import type { FailedProject } from '../core/results.js';
 import { workspaceIdField, writerWorkspaceIdField } from './schema.js';
+import { relativizer } from './shape.js';
 import type { ToolDescriptor } from './types.js';
+
+function workspaceResult<T extends { rootDir: string; failed?: FailedProject[] }>(result: T) {
+  if (!result.failed) return result;
+  const rel = relativizer(result.rootDir);
+  return { ...result, failed: result.failed.map(f => ({ ...f, project: rel(f.project).path })) };
+}
 
 export const workspaceLoadTool = {
   name: 'workspace_load',
@@ -10,7 +18,7 @@ export const workspaceLoadTool = {
   inputSchema: {
     path: z.string().describe('Absolute root tsconfig.json path, or its directory. Non-config files (package.json) are refused.'),
   },
-  run: (rt, args: { path: string }) => rt.load(args.path),
+  run: async (rt, args: { path: string }) => workspaceResult(await rt.load(args.path)),
 } satisfies ToolDescriptor;
 
 export const workspaceListTool = {
@@ -27,7 +35,7 @@ export const workspaceStatusTool = {
   description:
     'Workspace health in one call: worker liveness, queued requests, the TypeScript version and where it was resolved from, and the file-bearing projects (fileCount is refreshed; projects whose tsconfig stopped parsing are listed in `failed`).',
   inputSchema: { workspaceId: workspaceIdField },
-  run: (rt, args: { workspaceId?: string }) => rt.status(args.workspaceId),
+  run: async (rt, args: { workspaceId?: string }) => workspaceResult(await rt.status(args.workspaceId)),
 } satisfies ToolDescriptor;
 
 export const workspaceCloseTool = {
