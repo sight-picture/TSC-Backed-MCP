@@ -26,6 +26,8 @@
 
 ### Migration — next minor release
 
+- Match the new code suffix when comparing complete host error strings. The class names and messages are unchanged. The new codes are `WorkerCrash`, `InvalidWorkerHeapLimit`, `WorkspaceLoad`, `UnknownEditId`, `PreconditionDrift`, `PartialWrite`, `RevertConflict`, `RevertFailed`, `UnsupportedEncoding` and `PathEscape`. Both `PathEscapeError` and `RenameOutsideRootError` end in `[PathEscape]`. See [ADR 0004](docs/adr/0004-error-code-identities.md) for recovery steps.
+
 - **BREAKING:** `project_graph` and `module_dependencies` now retain distinct config and compiler paths through linked workspace roots. Refresh cached graph keys. Keep each returned spelling, including `../real/a.ts` or an absolute path when a relative path cannot preserve the identity. Replay a module site with its `project` and its source key in `files`. An exact import-only source can now succeed where aliases were ambiguous. Explicit selection still surfaces failed owners, even across a project filter. See [ADR 0008](docs/adr/0008-graph-address-identity.md).
 
 - **BREAKING:** each `symbol_info` `type` and `signatures` entry is now capped at 4000 UTF-16 units on every supported TypeScript version and ends `… (truncated)` when cut. Strings previously returned whole can be shortened (a signature with a long literal or parameter list, or a long entry in a workspace with `noErrorTruncation`), and the full text is not retrievable through the tool. Within the cap, TypeScript 5.9 and 6.0 no longer elide members (`... 22 more ...`); 5.6 elides members as before; 5.7 and 5.8 are untested. Treat a value ending `… (truncated)` as incomplete. See [ADR 0007](docs/adr/0007-bounded-symbol-info-types.md).

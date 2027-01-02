@@ -299,8 +299,7 @@ describe('MCP server over stdio', () => {
     // ...and carry their class name plus a structured code, so a client can branch on the failure.
     expect(unsupported.text).toMatch(/^TsUnsupportedVersionError: \[ws_\d+\] typescript supported range/);
     expect(unsupported.text).toMatch(/\[TsUnsupportedVersion\]$/);
-    // A host error whose class is not in core/error-codes.ts has no code and keeps its text exactly.
-    expect(rel.text).not.toMatch(/\]$/);
+    expect(rel.text).toMatch(/\[WorkspaceLoad\]$/);
     expect((await call(client, 'server_info')).isError).toBe(false); // still alive
   });
 

@@ -4,7 +4,19 @@ import { ConflictingRenameLocationsError, InvalidIdentifierError, NotRenameableE
 import { TsResolutionError, TsUnsupportedVersionError } from '../src/compiler/resolve-typescript.js';
 import { NoOwnerError } from '../src/core/ownership.js';
 import { InvalidChangeError, OverlappingChangeError } from '../src/core/splice.js';
-import { NothingToRevertError, UnknownApplySequenceError } from '../src/host/edit-store.js';
+import { PathEscapeError } from '../src/core/paths.js';
+import { UnsupportedEncodingError } from '../src/core/source-text.js';
+import {
+  NothingToRevertError,
+  PartialWriteError,
+  PreconditionDriftError,
+  RevertConflictError,
+  RevertFailedError,
+  UnknownApplySequenceError,
+  UnknownEditIdError,
+} from '../src/host/edit-store.js';
+import { RenameOutsideRootError, WorkspaceLoadError } from '../src/host/runtime.js';
+import { InvalidWorkerHeapLimitError, WorkerCrashError } from '../src/host/supervisor.js';
 import { EmptyGraphError, TsconfigCycleError } from '../src/core/tsconfig-graph.js';
 import {
   FileNotFoundError,
@@ -47,6 +59,17 @@ const TABLE: ReadonlyArray<readonly [Error, ErrorCode]> = [
   [new NothingToRevertError(), 'NothingToRevert'],
   [new UnknownApplySequenceError(9), 'UnknownApplySequence'],
   [new WorkerNotRunningError('m'), 'WorkerNotRunning'],
+  [new WorkerCrashError('ws_1', 1), 'WorkerCrash'],
+  [new InvalidWorkerHeapLimitError('invalid'), 'InvalidWorkerHeapLimit'],
+  [new WorkspaceLoadError('m'), 'WorkspaceLoad'],
+  [new UnknownEditIdError('id', 'unknown'), 'UnknownEditId'],
+  [new PreconditionDriftError(['/a.ts']), 'PreconditionDrift'],
+  [new PartialWriteError([], '/a.ts', new Error('write')), 'PartialWrite'],
+  [new RevertConflictError(['/a.ts']), 'RevertConflict'],
+  [new RevertFailedError('/a.ts', ['/a.ts'], [], { '/a.ts': new Error('write') }), 'RevertFailed'],
+  [new UnsupportedEncodingError('/a.ts', 'UTF-16LE'), 'UnsupportedEncoding'],
+  [new PathEscapeError('/a.ts', '/root'), 'PathEscape'],
+  [new RenameOutsideRootError(['/a.ts'], '/root'), 'PathEscape'],
   [new EmptyGraphError('/a/tsconfig.json'), 'EmptyGraph'],
 ];
 
