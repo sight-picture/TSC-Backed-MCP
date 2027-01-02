@@ -414,13 +414,20 @@ export function diagnosticsResult(raw: RawDiagnostics, rootDir: string) {
     (results[r.path] ??= []).push({ line: d.line, character: d.character, code: d.code, severity: d.severity, message: d.message });
     if (r.external && !external.includes(r.path)) external.push(r.path);
   }
+  const uncheckedExternal = new Set<string>();
+  const unchecked = raw.unchecked?.map((file) => {
+    const r = rel(file);
+    if (r.external) uncheckedExternal.add(r.path);
+    return r.path;
+  });
   return {
     results,
     total: raw.total,
     omitted: raw.omitted,
     truncated: raw.truncated,
     summary: raw.summary,
-    ...(raw.unchecked && raw.unchecked.length > 0 ? { unchecked: raw.unchecked.map((f) => rel(f).path) } : {}),
+    ...(unchecked?.length ? { unchecked } : {}),
+    ...(uncheckedExternal.size ? { uncheckedExternal: [...uncheckedExternal] } : {}),
     ...(raw.failed && raw.failed.length > 0 ? { failed: raw.failed.map((f) => ({ ...f, project: rel(f.project).path })) } : {}),
     ...(external.length > 0 ? { external } : {}),
   };
@@ -483,11 +490,16 @@ export type RawWorkspaceDiagnostics = {
   failed?: FailedProject[];
 };
 
+function diagnosticFile(rel: Relativizer, file: string) {
+  const r = rel(file);
+  return { file: r.path, ...(r.external ? { external: true as const } : {}) };
+}
+
 export function workspaceDiagnosticsResult(raw: RawWorkspaceDiagnostics, rootDir: string) {
   const rel = relativizer(rootDir);
   return {
     summary: raw.summary,
-    topFiles: raw.topFiles.map((f) => ({ file: rel(f.file).path, count: f.count })),
+    topFiles: raw.topFiles.map((f) => ({ ...diagnosticFile(rel, f.file), count: f.count })),
     filesChecked: raw.filesChecked,
     filesWithDiagnostics: raw.filesWithDiagnostics,
     projects: raw.projects,
@@ -507,12 +519,14 @@ export type RawDiagnosticDetails = BackendDegradation & {
 
 export function diagnosticDetailsResult(raw: RawDiagnosticDetails, rootDir: string) {
   const rel = relativizer(rootDir);
+  const queried = rel(raw.file);
   return {
-    file: rel(raw.file).path,
+    file: queried.path,
+    ...(queried.external ? { queriedFileExternal: true as const } : {}),
     diagnostic: raw.diagnostic,
     fixes: raw.fixes,
     ...degradationFields(raw),
-    ...(raw.related ? { related: raw.related.map((r) => ({ ...r, ...(r.file ? { file: rel(r.file).path } : {}) })) } : {}),
+    ...(raw.related ? { related: raw.related.map((r) => ({ ...r, ...(r.file ? diagnosticFile(rel, r.file) : {}) })) } : {}),
     ...(raw.relatedOmitted ? { relatedOmitted: raw.relatedOmitted } : {}),
     ...(raw.matches ? { matches: raw.matches } : {}),
   };

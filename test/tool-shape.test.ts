@@ -7,6 +7,7 @@ import { _resetRealpathForTest, _setRealpathForTest, normalizePath } from '../sr
 import { Runtime } from '../src/host/runtime.js';
 import { EditStore } from '../src/host/edit-store.js';
 import { commitEdit, commitEditWithVerify, type ApplyDeps } from '../src/host/apply.js';
+import { summarize } from '../src/core/diagnostics-summary.js';
 import { hashContent } from '../src/core/hash.js';
 import { createApplyIo } from '../src/tools/apply-io.js';
 import { enclosingSymbolTool } from '../src/tools/enclosing-symbol.js';
@@ -16,6 +17,7 @@ import {
   complexityMetricsResult,
   couplingMetricsResult,
   diagnosticDetailsResult,
+  diagnosticsResult,
   duplicatedCodeResult,
   enclosingSymbolResult,
   layerViolationsResult,
@@ -28,6 +30,7 @@ import {
   unusedImportsResult,
   unusedSymbolsResult,
   usageResult,
+  workspaceDiagnosticsResult,
   writerResult,
   type RawDiagnosticDetails,
 } from '../src/tools/shape.js';
@@ -367,7 +370,7 @@ describe('writerResult', () => {
 });
 
 describe('relativizer under a junction/symlink root', () => {
-  it('relativizes a file spelled through either the link or its target', () => {
+  it('relativizes both root spellings and flags only external diagnostic paths', () => {
     const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), 'tsc-mcp-rel-')));
     try {
       mkdirSync(join(tmp, 'real-target-dir', 'src'), { recursive: true });
@@ -376,6 +379,32 @@ describe('relativizer under a junction/symlink root', () => {
       const want = { path: 'src/a.ts', external: false };
       expect(relativizer(join(tmp, 'l'))(join(tmp, 'real-target-dir', 'src', 'a.ts'))).toEqual(want);
       expect(relativizer(join(tmp, 'real-target-dir'))(join(tmp, 'l', 'src', 'a.ts'))).toEqual(want);
+
+      const dir = join(tmp, 'l');
+      const alias = join(tmp, 'real-target-dir', 'src', 'a.ts');
+      const related = [{ file: outside, message: 'external', line: 1 }, { file: alias, message: 'alias' }, { message: 'no file' }];
+      const details = diagnosticDetailsResult({ ...rawDiagnosticDetails, file: outside, related }, dir);
+      expect.soft(details).toStrictEqual({
+        ...rawDiagnosticDetails, file: outside, queriedFileExternal: true,
+        related: [{ ...related[0], external: true }, { file: want.path, message: 'alias' }, { message: 'no file' }],
+      });
+      expect(diagnosticDetailsResult({ ...rawDiagnosticDetails, file: alias }, dir)).toStrictEqual({
+        ...rawDiagnosticDetails, file: want.path,
+      });
+
+      const items = [{ ...rawDiagnosticDetails.diagnostic, severity: 'error' as const, file: outside, start: 16 }];
+      const summary = summarize(items);
+      const project = { items, summary, total: 1, omitted: 0, truncated: false };
+      expect(diagnosticsResult({ ...project, unchecked: [alias] }, dir)).not.toHaveProperty('uncheckedExternal');
+      const first = normalizePath(resolve('tsconfig.json'));
+      const second = normalizePath(resolve('package.json'));
+      expect.soft(diagnosticsResult({ ...project, unchecked: [first, alias, first, second] }, dir)).toMatchObject({
+        unchecked: [first, want.path, first, second], uncheckedExternal: [first, second], external: [outside],
+      });
+      const workspace = workspaceDiagnosticsResult({
+        summary, topFiles: [{ file: outside, count: 2 }, { file: alias, count: 1 }], filesChecked: 2, filesWithDiagnostics: 2, projects: 1,
+      }, dir);
+      expect(workspace.topFiles).toStrictEqual([{ file: outside, count: 2, external: true }, { file: want.path, count: 1 }]);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

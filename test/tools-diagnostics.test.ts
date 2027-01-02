@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolve } from 'node:path';
+import { normalizePath } from '../src/core/paths.js';
 import { summarize } from '../src/core/diagnostics-summary.js';
 import { Runtime } from '../src/host/runtime.js';
 import type { WorkerRemoteError } from '../src/host/supervisor.js';
@@ -28,9 +29,11 @@ describe('project_diagnostics (agent-facing)', () => {
     expect(r).toMatchObject({ total: 1, summary: { total: 1, byCodeOmitted: 0 } });
   });
 
-  it('an unowned workspace-relative file is listed relative in `unchecked`', async () => {
-    const r = (await projectDiagnosticsTool.run(rt, { files: ['tsconfig.json'] })) as { unchecked?: string[] };
-    expect(r.unchecked).toEqual(['tsconfig.json']);
+  it('distinguishes external unchecked files from relative ones and grouped diagnostics', async () => {
+    const external = normalizePath(resolve('tsconfig.json'));
+    const r = await projectDiagnosticsTool.run(rt, { files: ['tsconfig.json', external] });
+    expect(r).toMatchObject({ unchecked: ['tsconfig.json', external], uncheckedExternal: [external] });
+    expect(r).not.toHaveProperty('external');
   });
 
   it('a nonexistent workspace-relative file fails the request with FileNotFound', async () => {
